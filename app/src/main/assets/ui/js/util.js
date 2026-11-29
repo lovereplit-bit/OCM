@@ -1,5 +1,11 @@
 (function(){
 const O=window.OCM=window.OCM||{};
+// Error journal: script errors, rejected promises and failed server calls, with file:line and the request path.
+O.errLog=[];
+O.logErr=(kind,msg,at,stack)=>{O.errLog.push({t:Date.now(),kind,msg:String(msg).slice(0,300),at:at||'',stack:String(stack||'').split('\n').slice(0,6).join('\n')});if(O.errLog.length>60)O.errLog.shift()};
+addEventListener('error',e=>O.logErr('error',e.message,(e.filename||'').replace(/^.*\/ui\//,'')+':'+e.lineno+':'+e.colno,e.error&&e.error.stack));
+addEventListener('unhandledrejection',e=>{const r=e.reason;O.logErr('promise',(r&&r.message)||r,'',r&&r.stack)});
+O.errReport=()=>O.errLog.map(x=>new Date(x.t).toISOString()+' ['+x.kind+'] '+x.msg+(x.at?'  @ '+x.at:'')+(x.stack?'\n'+x.stack:'')).join('\n\n');
 O.$=(s,r)=>(r||document).querySelector(s);
 O.$$=(s,r)=>[...(r||document).querySelectorAll(s)];
 const h=O.h=function(tag,props,...kids){
@@ -65,6 +71,8 @@ O.sheet=(title,body,opts)=>{opts=opts||{};
     handle,header,h('div',{class:'sh-b'},body));
   api.root=h('div',{class:'sh-root'},h('div',{class:'sh-back',onclick:api.close}),box);
   api.box=box;api.body=box.querySelector('.sh-b');
+  // scrolled content fades into the sheet color under the header instead of being cut by a hard line
+  api.body.addEventListener('scroll',()=>box.classList.toggle('scrolled',api.body.scrollTop>2),{passive:true});
   document.body.append(api.root);stack.push(api);requestAnimationFrame(()=>api.root.classList.add('on'));return api};
 
 O.confirm=(title,msg,ok,danger)=>new Promise(res=>{let done=false;

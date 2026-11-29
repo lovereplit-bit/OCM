@@ -7,7 +7,9 @@ const X = {
   home: '<path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/>',
   card: '<rect x="3.5" y="6" width="17" height="12" rx="2.2"/><path d="M7 10h5M7 14h3"/>',
   download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   slash: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  link: '<path d="M9.5 14.5a3.5 3.5 0 005 0l3-3a3.5 3.5 0 00-5-5l-1 1M14.5 9.5a3.5 3.5 0 00-5 0l-3 3a3.5 3.5 0 005 5l1-1"/>',
   unlink: '<path d="M10 14a4 4 0 005.6 0l2.8-2.8a4 4 0 00-5.6-5.6L11.5 6.9M14 10a4 4 0 00-5.6 0l-2.8 2.8a4 4 0 005.6 5.6l1.3-1.3"/>'
 };
 const base = O.icon;

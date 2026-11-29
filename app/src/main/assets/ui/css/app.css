@@ -1946,7 +1946,7 @@ a:hover {
   color: var(--mut);
   font-style: normal;
 }
-.code-view .ln span { white-space: pre; padding-right: 16px; }
+.code-view .ln > span { white-space: pre; padding-right: 16px; }
 .editor {
   flex: 1;
   border-radius: 0;

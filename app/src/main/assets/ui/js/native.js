@@ -13,7 +13,7 @@ O.dir='';
 O.api=(method,path,body,opt)=>new Promise((res,rej)=>{opt=opt||{};
   const id='r'+(++seq)+'_'+Date.now().toString(36);let p=path;
   if(opt.dir!==false){const d=typeof opt.dir==='string'?opt.dir:O.dir;if(d)p+=(p.includes('?')?'&':'?')+'directory='+encodeURIComponent(d)}
-  pend.set(id,{res,rej,raw:opt.raw});
+  pend.set(id,{res,rej,raw:opt.raw,m:method,u:path});
   try{OC.http(id,method,p,body==null?'':JSON.stringify(body))}catch(e){pend.delete(id);rej(e);return}
   setTimeout(()=>{if(pend.has(id)){pend.delete(id);rej(Object.assign(new Error('timeout'),{net:true}))}},opt.timeout||60000)});
 async function finishHttp(d){const p=pend.get(d.id);if(!p)return;pend.delete(d.id);
@@ -22,7 +22,8 @@ async function finishHttp(d){const p=pend.get(d.id);if(!p)return;pend.delete(d.i
   if(d.file){try{text=await(await fetch('/_resp/'+d.id)).text()}catch(e){p.rej(e);return}finally{try{OC.drop(d.id)}catch{}}}
   let data=text;if(!p.raw&&text&&(d.ct||'').includes('json')){try{data=JSON.parse(text)}catch{}}
   if(d.status>=200&&d.status<300)p.res(data);
-  else p.rej(Object.assign(new Error((data&&data.data&&data.data.message)||(data&&data.message)||(typeof data==='string'&&data.slice(0,200))||('HTTP '+d.status)),{status:d.status,data}))}
+  else{if(d.status!==404&&d.status!==405)O.logErr('api',p.m+' '+String(p.u).split('?')[0]+' -> '+d.status+' '+((data&&data.data&&data.data.message)||(data&&data.message)||(typeof data==='string'?data.slice(0,160):'')),'');
+  p.rej(Object.assign(new Error((data&&data.data&&data.data.message)||(data&&data.message)||(typeof data==='string'&&data.slice(0,200))||('HTTP '+d.status)),{status:d.status,data}))}}
 async function finishExtHttp(d){const p=extPend.get(d.id);if(!p)return;extPend.delete(d.id);
   if(d.err&&!d.status){p.rej(Object.assign(new Error(d.err),{status:0,net:true}));return}
   let text=d.body||'';

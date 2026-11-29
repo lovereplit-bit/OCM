@@ -136,7 +136,7 @@ function fillPart(el,p,m,fresh){
     if(fresh)fillTool(el,p);else sched(p.id,()=>fillTool(el,el._p));break}
   case'file':{el.className='part fchips';
     const mediaSrc=p.url||p.uri||'';
-    const fname=p.filename||p.name||'image.png';
+    const fname=p.filename||p.name||O.basename(String(mediaSrc).split('?')[0])||'file';
     const isImg=(p.mime||'').startsWith('image/')||/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(mediaSrc||fname);
     if(isImg&&mediaSrc&&el._src===mediaSrc)break;
     el.textContent='';el._src=mediaSrc;
@@ -144,6 +144,8 @@ function fillPart(el,p,m,fresh){
       el.append(O.renderMediaCard({rawSrc:mediaSrc,caption:p.description||p.caption||'',filename:fname,compact:m.info.role==='user'}));
     }else if(isImg&&mediaSrc){
       el.append(h('img',{class:'thumb',src:mediaSrc}));
+    }else if(mediaSrc&&O.renderFileCard&&!/^data:/i.test(mediaSrc)&&!/directory/i.test(p.mime||'')&&!mediaSrc.replace(/[?#].*$/,'').endsWith('/')){
+      el.append(O.renderFileCard({path:mediaSrc,filename:p.filename||p.name,compact:m.info.role==='user'}));
     }else{
       el.append(h('span',{class:'chip'},O.fileIcon(fname),h('span',null,fname)));
     }
