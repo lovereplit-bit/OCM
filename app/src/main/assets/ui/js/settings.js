@@ -225,15 +225,63 @@ function editFile(path,title){const r=O.native.readText(path);const ta=h('textar
   const s=O.sheet(title,h('div',null,ta,h('button',{class:'btn pri wide',style:{marginTop:'8px'},onclick:()=>{const w=O.native.fs('mkdir',O.dirname(path));const x=O.native.writeText(path,ta.value);if(x.ok){O.toast('Сохранено',1200);s.close();O.loadMeta()}else O.toast(x.err||'Не удалось')}},'Сохранить')),{full:true})}
 
 // ---- MCP ----
+const MCP_ST={connected:['Подключён','ok'],needs_auth:['Нужна авторизация','warn'],needs_client_registration:['Нужен client ID','warn'],failed:['Ошибка','err'],disabled:['Отключён',''],pending:['Подключается','warn'],unknown:['Проверяется','warn']};
+const encN=n=>encodeURIComponent(n);
+// OAuth sign-in for a remote MCP server: the browser opens the provider page, the code returns to the local callback of opencode.
+// If the redirect does not reach the app, the address or the code can be pasted by hand.
+O.mcpLogin=async(name,done)=>{
+  let r;
+  try{r=await api('POST','/mcp/'+encN(name)+'/auth',{},{timeout:30000})}catch(e){return O.toast('Вход не начался: '+e.message)}
+  const url=r&&(r.authorizationUrl||r.url),state=r&&(r.oauthState||r.state);
+  if(!url){O.toast('Сервер не просит вход');if(done)done();return}
+  const stEl=h('div',{class:'mut s',style:{margin:'8px 0 4px'}},'Ждём подтверждения в браузере...');
+  const paste=h('input',{class:'mono',placeholder:'Адрес из браузера или код',autocapitalize:'off',autocorrect:'off'});
+  let alive=true,t=0;
+  const sh=O.sheet('Вход: '+name,h('div',null,
+    h('div',{class:'note'},'Откроется страница входа. Подтвердите доступ и вернитесь в приложение: статус обновится сам.'),
+    h('button',{class:'btn pri wide',style:{marginTop:'12px'},onclick:()=>O.openUrl(url)},O.icon('link'),'Открыть страницу входа'),
+    h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{O.native.copy(url);O.toast('Ссылка скопирована',1200)}},O.icon('copy'),'Скопировать ссылку'),
+    stEl,
+    h('div',{class:'grp'},'Если приложение не вернулось'),
+    h('div',{class:'mut s',style:{marginBottom:'6px'}},'Скопируйте адрес страницы, на которой остановился браузер, и вставьте сюда.'),
+    paste,
+    h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:async()=>{
+      const v=paste.value.trim();if(!v)return O.toast('Вставьте адрес или код');
+      let code=v,st=state;
+      try{const u=new URL(v);code=u.searchParams.get('code')||'';st=u.searchParams.get('state')||state}catch{}
+      if(!code)return O.toast('В адресе нет параметра code');
+      try{await api('POST','/mcp/'+encN(name)+'/auth/callback',st?{code,state:st}:{code},{timeout:30000});stEl.textContent='Код принят, проверяем...'}
+      catch(e){O.toast('Код не принят: '+e.message)}}},'Отправить код')));
+  O.openUrl(url);
+  const tick=async()=>{
+    if(!alive||!sh.root.isConnected){alive=false;return}
+    t+=2;
+    try{const m=await api('GET','/mcp');const x=m&&m[name];
+      if(x&&x.status==='connected'){alive=false;sh.close();O.toast('Сервер '+name+' подключён',1800);if(done)done();return}
+      if(x&&x.status==='failed')stEl.textContent='Ошибка: '+(x.error||'сервер не подключился');
+    }catch{}
+    if(t>=240){alive=false;stEl.textContent='Время ожидания вышло. Откройте страницу ещё раз.';return}
+    setTimeout(tick,2000)};
+  setTimeout(tick,2000);
+};
 O.openMcp=async()=>{const body=h('div');const s=sub('Серверы MCP',body,{actions:h('button',{class:'ibtn',onclick:()=>edit(null)},O.icon('plus'))});
   const draw=async()=>{body.textContent='';const c=cfg.read();if(!c.obj){body.append(h('div',{class:'errbox'},'Ошибки в opencode.json: '+c.err));return}
     let live={};try{live=await api('GET','/mcp')}catch{}const m=c.obj.mcp||{};const ks=Object.keys(m);
     if(!ks.length)body.append(h('div',{class:'mut',style:{padding:'12px'}},'Серверов MCP пока нет. Нажмите + чтобы добавить.'));
     ks.forEach(k=>{const e=m[k],l=live[k],stt=l?l.status:(e.enabled===false?'disabled':'unknown');
-      body.append(O.listRow('server',k,(e.type==='remote'?e.url:(e.command||[]).join(' '))+'  ('+stt+')',h('span',{class:'dot '+(stt==='connected'?'ok':stt==='failed'?'err':stt==='disabled'?'':'warn')}),
-        ()=>O.actions(k,[{label:'Изменить',icon:'edit',fn:()=>edit(k)},
-          {label:e.enabled===false?'Включить':'Отключить',icon:'play',fn:()=>{const cc=cfg.read();cc.obj.mcp[k].enabled=e.enabled===false;cfg.write(cc.obj);api('POST','/mcp/'+encodeURIComponent(k)+(e.enabled===false?'/connect':'/disconnect'),{}).catch(()=>{});draw()}},
-          {label:'Удалить',icon:'trash',danger:true,fn:()=>{const cc=cfg.read();delete cc.obj.mcp[k];cfg.write(cc.obj);api('POST','/mcp/'+encodeURIComponent(k)+'/disconnect',{}).catch(()=>{});draw()}}])))});
+      const [lab,cls]=MCP_ST[stt]||[stt,'warn'];
+      const sub=(e.type==='remote'?e.url:(e.command||[]).join(' '))+'  ·  '+lab+(stt==='failed'&&l&&l.error?': '+String(l.error).slice(0,80):'');
+      const right=stt==='needs_auth'
+        ?h('button',{class:'btn sm',onclick:ev=>{ev.stopPropagation();O.mcpLogin(k,draw)}},'Войти')
+        :h('span',{class:'dot '+cls});
+      body.append(O.listRow('server',k,sub,right,
+        ()=>O.actions(k,[
+          stt==='needs_auth'?{label:'Войти',icon:'link',fn:()=>O.mcpLogin(k,draw)}:null,
+          {label:'Проверить снова',icon:'refresh',fn:async()=>{try{await api('POST','/mcp/'+encN(k)+'/connect',{})}catch(e){O.toast(e.message)}draw()}},
+          {label:'Изменить',icon:'edit',fn:()=>edit(k)},
+          e.type==='remote'?{label:'Сбросить вход',sub:'Удалить сохранённые токены',icon:'undo',fn:async()=>{try{await api('DELETE','/mcp/'+encN(k)+'/auth');O.toast('Вход сброшен',1200)}catch(er){O.toast(er.message)}draw()}}:null,
+          {label:e.enabled===false?'Включить':'Отключить',icon:'play',fn:()=>{const cc=cfg.read();cc.obj.mcp[k].enabled=e.enabled===false;cfg.write(cc.obj);api('POST','/mcp/'+encN(k)+(e.enabled===false?'/connect':'/disconnect'),{}).catch(()=>{});draw()}},
+          {label:'Удалить',icon:'trash',danger:true,fn:()=>{const cc=cfg.read();delete cc.obj.mcp[k];cfg.write(cc.obj);api('POST','/mcp/'+encN(k)+'/disconnect',{}).catch(()=>{});api('DELETE','/mcp/'+encN(k)+'/auth').catch(()=>{});draw()}}].filter(Boolean))))});
     body.append(restartBar())};
   const edit=name=>{const c=cfg.read();if(!c.obj)return O.toast('Сначала исправьте opencode.json');const e=(name&&c.obj.mcp&&c.obj.mcp[name])||{type:'local',enabled:true};
     const nm=h('input',{placeholder:'имя, напр. context7'});nm.value=name||'';nm.disabled=!!name;
@@ -242,16 +290,32 @@ O.openMcp=async()=>{const body=h('div');const s=sub('Серверы MCP',body,{a
     const url=h('input',{class:'mono',placeholder:'https://mcp.example.com/mcp'});url.value=e.url||'';
     const hd=h('textarea',{class:'mono',rows:3,placeholder:'Заголовок: значение (по одному на строку)'});hd.value=Object.entries(e.headers||{}).map(([k,v])=>k+': '+v).join('\n');
     const lo=h('div',null,h('div',{class:'field'},h('label',null,'Команда'),cmd),h('div',{class:'field'},h('label',null,'Переменные окружения'),env));
-    const re=h('div',null,h('div',{class:'field'},h('label',null,'URL'),url),h('div',{class:'field'},h('label',null,'Заголовки'),hd));
+    let oa=e.oauth===false?'off':(e.oauth&&typeof e.oauth==='object'?'client':'auto');
+    const oid=h('input',{class:'mono',placeholder:'client ID',autocapitalize:'off',autocorrect:'off'});oid.value=(e.oauth&&e.oauth.clientId)||'';
+    const osec=h('input',{class:'mono',placeholder:'client secret (если нужен)',autocapitalize:'off',autocorrect:'off'});osec.value=(e.oauth&&e.oauth.clientSecret)||'';
+    const osc=h('input',{class:'mono',placeholder:'scope (необязательно)',autocapitalize:'off',autocorrect:'off'});osc.value=(e.oauth&&e.oauth.scope)||'';
+    const oaHint=h('div',{class:'mut s',style:{margin:'4px 2px 8px'}});
+    const oaCli=h('div',null,h('div',{class:'field'},h('label',null,'Client ID'),oid),h('div',{class:'field'},h('label',null,'Client secret'),osec),h('div',{class:'field'},h('label',null,'Scope'),osc));
+    const oaSeg=h('div',{class:'seg'},[['auto','Автоматически'],['client','Свой client ID'],['off','Только заголовки']].map(([t,l])=>h('button',{class:t===oa?'on':'',onclick:ev=>{oa=t;oaSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===ev.currentTarget));showOa()}},l)));
+    const showOa=()=>{oaCli.classList.toggle('hide',oa!=='client');oaHint.textContent=oa==='auto'?'Если сервер требует вход, в списке появится кнопка «Войти».':oa==='client'?'Для серверов без автоматической регистрации клиента: ID и secret берутся в кабинете разработчика сервиса.':'Вход отключён. Ключ передаётся в заголовках, например Authorization: Bearer ...'};
+    const re=h('div',null,h('div',{class:'field'},h('label',null,'URL'),url),h('div',{class:'field'},h('label',null,'Заголовки'),hd),h('div',{class:'field'},h('label',null,'Авторизация'),oaSeg),oaHint,oaCli);showOa();
     const seg=h('div',{class:'seg'},[['local','Локальный'],['remote','Удалённый']].map(([t,l])=>h('button',{class:t===type?'on':'',onclick:ev=>{type=t;seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===ev.currentTarget));show()}},l)));
     const show=()=>{lo.classList.toggle('hide',type!=='local');re.classList.toggle('hide',type!=='remote')};show();
     const sh=O.sheet(name?'Изменение '+name:'Добавить сервер MCP',h('div',null,h('div',{class:'field'},h('label',null,'Имя'),nm),seg,lo,re,
       h('button',{class:'btn pri wide',style:{marginTop:'10px'},onclick:async()=>{const n=nm.value.trim();if(!n)return O.toast('Введите имя');
         const o={type,enabled:e.enabled!==false};
         if(type==='local'){o.command=O.splitArgs(cmd.value);if(!o.command.length)return O.toast('Введите команду');const ev={};env.value.split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)ev[l.slice(0,i).trim()]=l.slice(i+1).trim()});if(Object.keys(ev).length)o.environment=ev}
-        else{if(!url.value.trim())return O.toast('Введите URL');o.url=url.value.trim();const hv={};hd.value.split('\n').forEach(l=>{const i=l.indexOf(':');if(i>0)hv[l.slice(0,i).trim()]=l.slice(i+1).trim()});if(Object.keys(hv).length)o.headers=hv}
+        else{if(!url.value.trim())return O.toast('Введите URL');o.url=url.value.trim();const hv={};hd.value.split('\n').forEach(l=>{const i=l.indexOf(':');if(i>0)hv[l.slice(0,i).trim()]=l.slice(i+1).trim()});if(Object.keys(hv).length)o.headers=hv;
+          if(oa==='off')o.oauth=false;else if(oa==='client'){if(!oid.value.trim())return O.toast('Введите client ID');o.oauth={clientId:oid.value.trim()};if(osec.value.trim())o.oauth.clientSecret=osec.value.trim();if(osc.value.trim())o.oauth.scope=osc.value.trim()}}
         const cc=cfg.read();cc.obj.mcp=cc.obj.mcp||{};cc.obj.mcp[n]=o;const w=cfg.write(cc.obj);if(!w.ok)return O.toast(w.err||'Не удаётся записать конфиг');
-        api('POST','/mcp',{name:n,config:o}).catch(()=>{});sh.close();draw()}},'Сохранить')),{full:true})};
+        sh.close();draw();
+        try{const r=await api('POST','/mcp',{name:n,config:o},{timeout:45000});
+          let st=r&&r[n]&&r[n].status;
+          if(!st){const m=await api('GET','/mcp');st=m&&m[n]&&m[n].status}
+          if(st==='needs_auth'){if(await O.confirm('Нужна авторизация','Сервер '+n+' просит вход. Открыть страницу входа сейчас?','Войти'))O.mcpLogin(n,draw)}
+          else if(st==='needs_client_registration')O.toast('Сервер не регистрирует клиента сам: укажите client ID в настройках сервера',3500)
+          else if(st==='failed')O.toast('Сервер не подключился: проверьте URL и заголовки',3000);
+          draw()}catch(er){O.toast('Не удалось подключить: '+er.message,3000)}}},'Сохранить')),{full:true})};
   draw()};
 
 // ---- plugins ----
@@ -276,6 +340,35 @@ function openConfig(){const c=cfg.read();const ta=h('textarea',{class:'mono',row
 
 // ---- updates ----
 let updUI=null;
+// ---- automatic update check ----
+// Modes: off, on launch, every 6 / 12 / 24 hours. The check runs while the app is open (at start and by a timer);
+// nothing runs in the background when the app is closed.
+const UPD_MODES=[['off','Выключена'],['launch','При запуске'],['6h','Раз в 6 часов'],['12h','Раз в 12 часов'],['24h','Раз в сутки']];
+const UPD_MS={'6h':6*36e5,'12h':12*36e5,'24h':24*36e5};
+const updCfg=()=>Object.assign({mode:'off',last:0,seen:''},O.store.get('upd_auto',{}));
+const updSave=p=>O.store.set('upd_auto',Object.assign(updCfg(),p));
+let updAutoBusy=false,updLaunchDone=false;
+const updDue=()=>{const c=updCfg();if(c.mode==='off')return false;
+  if(c.mode==='launch')return !updLaunchDone;
+  return Date.now()-c.last>=UPD_MS[c.mode]};
+const updAuto=()=>{
+  if(updAutoBusy||!O.S||!O.S.up||!updDue())return;
+  updAutoBusy=true;updLaunchDone=true;
+  try{OC.checkUpdates()}catch{updAutoBusy=false}
+  setTimeout(()=>{updAutoBusy=false},60000)};
+O.on('ready',()=>setTimeout(updAuto,3000));
+setInterval(updAuto,20000);
+// Result of any check: remember the time, tell the user once per version if the screen is not open.
+O.on('update',d=>{
+  if(!d||d.error||d.pct!=null||d.coreDone)return;
+  updSave({last:Date.now()});
+  if(!updAutoBusy||(!d.app&&!d.core))return;
+  updAutoBusy=false;
+  const key=(d.app?'a'+d.app.name:'')+'|'+(d.core?'c'+d.core:'');
+  if(updCfg().seen===key||updUI)return;
+  updSave({seen:key});
+  O.confirm('Доступно обновление',[d.app?'Приложение '+d.app.name:'',d.core?'Ядро '+d.core:''].filter(Boolean).join('\n'),'Открыть').then(ok=>{if(ok)openUpdates()})});
+
 function openUpdates(){const st=O.native.state();const bar=h('i');const info=h('div',{class:'mut s',style:{margin:'8px 0'}},'');
   const app=h('div'),core=h('div');
   const row=(t,sb,btn)=>h('div',{class:'li'},O.icon('down'),h('div',{class:'t'},h('b',null,t),h('span',null,sb)),btn||null);
@@ -283,7 +376,16 @@ function openUpdates(){const st=O.native.state();const bar=h('i');const info=h('
     app.append(row('Приложение OpenCode '+st.version,u&&u.app?'Новая версия '+u.app.name:'Актуальная версия',u&&u.app?h('button',{class:'btn pri sm',onclick:()=>OC.applyAppUpdate()},'Установить'):null));
     core.append(row('Ядро OpenCode '+(st.core||''),u&&u.core?'Новый релиз '+u.core:'ветка 1.x',u&&u.core?h('button',{class:'btn pri sm',onclick:()=>OC.applyCoreUpdate()},'Обновить'):null))};
   draw(null);
-  const s=sub('Обновления',h('div',null,app,core,h('button',{class:'btn wide',onclick:()=>{info.textContent='Проверка...';OC.checkUpdates()}},O.icon('refresh'),'Проверить обновления'),info,h('div',{class:'bar',style:{marginTop:'8px'}},bar),
+  const modeLabel=()=>(UPD_MODES.find(x=>x[0]===updCfg().mode)||UPD_MODES[0])[1];
+  const hintText=()=>{const c=updCfg();return (c.mode==='off'?'Проверка только по кнопке.':c.mode==='launch'?'Проверка один раз при каждом запуске приложения.':'Проверка при запуске, если прошло больше '+c.mode.replace('h',' ч')+', и пока приложение открыто.')+(c.last?'  Последняя проверка: '+O.ago(c.last)+' назад.':'')};
+  const autoHint=h('div',{class:'mut s',style:{margin:'0 4px 8px'}},hintText());
+  const autoRow=O.listRow('refresh','Проверять автоматически',modeLabel(),O.icon('chevR'),()=>O.actions('Автоматическая проверка',UPD_MODES.map(([k,l])=>({label:l,icon:updCfg().mode===k?'check':'clock',fn:()=>{
+    updSave({mode:k});updLaunchDone=false;
+    const sp=autoRow.querySelector('.settings-row-text span');if(sp)sp.textContent=modeLabel();
+    autoHint.textContent=hintText();if(k!=='off')setTimeout(updAuto,500)}}))));
+  const s=sub('Обновления',h('div',null,app,core,h('button',{class:'btn wide',onclick:()=>{info.textContent='Проверка...';OC.checkUpdates()}},O.icon('refresh'),'Проверить обновления'),info,
+    h('div',{class:'settings-section-title'},'Автоматическая проверка'),
+    h('div',{class:'settings-card'},autoRow),autoHint,h('div',{class:'bar',style:{marginTop:'8px'}},bar),
     h('div',{class:'note',style:{marginTop:'12px'}},'Обновления ядра идут только по ветке 1.x и применяются без переустановки приложения.')),{onClose:()=>{updUI=null}});
   updUI={draw,bar,info,s}}
 O.on('update',d=>{if(!updUI)return;
@@ -303,7 +405,12 @@ O.on('perms',()=>{if(permUI)permUI()});
 function openCompat(){const fl=O.native.state().flags||{};
   sub('Совместимость и логи',h('div',null,O.toggleRow('shield','Безопасный режим (без seccomp)','Медленнее, но помогает, если сервер не запускается на некоторых телефонах',fl.noseccomp,v=>OC.setFlag('noseccomp',v)),
     h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:()=>{OC.restartServer();O.toast('Перезапуск сервера...')}},O.icon('refresh'),'Перезапустить сервер'),
-    h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{const t=OC.readLog();sub('Лог сервера',h('pre',{class:'term-pre',style:{maxHeight:'none'}},t||'(пусто)'))}},O.icon('terminal'),'Смотреть лог сервера')))}
+    h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{const t=OC.readLog();sub('Лог сервера',h('pre',{class:'term-pre',style:{maxHeight:'none'}},t||'(пусто)'))}},O.icon('terminal'),'Смотреть лог сервера'),
+    h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{const t=O.errReport();
+      sub('Ошибки приложения',h('div',null,
+        h('div',{class:'mut s',style:{marginBottom:'8px'}},'Ошибки интерфейса и неудачные запросы к серверу с адресом, файлом и строкой. Если сообщаете о проблеме, приложите этот отчёт.'),
+        h('pre',{class:'term-pre',style:{maxHeight:'none'}},t||'(пусто)'),
+        h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{O.native.copy(t||'');O.toast('Отчёт скопирован',1200)}},O.icon('copy'),'Скопировать отчёт')))}},O.icon('bug'),'Ошибки приложения')))}
 function openAbout(){const st=O.native.state();
   sub('О приложении',h('div',null,h('div',{class:'center',style:{minHeight:0,padding:'16px 0'}},O.logo(40),h('b',{style:{fontSize:'20px'}},'OpenCode'),h('div',{class:'mut'},'Версия '+st.version),h('div',{class:'mut s'},'Ядро '+(st.core||'неизвестно')+' (1.x)')),
     h('div',{class:'note'},'OpenCode Mobile упаковывает CLI OpenCode 1.x (лицензия MIT) в Android-приложение. Оно создано не командой OpenCode и никак с ней не связано.'),

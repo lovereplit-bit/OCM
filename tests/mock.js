@@ -38,7 +38,10 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
  if(p==='/file')return[{name:'src',path:'src',absolute:'/root/src',type:'directory',ignored:false},{name:'main.py',path:'main.py',absolute:'/root/main.py',type:'file',ignored:false},{name:'README.md',path:'README.md',absolute:'/root/README.md',type:'file',ignored:false}];
  if(p==='/file/status')return[{path:'main.py',added:2,removed:1,status:'modified'}];
  if(p==='/file/content')return{type:'text',content:'import os\nprint("hi")\n'};
- if(p==='/mcp')return{ctx7:{status:'connected'},broken:{status:'failed',error:'spawn error'}};
+ if(method==='GET'&&p==='/mcp')return{ctx7:{status:'connected'},broken:{status:'failed',error:'spawn error'},pin:{status:srv.pinAuthed?'connected':'needs_auth'}};
+ if(method==='POST'&&/^\/mcp\/[^/]+\/auth$/.test(p))return{authorizationUrl:'https://auth.example/authorize?state=s1',oauthState:'s1'};
+ if(method==='POST'&&/^\/mcp\/[^/]+\/auth\/callback$/.test(p)){srv.pinAuthed=true;return{status:'connected'}}
+ if(method==='POST'&&p==='/mcp')return{[parsedBody.name]:{status:'needs_auth'}};
  if(p==='/lsp')return[];
  if(p==='/find/file')return['main.py','src/'];
  if(/prompt_async$/.test(p)){setTimeout(()=>window.__onPrompt(JSON.parse(body)),30);return{}}
@@ -60,8 +63,8 @@ window.OC={
  http(id,m,p,b){setTimeout(()=>{try{OCEvent('http',{id,status:200,ct:'application/json',body:JSON.stringify(route(m,p,b))})}catch(e){OCEvent('http',{id,status:500,ct:'text/plain',body:String(e)})}},4)},
  extHttp(id,m,u,h,b){setTimeout(()=>OCEvent('exthttp',{id,ok:false,status:0,ct:'',body:'',err:'mock offline'}),4)},
  drop(){},sseStart(){sse=true;setTimeout(()=>OCEvent('sse',{t:'open'}),5)},sseStop(){},wsOpen(id){setTimeout(()=>{OCEvent('ws',{id,t:'open'});OCEvent('ws',{id,t:'msg',d:'root@phone:~# '})},5)},wsSend(id,t){(window.__wsSent=window.__wsSent||[]).push(t)},wsClose(){},
- ls:p=>JSON.stringify({ok:true,path:p,items:[{name:'app',dir:true},{name:'notes.txt',dir:false}]}),fs:()=>JSON.stringify({ok:true}),readText:()=>JSON.stringify({ok:true,text:'abc'}),writeText:()=>JSON.stringify({ok:true}),
- cfgRead:()=>window.__cfg||'{\n // comment\n "plugin":["a"],\n "mcp":{"ctx7":{"type":"remote","url":"https://m.example/mcp","enabled":true}}\n}',cfgWrite(t){window.__cfg=t;return JSON.stringify({ok:true})},readLog:()=>'log line',
+ ls:p=>JSON.stringify({ok:true,path:p,items:[{name:'app',dir:true},{name:'notes.txt',dir:false}]}),fs:()=>JSON.stringify({ok:true}),readText:p=>JSON.stringify(/\.py$/.test(p)?{ok:true,text:'import os\nimport sys\n\ndef main():\n    print("hi")\n    return 0\n\nclass A:\n    pass\n\nif __name__ == "__main__":\n    main()\n'}:{ok:true,text:'abc'}),writeText:()=>JSON.stringify({ok:true}),
+ cfgRead:()=>window.__cfg||'{\n // comment\n "plugin":["a"],\n "mcp":{"ctx7":{"type":"remote","url":"https://m.example/mcp","enabled":true},"pin":{"type":"remote","url":"https://api.pinterest.com/mcp","enabled":true}}\n}',cfgWrite(t){window.__cfg=t;return JSON.stringify({ok:true})},readLog:()=>'log line',
  pickFile(k,d){window.__picked=[k,d]},pickPath(){window.__pickPath=(window.__pickPath||0)+1},copy(t){window.__copied=t},pasteText:()=>'pasted',share(t){window.__shared=t},openLink(u){window.__opened=u},
  openApp(t){return true},preparePreview(p){return ''},startVoiceInput(l){},
  isOnline(){return true},

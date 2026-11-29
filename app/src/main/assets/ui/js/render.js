@@ -117,7 +117,8 @@ O.enhance=el=>{
     if(!raw)return;
     shownMedia.add(raw);
     shownMedia.add(O.resolveMediaUrl?O.resolveMediaUrl(raw):raw);
-    const card=O.renderMediaCard({rawSrc:raw,caption:img.getAttribute('alt')||'',filename:O.basename(raw.split('?')[0])});
+    const notImg=O.renderFileCard&&!/^data:image\//i.test(raw)&&!/^https?:/i.test(raw)&&!O.isImagePath(raw);
+    const card=notImg?O.renderFileCard({path:raw}):O.renderMediaCard({rawSrc:raw,caption:img.getAttribute('alt')||'',filename:O.basename(raw.split('?')[0])});
     const parent=img.parentElement;
     if(parent&&parent.tagName==='P'&&parent.childNodes.length===1){
       parent.replaceWith(card);
@@ -195,7 +196,7 @@ O.enhance=el=>{
         O.openPreview(txt);
       }},O.icon('cube'),' Открыть сайт');
       c.after(chip);
-    }else if(!c.closest('pre')&&/^(\/[^\s"'<>]+|\.?[a-zA-Z0-9_./-]+\.(?:png|jpe?g|webp|gif|avif))$/i.test(txt)){
+    }else if(!c.closest('pre')&&/^[^\s"'<>]+\.(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(txt)&&(txt.startsWith('/')||/^\.?[a-zA-Z0-9_./-]+$/.test(txt))){
       const resolved=O.resolveMediaUrl?O.resolveMediaUrl(txt):txt;
       if(!shownMedia.has(txt)&&!shownMedia.has(resolved)&&!(c.nextElementSibling&&c.nextElementSibling.classList.contains('ocm-media-card'))){
         shownMedia.add(txt);shownMedia.add(resolved);
