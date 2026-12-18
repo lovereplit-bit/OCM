@@ -130,7 +130,7 @@ O.syncSessionMessages=async(sid)=>{
         for(const pt of m.parts) O.upsertPart(pt);
       }
     }
-    bus.emit('msg',sid);
+    bus.emit('open',sid);
     saveMsgs(sid);
   }catch(e){}
 };

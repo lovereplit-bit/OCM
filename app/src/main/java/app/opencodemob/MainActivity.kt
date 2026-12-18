@@ -3,7 +3,9 @@ package app.opencodemob
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.widget.Toast
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -85,15 +87,85 @@ class MainActivity : ComponentActivity() {
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)); fileCb = null
     }
-    private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == Activity.RESULT_OK && r.data != null) {
-            val results = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val text = results?.firstOrNull() ?: ""
-            if (text.isNotEmpty()) {
-                runOnUiThread {
-                    emit("voice", JSONObject().put("text", text))
+    private var speechRec: SpeechRecognizer? = null
+    private var pendingVoiceLang: String = "ru"
+    private val audioPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            beginHeadlessVoice(pendingVoiceLang)
+        } else {
+            emit("voice_error", JSONObject().put("message", "Нет разрешения на микрофон"))
+        }
+    }
+
+    private fun destroySpeechRec() {
+        try {
+            speechRec?.stopListening()
+            speechRec?.cancel()
+            speechRec?.destroy()
+        } catch (_: Exception) {}
+        speechRec = null
+    }
+
+    private fun beginHeadlessVoice(lang: String) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            emit("voice_error", JSONObject().put("message", "Распознавание речи недоступно на устройстве"))
+            return
+        }
+        destroySpeechRec()
+        val rec = SpeechRecognizer.createSpeechRecognizer(this)
+        speechRec = rec
+        rec.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                emit("voice_state", JSONObject().put("state", "ready"))
+            }
+            override fun onBeginningOfSpeech() {
+                emit("voice_state", JSONObject().put("state", "listening"))
+            }
+            override fun onRmsChanged(rmsdB: Float) {
+                val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                emit("voice_rms", JSONObject().put("level", norm.toDouble()))
+            }
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {
+                emit("voice_state", JSONObject().put("state", "processing"))
+            }
+            override fun onError(error: Int) {
+                val msg = when (error) {
+                    SpeechRecognizer.ERROR_AUDIO -> "Ошибка микрофона"
+                    SpeechRecognizer.ERROR_NO_MATCH -> "Речь не распознана"
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Тишина"
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет разрешения на микрофон"
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Нет сети для распознавания"
+                    else -> "Ошибка распознавания ($error)"
+                }
+                emit("voice_error", JSONObject().put("code", error).put("message", msg))
+            }
+            override fun onResults(results: Bundle?) {
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                if (text.isNotEmpty()) {
+                    emit("voice", JSONObject().put("text", text).put("final", true))
+                }
+                emit("voice_state", JSONObject().put("state", "done"))
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                if (text.isNotEmpty()) {
+                    emit("voice_partial", JSONObject().put("text", text))
                 }
             }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == "en") "en-US" else "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            rec.startListening(intent)
+        } catch (e: Exception) {
+            emit("voice_error", JSONObject().put("message", e.message ?: "Не удалось запустить микрофон"))
         }
     }
 
@@ -226,15 +298,7 @@ class MainActivity : ComponentActivity() {
         val target = intent.getStringExtra("widget_target") ?: ""
         if (act == "voice") {
             ui.postDelayed({
-                try {
-                    val sp = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Слушаю...")
-                    }
-                    speechLauncher.launch(sp)
-                } catch (_: Exception) {
-                    emit("widget_action", JSONObject().put("action", "voice"))
-                }
+                emit("widget_action", JSONObject().put("action", "voice"))
             }, 300)
             return
         }
@@ -291,6 +355,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        destroySpeechRec()
         ui.removeCallbacksAndMessages(null)
         Net.sseStop()
         web.destroy()
@@ -1142,16 +1207,24 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface fun startVoiceInput(lang: String) {
             runOnUiThread {
-                try {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, if (lang == "en") "Speak now..." else "Говорите...")
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == "en") "en-US" else "ru-RU")
-                    }
-                    speechLauncher.launch(intent)
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "Голосовой ввод недоступен: ${e.message}", Toast.LENGTH_SHORT).show()
+                pendingVoiceLang = lang
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    audioPerm.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    beginHeadlessVoice(lang)
                 }
+            }
+        }
+
+        @JavascriptInterface fun stopVoiceInput() {
+            runOnUiThread {
+                try { speechRec?.stopListening() } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface fun cancelVoiceInput() {
+            runOnUiThread {
+                destroySpeechRec()
             }
         }
 
