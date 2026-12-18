@@ -1,48 +1,36 @@
 <p align="center">
   <img src="docs/logo.svg" alt="OpenCode Mobile logo" width="96">
 </p>
-<p align="center">The open source AI coding agent, on your Android phone.</p>
+<p align="center">AI coding agent for Android.</p>
 <p align="center">
   <a href="https://github.com/lovereplit-bit/OCM/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/lovereplit-bit/OCM?style=flat-square" /></a>
   <a href="https://github.com/lovereplit-bit/OCM/actions/workflows/build.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/lovereplit-bit/OCM/build.yml?style=flat-square&branch=main" /></a>
 </p>
 
----
+## Install
 
-### Installation
+Download `OpenCode-<version>-<build>.apk` from [Releases](https://github.com/lovereplit-bit/OCM/releases/latest).
 
-Download `OpenCode-<version>-<build>.apk` from [Releases](https://github.com/lovereplit-bit/OCM/releases/latest) and install it.
+- Android 11+, `arm64-v8a`
+- First launch unpacks the local Linux runtime once
+- Updates: **Settings → Updates**
 
-- Android 11+, arm64-v8a
-- The first launch unpacks the Linux environment once
-- Free models work without login
-- Updates: **Settings > Updates**
+## Features
 
-### What it is
+- Chat, terminal, and file browser in one mobile app
+- Telegram-style voice input with live waveform
+- Custom OpenAI-compatible, Anthropic, Gemini, and Ollama providers
+- Diff stats and file previews inside chat replies
+- MCP servers, plugins, and `AGENTS.md` support
 
-OpenCode Mobile bundles a Linux environment (proot), `opencode serve` 1.x and a native mobile interface. The agent runs on the phone and works with files on the phone.
-
-- Chat, terminal and file tree in one app
-- All opencode commands: `/init`, `/connect`, `/models`, `/undo`, `/share`
-- MCP servers and plugins, configured as on desktop
-- Your own OpenAI-compatible, Anthropic or Ollama providers
-- Attach files by path: the model gets the path, not the content
-- Line statistics under agent replies, with a diff view
-- Watchdog: a silent agent is nudged after 500 seconds
-- Notifications and a foreground service for long tasks
-
-### Agents
-
-Built-in agents are **build** (full access, default) and **plan** (read-only). Edit `AGENTS.md` and agent files in **Settings > Agents**. Skills live in `~/.config/opencode/skills/<name>/SKILL.md`.
-
-### Building
+## Build
 
 ```bash
-bash scripts/build-runtime.sh   # Linux runtime and tunnel binary
-bash scripts/fetch-ui-deps.sh   # UI dependencies
+bash scripts/build-runtime.sh
+bash scripts/fetch-ui-deps.sh
 ./gradlew assembleRelease
 ```
 
-### Resources
+## Community
 
-- [Telegram channel](https://t.me/OpenCodeMob)
+- [Telegram](https://t.me/OpenCodeMob)

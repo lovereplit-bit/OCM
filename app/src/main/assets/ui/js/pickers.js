@@ -320,8 +320,8 @@ O.openCustomProvider=(parentSheet,editPid)=>{
   const existingDef=editPid&&cfgObj.provider[editPid]?cfgObj.provider[editPid]:null;
 
   const existingWrap=h('div');
-  const idInp=h('input',{placeholder:'id (латиница), напр. deepseek, ollama, myproxy',autocapitalize:'off',autocorrect:'off'});
-  const nameInp=h('input',{placeholder:'Отображаемое имя, напр. My Custom API'});
+  const idInp=h('input',{placeholder:'deepseek / ollama',autocapitalize:'off',autocorrect:'off'});
+  const nameInp=h('input',{placeholder:'My API'});
   const urlInp=h('input',{class:'mono',placeholder:'https://api.example.com/v1 или http://127.0.0.1:11434/v1',autocapitalize:'off',autocorrect:'off'});
   const keyInp=h('input',{type:'password',class:'mono',placeholder:'API-ключ (можно оставить пустым для Ollama/LM Studio)',autocapitalize:'off',autocorrect:'off'});
   const manualInp=h('textarea',{class:'mono',rows:2,placeholder:'ID моделей через запятую или с новой строки (напр. gpt-4o, deepseek-chat)'});
@@ -393,16 +393,18 @@ O.openCustomProvider=(parentSheet,editPid)=>{
     {id:'together',name:'Together AI',url:'https://api.together.xyz/v1',proto:'@ai-sdk/openai-compatible',icon:'code',models:''},
     {id:'nvidia',name:'NVIDIA NIM',url:'https://integrate.api.nvidia.com/v1',proto:'@ai-sdk/openai-compatible',icon:'cpu',models:''}
   ];
-  const presets=h('div',{style:{display:'flex',gap:'6px',flexWrap:'wrap',marginBottom:'12px'}},
-    PRESETS.map(pr=>h('button',{class:'btn sm',type:'button',onclick:()=>{
+  const presets=h('div',{class:'preset-strip'},
+    PRESETS.map(pr=>h('button',{class:'preset-chip',type:'button',onclick:e=>{
+      presets.querySelectorAll('.preset-chip').forEach(x=>x.classList.remove('on'));
+      e.currentTarget.classList.add('on');
       idInp.value=pr.id;nameInp.value=pr.name;urlInp.value=pr.url;curProto=pr.proto;
       if(pr.models&&!manualInp.value.trim())manualInp.value=pr.models;
       updateProtoSeg();
-      statusBox.textContent='Пресет выбран: '+pr.name+'. Вставьте ключ и нажмите «Прозвонить API» или «Сохранить».';
-    }},O.icon(pr.icon),pr.name)));
+      statusBox.textContent=O.tr('Preset: ','Пресет: ')+pr.name+O.tr(' — paste key and save.',' — вставьте ключ и сохраните.');
+    }},O.icon(pr.icon),h('span',null,pr.name))));
 
   const PROTOS=[
-    ['@ai-sdk/openai-compatible','OpenAI-совм.'],
+    ['@ai-sdk/openai-compatible','OpenAI'],
     ['@ai-sdk/anthropic','Anthropic'],
     ['@ai-sdk/google','Gemini'],
     ['@ai-sdk/openai','OpenAI Resp.']
@@ -511,7 +513,7 @@ O.openCustomProvider=(parentSheet,editPid)=>{
       statusBox.textContent='Ошибка: '+e.message;
       O.toast('Ошибка прозвона: '+e.message,4000);
     }finally{probeBtn.disabled=false}
-  }},O.icon('search'),O.tr('Probe Models','Прозвонить /models'));
+  }},O.icon('search'),O.tr('Probe Models','Найти модели'));
 
   const testBtn=h('button',{class:'btn grow',type:'button',onclick:async()=>{
     let url=normalizeBaseUrl(urlInp.value,curProto);
@@ -638,20 +640,29 @@ O.openCustomProvider=(parentSheet,editPid)=>{
     }finally{saveBtn.disabled=false}
   }},O.icon('check'),O.tr('Save & Connect Provider','Сохранить и подключить'));
 
-  const sh=O.sheet(O.tr('Custom API Provider','Свой API провайдер'),h('div',null,
+  statusBox.className='api-status-pill';
+  const rowField=(lbl,ctrl)=>h('div',{class:'api-native-row'},h('span',{class:'api-native-lbl'},lbl),h('div',{class:'api-native-ctrl'},ctrl));
+  idInp.classList.add('api-native-inp');
+  nameInp.classList.add('api-native-inp');
+  urlInp.classList.add('api-native-inp');
+  keyInp.classList.add('api-native-inp');
+  manualInp.classList.add('api-native-ta');
+  const formCard=h('div',{class:'group-card api-native-group'},
+    rowField(O.tr('ID','ID'),idInp),
+    rowField(O.tr('Name','Имя'),nameInp),
+    rowField(O.tr('URL','URL'),urlInp),
+    rowField(O.tr('Key','Ключ'),keyInp),
+    rowField(O.tr('Models','Модели'),manualInp));
+  const actionRow=h('div',{class:'api-action-row'},probeBtn,testBtn);
+  const sh=O.sheet(O.tr('Custom API','Свой API'),h('div',{class:'api-sheet-wrap'},
     existingWrap,
-    h('div',{class:'settings-section-title',style:{marginTop:'8px'}},O.tr('Quick Presets','Быстрые пресеты')),
     presets,
-    h('div',{class:'field'},h('label',null,O.tr('API Protocol / SDK','Формат API / Протокол')),protoSeg),
-    h('div',{class:'field'},h('label',null,O.tr('Provider ID','ID провайдера (латиница)')),idInp),
-    h('div',{class:'field'},h('label',null,O.tr('Display Name','Отображаемое имя')),nameInp),
-    h('div',{class:'field'},h('label',null,O.tr('Base URL','Base URL (без /chat/completions)')),urlInp),
-    h('div',{class:'field'},h('label',null,O.tr('API Key','API-ключ (опционально для локальных)')),keyInp),
-    h('div',{style:{display:'flex',gap:'8px',margin:'10px 0'}},probeBtn,testBtn),
+    h('div',{class:'api-proto-wrap'},protoSeg),
+    formCard,
+    actionRow,
     statusBox,
     modelList,
-    h('div',{class:'field'},h('label',null,O.tr('Models (auto or comma-separated IDs)','Модели (через запятую, если /models недоступен)')),manualInp),
-    h('div',{class:'group-card'},freeToggle),
+    h('div',{class:'group-card',style:{marginTop:'10px',marginBottom:'10px'}},freeToggle),
     saveBtn),{hud:true,full:true});
 };
 

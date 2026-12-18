@@ -72,7 +72,12 @@ O.sheet=(title,body,opts)=>{opts=opts||{};
   api.root=h('div',{class:'sh-root'},h('div',{class:'sh-back',onclick:api.close}),box);
   api.box=box;api.body=box.querySelector('.sh-b');
   // scrolled content fades into the sheet color under the header instead of being cut by a hard line
-  api.body.addEventListener('scroll',()=>box.classList.toggle('scrolled',api.body.scrollTop>2),{passive:true});
+  const syncSheetFade=()=>{
+    box.classList.toggle('scrolled',api.body.scrollTop>2);
+    box.classList.toggle('has-below',(api.body.scrollHeight-api.body.scrollTop-api.body.clientHeight)>6);
+  };
+  api.body.addEventListener('scroll',syncSheetFade,{passive:true});
+  setTimeout(syncSheetFade,60);
   document.body.append(api.root);stack.push(api);requestAnimationFrame(()=>api.root.classList.add('on'));return api};
 
 O.confirm=(title,msg,ok,danger)=>new Promise(res=>{let done=false;

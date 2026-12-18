@@ -118,7 +118,7 @@ O.openTokensModal=()=>{
         h('b',null,O.tr('Prompt Tokens (Input)','Входящие токены (Промпт)')),
         h('span',null,tok.input.toLocaleString()))),
     h('div',{class:'settings-row'},
-      h('div',{class:'settings-row-icon green'},O.icon('up')),
+      h('div',{class:'settings-row-icon'},O.icon('up')),
       h('div',{class:'settings-row-text'},
         h('b',null,O.tr('Completion Tokens (Output)','Исходящие токены (Генерация)')),
         h('span',null,tok.output.toLocaleString()))),
@@ -226,6 +226,31 @@ O.back=()=>{
   return false;
 };
 
+
+O.playSfx=kind=>{
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    const ctx=O._sfxCtx||(O._sfxCtx=new AC());
+    if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+    const now=ctx.currentTime;
+    const beep=(f1,f2,dur,vol)=>{
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='sine';
+      o.frequency.setValueAtTime(f1,now);
+      if(f2&&f2!==f1)o.frequency.exponentialRampToValueAtTime(f2,now+dur);
+      g.gain.setValueAtTime(0.0001,now);
+      g.gain.exponentialRampToValueAtTime(vol,now+0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001,now+dur);
+      o.connect(g);g.connect(ctx.destination);
+      o.start(now);o.stop(now+dur+0.02);
+    };
+    if(kind==='voice-open')beep(440,660,0.11,0.06);
+    else if(kind==='voice-close')beep(560,360,0.09,0.045);
+    else if(kind==='send')beep(380,580,0.075,0.04);
+    else if(kind==='error')beep(220,170,0.13,0.05);
+  }catch(_){}
+};
 
 O.playChime=kind=>{
   try{if(window.OC&&window.OC.testSound){window.OC.testSound(kind);return}}catch(e){}
