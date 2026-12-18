@@ -195,90 +195,56 @@ O.openPreview=function(relPath){
   O._activePreviewSheet=s;
 };
 
-// 3 Built-in Developer Widgets (Adaptive & Native HUD Style)
+// 3 Minimal Native Widgets (clean, zero slop)
 O.getBuiltinWidgets=function(){
-  // Widget 1: Runtime & Model Monitor
   const usage=O.contextUsage?O.contextUsage(S.sid):null;
-  const curModel=S.model?((S.model.providerID||'')+'/'+(S.model.modelID||'')):O.tr('Not selected','Не выбрана');
-
-  const monitorBody=h('div',{class:'ocm-widget-body ocm-adaptive-widget'},
-    h('div',{class:'hud-metric-row'},
-      h('div',{class:'hud-metric',style:{gridColumn:'span 2'}},
-        h('div',{class:'hud-metric-lbl'},O.tr('Active Model','Текущая модель')),
-        h('b',{class:'hud-metric-val',style:{fontSize:'12px',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',display:'block'}},curModel)),
-      h('div',{class:'hud-metric'},
-        h('div',{class:'hud-metric-lbl'},O.tr('Tokens','Контекст')),
-        h('b',{class:'hud-metric-val',style:{color:'var(--acc)'}},usage&&usage.tot?O.fmtK(usage.tot):'0 tok'))),
-    h('div',{class:'widget-actions-grid'},
-      h('button',{class:'btn-widget-action',onclick:()=>O.dispatchAction('new_chat')},O.icon('plus'),O.tr('New Session','Новый чат')),
-      h('button',{class:'btn-widget-action',onclick:()=>O.openModels()},O.icon('cpu'),O.tr('Model','Сменить')),
-      h('button',{class:'btn-widget-action',onclick:()=>O.dispatchAction('restart_server')},O.icon('refresh'),O.tr('Restart','Рестарт'))));
-
-  // Widget 2: Workspace & Git Hub
+  const curModel=S.model?(S.model.modelID||S.model.providerID):O.tr('Not selected','Не выбрана');
+  const tokStr=usage&&usage.tot?(O.fmtK(usage.tot)+' tok'):'0 tok';
   const projName=S.dir?O.basename(S.dir):'Workspace';
   const branch=S.branch||'main';
 
-  const workspaceBody=h('div',{class:'ocm-widget-body ocm-adaptive-widget'},
-    h('div',{class:'hud-metric-row'},
-      h('div',{class:'hud-metric',style:{gridColumn:'span 2'}},
-        h('div',{class:'hud-metric-lbl'},O.tr('Project / Directory','Проект')),
-        h('b',{class:'hud-metric-val',style:{fontSize:'13px',color:'var(--fg)'}},projName)),
-      h('div',{class:'hud-metric'},
-        h('div',{class:'hud-metric-lbl'},'Git'),
-        h('b',{class:'hud-metric-val',style:{color:'var(--ok)',fontSize:'12px',display:'inline-flex',alignItems:'center',gap:'4px',justifyContent:'center'}},O.icon('branch'),branch))),
-    h('div',{class:'widget-actions-grid'},
-      h('button',{class:'btn-widget-action',onclick:()=>O.dispatchAction('open_files')},O.icon('folder'),O.tr('Files','Файлы')),
-      h('button',{class:'btn-widget-action',onclick:()=>O.dispatchAction('open_term')},O.icon('terminal'),O.tr('Terminal','Терминал')),
-      h('button',{class:'btn-widget-action',onclick:()=>O.dispatchAction('preview')},O.icon('globe'),O.tr('Preview','Превью'))));
+  const sessionCard=h('div',{class:'ocm-w-card'},
+    h('div',{class:'ocm-w-top'},
+      h('span',{class:'ocm-w-title'},O.tr('Session','Сессия')),
+      h('span',{class:'ocm-w-meta'},tokStr)),
+    h('div',{class:'ocm-w-val'},curModel),
+    h('div',{class:'ocm-w-row'},
+      h('button',{class:'ocm-w-btn',onclick:()=>O.dispatchAction('new_chat')},O.icon('plus'),O.tr('New','Новый')),
+      h('button',{class:'ocm-w-btn',onclick:()=>O.openModels()},O.icon('cpu'),O.tr('Model','Модель'))));
 
-  // Widget 3: Quick Developer Snippets
-  const snips=[
-    {ic:'bug',label:O.tr('Bugs','Баги'),text:'Найди потенциальные баги, ошибки типов и утечки памяти в текущем проекте.'},
-    {ic:'zap',label:O.tr('Refactor','Рефактор'),text:'Проведи рефакторинг кода: оптимизируй архитектуру и удали дублирование.'},
-    {ic:'flask',label:O.tr('Tests','Тесты'),text:'Напиши подробные автоматические тесты с проверкой граничных условий.'},
-    {ic:'doc',label:O.tr('Docs','Доки'),text:'Создай или обнови техническую документацию в README.md.'}
-  ];
-  const snipBody=h('div',{class:'ocm-widget-body ocm-adaptive-widget'},
-    h('div',{style:{display:'grid',gridTemplateColumns:'repeat(2, 1fr)',gap:'8px'}},
-      snips.map(sn=>h('button',{
-        class:'btn-widget-action',
-        style:{padding:'10px 8px',textAlign:'left',justifyContent:'flex-start'},
-        onclick:()=>O.dispatchAction('prompt',sn.text)
-      },O.icon(sn.ic),h('span',{style:{fontSize:'13px',fontWeight:'600'}},sn.label)))));
+  const projectCard=h('div',{class:'ocm-w-card'},
+    h('div',{class:'ocm-w-top'},
+      h('span',{class:'ocm-w-title'},O.tr('Project','Проект')),
+      h('span',{class:'ocm-w-meta'},branch)),
+    h('div',{class:'ocm-w-val'},projName),
+    h('div',{class:'ocm-w-row'},
+      h('button',{class:'ocm-w-btn',onclick:()=>O.dispatchAction('open_files')},O.icon('folder'),O.tr('Files','Файлы')),
+      h('button',{class:'ocm-w-btn',onclick:()=>O.dispatchAction('open_term')},O.icon('terminal'),O.tr('Term','Терминал')),
+      h('button',{class:'ocm-w-btn',onclick:()=>O.dispatchAction('preview')},O.icon('globe'),O.tr('Preview','Превью'))));
+
+  const quickCard=h('div',{class:'ocm-w-card'},
+    h('div',{class:'ocm-w-top'},
+      h('span',{class:'ocm-w-title'},O.tr('Quick','Команды'))),
+    h('div',{class:'ocm-w-chips'},
+      h('button',{class:'ocm-w-chip',onclick:()=>O.dispatchAction('prompt','Проверь код на баги и кратко перечисли правки.')},O.tr('Bugs','Баги')),
+      h('button',{class:'ocm-w-chip',onclick:()=>O.dispatchAction('prompt','Упрости текущий файл без потери поведения.')},O.tr('Simplify','Упростить')),
+      h('button',{class:'ocm-w-chip',onclick:()=>O.dispatchAction('prompt','Обнови README кратко и по делу.')},'README'),
+      h('button',{class:'ocm-w-chip',onclick:()=>O.dispatchAction('restart_server')},O.tr('Restart','Рестарт'))));
 
   return [
-    {id:'core_monitor',title:O.tr('Core & Model Monitor','Монитор рантайма и модели'),icon:'cpu',body:monitorBody},
-    {id:'workspace_git',title:O.tr('Workspace & Git','Рабочее пространство & Git'),icon:'branch',body:workspaceBody},
-    {id:'prompt_scratchpad',title:O.tr('Developer Snippets','Быстрые сниппеты разработки'),icon:'terminal',body:snipBody}
+    {id:'session',title:O.tr('Session','Сессия'),icon:'cpu',body:sessionCard},
+    {id:'project',title:O.tr('Project','Проект'),icon:'folder',body:projectCard},
+    {id:'quick',title:O.tr('Quick','Команды'),icon:'zap',body:quickCard}
   ];
 };
 
-// Modal exhibiting all widgets with visual preview
+// Clean Widgets Modal
 O.openWidgetsModal=function(){
-  const wrap=h('div',{class:'widgets-modal-wrap'});
-  const widgets=O.getBuiltinWidgets();
-
-  widgets.forEach(w=>{
-    const previewContainer=h('div',{class:'widget-preview-box',style:{margin:'6px 0',borderRadius:'10px',border:'1px dashed var(--line2)',padding:'8px',background:'var(--code)'}},
-      h('div',{style:{fontSize:'11px',color:'var(--mut)',marginBottom:'6px',display:'flex',alignItems:'center',gap:'4px'}},
-        O.icon('eye'),h('span',null,O.tr('Preview','Превью виджета'))),
-      w.body.cloneNode(true));
-
-    O.initCustomWidgets(previewContainer);
-
-    const card=h('div',{class:'hud-dock-card widget-card'},
-      h('div',{class:'hud-dock-header'},
-        h('div',{class:'hud-dock-header-left'},
-          h('div',{class:'badge-icon'},O.icon(w.icon)),
-          h('b',null,w.title))),
-      previewContainer);
-    wrap.append(card);
-  });
-
-  const customSection=h('div',{style:{marginTop:'16px',textAlign:'center'}},
-    h('button',{class:'btn wide',onclick:()=>{s.close();O.openCustomWidgetCreator()}},O.icon('plus'),O.tr('Create Custom Widget from HTML','Создать свой виджет из HTML')));
-  wrap.append(customSection);
-  const s=O.sheet(O.tr('HUD Interactive Widgets','Интерактивные виджеты HUD'),wrap,{full:false});
+  const wrap=h('div',{class:'ocm-w-list'});
+  O.getBuiltinWidgets().forEach(w=>wrap.append(w.body.cloneNode(true)));
+  wrap.append(h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{s.close();O.openCustomWidgetCreator()}},
+    O.icon('plus'),O.tr('Custom HTML widget','Свой HTML-виджет')));
+  const s=O.sheet(O.tr('Widgets','Виджеты'),wrap,{full:false});
 };
 
 // Custom widget creator dialog

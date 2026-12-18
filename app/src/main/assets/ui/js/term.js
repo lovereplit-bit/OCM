@@ -3,7 +3,7 @@ const O=window.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
 let logEl,xwrap,xhost,keys,term,fit,pty=null,wsid=null,ctrl=false,sub='agent',subBtns={},aPane,sPane,ctrlBtn;
 const logEls=new Map();
 O.termInit=root=>{
-  logEl=h('div',{id:'agentlog',class:'sel'});
+  logEl=h('div',{id:'agentlog',onscroll:e=>e.currentTarget.classList.toggle('scrolled',e.currentTarget.scrollTop>2),class:'sel'});
   const inp=h('input',{class:'mono',placeholder:'команда (видна агенту)',autocapitalize:'off',autocorrect:'off',spellcheck:'false',onkeydown:e=>{if(e.key==='Enter')run()}});
   const run=async()=>{const c=inp.value.trim();if(!c)return;if(!S.model){O.toast('Сначала подключите провайдера');return}inp.value='';
     if(/^opencode(\s+tui)?\s*$/i.test(c)){O.toast('Приложение уже является интерфейсом OpenCode. Интерактивный TUI запускайте во вкладке «Shell», для работы с агентом — вкладка «Чат»',6000);return}

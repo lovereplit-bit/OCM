@@ -10,7 +10,17 @@ const busy=()=>{const s=S.status[S.sid];return !!s&&s.type!=='idle'};
 
 O.chatInit=root=>{
   chatRoot=root;
-  msgsEl=h('div',{id:'msgs',class:'sel',onscroll:()=>{stick=nearBottom();jumpEl.classList.toggle('hide',stick)}});
+  const syncMsgFade=()=>{
+    if(!msgsEl)return;
+    const topOn=msgsEl.scrollTop>2;
+    const botOn=(msgsEl.scrollHeight-msgsEl.scrollTop-msgsEl.clientHeight)>6;
+    msgsEl.classList.toggle('scrolled',topOn);
+    msgsEl.classList.toggle('has-below',botOn);
+    const wrap=msgsEl.parentElement;
+    if(wrap)wrap.classList.toggle('fog-active',botOn);
+  };
+  msgsEl=h('div',{id:'msgs',class:'sel',onscroll:()=>{stick=nearBottom();jumpEl.classList.toggle('hide',stick);syncMsgFade()}});
+  O.syncMsgFade=syncMsgFade;
   jumpEl=h('button',{id:'jump',class:'hide',onclick:()=>scrollEnd(true)},O.icon('chevD'));
   revEl=h('div',{class:'hide',style:{padding:'0 10px 6px'}});
   todoEl=h('div',{class:'hide',style:{padding:'0 10px 6px'}});
@@ -89,7 +99,7 @@ O.notifyLimit=(title,text)=>{
   try{if(O.native&&O.native.notify)O.native.notify('quota',title||O.tr('Limit Reached','Лимит исчерпан'),text||O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'))}catch(_){}
 };
 const nearBottom=()=>msgsEl.scrollHeight-msgsEl.scrollTop-msgsEl.clientHeight<140;
-const scrollEnd=f=>{requestAnimationFrame(()=>{msgsEl.scrollTop=msgsEl.scrollHeight;if(f){stick=true;jumpEl.classList.add('hide')}})};
+const scrollEnd=f=>{requestAnimationFrame(()=>{msgsEl.scrollTop=msgsEl.scrollHeight;if(f){stick=true;jumpEl.classList.add('hide')}if(O.syncMsgFade)O.syncMsgFade()})};
 const revisionKey=()=>{const s=cur();return s&&s.revert?s.revert.messageID:''};
 
 function renderAll(){
@@ -122,7 +132,7 @@ function syncParts(el,m){
     const want=prev?prev.nextSibling:body.firstChild;
     if(pe.parentNode!==body||want!==pe)body.insertBefore(pe,want);
     fillPart(pe,p,m,fresh);prev=pe}
-  for(const c of [...body.children]){if(!keep.has(c.dataset.pid)){partEls.delete(c.dataset.pid);c.remove()}}}
+  for(const c of [...body.children]){if(!c.dataset.pid)continue;if(!keep.has(c.dataset.pid)){partEls.delete(c.dataset.pid);c.remove()}}}
 function fillPart(el,p,m,fresh){
   el._p=p;
   switch(p.type){
@@ -257,8 +267,10 @@ function render(el){
   O.mdInto(el,cleanText);
   if(O.initCustomWidgets)O.initCustomWidgets(el);
 }
-function renderR(el,b){const p=el._p;const t=p.text||p.reasoning||p.thinking||'';if(b._t===t)return;b._t=t;O.mdInto(b,t);
-  const run=!(p.time&&p.time.end);el._d.firstChild.textContent=run?'Думает…':'Размышления'}
+function renderR(el,b){const p=el._p;const t=p.text||p.reasoning||p.thinking||'';const run=!(p.time&&p.time.end);
+  el.classList.toggle('thinking',run);
+  if(el._d&&el._d.firstChild)el._d.firstChild.textContent=run?O.tr('Thinking…','Думает…'):O.tr('Reasoning','Размышления');
+  if(b._t===t)return;b._t=t;O.mdInto(b,t)}
 function sched(id,fn){if(timers.has(id))return;timers.set(id,setTimeout(()=>{timers.delete(id);fn();if(stick)scrollEnd()},100))}
 
 function metaUpdate(el,m){
@@ -530,18 +542,13 @@ O.showQuotaAccountModal=msg=>{
     return;
   }
   quotaModalOpen=true;
-  const content=h('div',{style:{textAlign:'center',padding:'12px 8px 8px'}},
-    h('div',{class:'quota-hero-icon'},O.icon('zap')),
-    h('b',{style:{fontSize:'17px',display:'block',marginBottom:'8px',color:'var(--fg)'}},O.tr('Free Quota Limit Reached','Лимит бесплатной квоты исчерпан')),
-    h('p',{class:'mut',style:{fontSize:'13.5px',lineHeight:'1.5',margin:'0 0 18px',textAlign:'center'}},
-      O.tr(
-        'You are currently using shared guest quota without an account. Sign in with Google or GitHub to receive your personal free OpenCode quota, or add your own provider API key.',
-        'Вы используете общую квоту без авторизации, которая временно исчерпана.\n\nВойдите через Google или GitHub, чтобы получить персональную бесплатную квоту OpenCode, либо подключите собственный API ключ.'
-      )
+  const content=h('div',{class:'quota-compact'},
+    h('div',{class:'quota-compact-badge'},O.icon('zap'),h('span',null,O.tr('Quota limit','Лимит квоты'))),
+    h('p',{class:'mut',style:{fontSize:'12.5px',lineHeight:'1.45',margin:'0 0 12px',textAlign:'center'}},
+      O.tr('Sign in for personal free quota or connect your own API key.','Войдите для персональной квоты или подключите свой API-ключ.')
     ),
-    h('button',{class:'btn wide',style:{marginBottom:'10px'},onclick:()=>{s.close();O.openAccount()}},O.icon('user'),O.tr('Sign in with Google / GitHub','Войти через Google / GitHub')),
-    h('button',{class:'btn wide',style:{marginBottom:'10px'},onclick:()=>{s.close();O.openConnect()}},O.icon('key'),O.tr('Connect own API key','Подключить свой API ключ')),
-    h('button',{class:'btn wide',onclick:()=>s.close()},O.tr('Later','Позже'))
+    h('button',{class:'btn pri wide',style:{marginBottom:'8px'},onclick:()=>{s.close();O.openAccount()}},O.icon('user'),O.tr('Sign in','Войти')),
+    h('button',{class:'btn wide',onclick:()=>{s.close();O.openConnect()}},O.icon('key'),O.tr('Add API key','Свой API-ключ'))
   );
   const s=O.sheet(O.tr('OpenCode Quota','Квота OpenCode'),content,{hud:true,onClose:()=>{quotaModalOpen=false}});
 };
@@ -549,33 +556,148 @@ O.showQuotaAccountModal=msg=>{
 const quotaHint=()=>S.account&&S.account.email
   ?'Квота этой модели исчерпана. Перезапустите сервер (Настройки → Совместимость), выберите другую модель или подключите свой ключ: Настройки → Модели → Подключить провайдера'
   :'Квота исчерпана. Войдите в аккаунт opencode (Google/GitHub): Настройки → Аккаунт opencode — или подключите свой ключ: Настройки → Модели → Подключить провайдера';
-function onMic(){
+let voiceOv=null;
+O.openVoiceModal=function(opts){
+  opts=opts||{};
+  if(voiceOv)return;
   const lang=O.store.get('lang','ru')==='en'?'en':'ru';
-  if(window.OC&&window.OC.startVoiceInput){
-    window.OC.startVoiceInput(lang);
-    return;
+  if(O.playSfx)O.playSfx('voice-open');
+
+  let finalText='',rafId=null,timerId=null,stream=null,audioCtx=null,rec=null;
+  const t0=Date.now();
+  const BAR_COUNT=24;
+  const bars=[];
+  const waveBox=h('div',{class:'voice-wave-box'});
+  for(let i=0;i<BAR_COUNT;i++){
+    const b=h('span',{class:'voice-bar',style:{height:(8+(i%3)*4)+'px'}});
+    bars.push(b);waveBox.append(b);
   }
-  const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(SpeechRec){
-    try{
-      const rec=new SpeechRec();
-      rec.lang=lang==='en'?'en-US':'ru-RU';
-      rec.interimResults=false;
-      const b=O.$('.mic-btn');if(b)b.style.color='#ef4444';
-      O.toast(O.tr('Listening... Speak now','Слушаю... Говорите'),2500);
-      rec.onresult=e=>{
-        const t=e.results[0][0].transcript;
-        ta.value=(ta.value?ta.value+' ':'')+t;
-        onInput();ta.focus();
+  const timerEl=h('span',{class:'voice-timer'},'0:00');
+  const transEl=h('div',{class:'voice-transcript empty'},O.tr('Speak now…','Говорите…'));
+
+  const cleanup=()=>{
+    if(rafId)cancelAnimationFrame(rafId);
+    if(timerId)clearInterval(timerId);
+    if(rec){try{rec.stop()}catch(_){}}
+    if(stream){stream.getTracks().forEach(t=>t.stop())}
+    if(audioCtx){try{audioCtx.close()}catch(_){}}
+    if(voiceOv){voiceOv.remove();voiceOv=null}
+  };
+  let closing=false;
+  const closeWith=(mode)=>{
+    if(closing)return;
+    closing=true;
+    const txt=(finalText||'').trim();
+    if(O.playSfx)O.playSfx(mode==='send'?'send':'voice-close');
+    if(rafId){cancelAnimationFrame(rafId);rafId=null;}
+    if(timerId){clearInterval(timerId);timerId=null;}
+    if(rec){try{rec.stop()}catch(_){};rec=null;}
+    if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+    if(audioCtx){try{audioCtx.close()}catch(_){};audioCtx=null;}
+    const ov=voiceOv;
+    const finish=()=>{
+      if(ov){ov.remove();if(voiceOv===ov)voiceOv=null;}
+      if(mode==='cancel'||!txt)return;
+      ta.value=(ta.value?ta.value+' ':'')+txt;
+      onInput();
+      if(mode==='send')onSend();
+      else ta.focus();
+    };
+    if(ov){
+      ov.classList.remove('open');
+      ov.classList.add(mode==='send'?'sending':'closing');
+      setTimeout(finish, mode==='send'?280:230);
+    }else{
+      finish();
+    }
+  };
+
+  const card=h('div',{class:'voice-modal-card',onclick:e=>e.stopPropagation()},
+    h('div',{class:'voice-head'},
+      h('div',{class:'voice-live-pill'},h('span',{class:'voice-rec-dot'}),h('span',null,O.tr('Voice input','Голосовой ввод'))),
+      timerEl),
+    waveBox,
+    transEl,
+    h('div',{class:'voice-actions'},
+      h('button',{class:'voice-btn-cancel',type:'button',onclick:()=>closeWith('cancel')},O.tr('Cancel','Отмена')),
+      h('button',{class:'voice-btn-send',type:'button',title:O.tr('Send','Отправить'),onclick:()=>closeWith('send')},O.icon('send')),
+      h('button',{class:'voice-btn-insert',type:'button',onclick:()=>closeWith('insert')},O.tr('Insert','В текст'))));
+  voiceOv=h('div',{class:'voice-ov',onclick:()=>closeWith('cancel')},card);
+  document.body.append(voiceOv);requestAnimationFrame(()=>requestAnimationFrame(()=>{if(voiceOv)voiceOv.classList.add('open');}));
+
+  timerId=setInterval(()=>{
+    const sec=Math.floor((Date.now()-t0)/1000);
+    timerEl.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+  },250);
+
+  // Live waveform (real mic via AnalyserNode, fallback smooth voice-like pulse)
+  const animateFallback=()=>{
+    const now=performance.now()*0.004;
+    bars.forEach((b,i)=>{
+      const env=Math.sin((i/BAR_COUNT)*Math.PI);
+      const v=0.22+0.78*Math.abs(Math.sin(now*1.7+i*0.42)*Math.cos(now*0.9-i*0.18))*env;
+      const px=Math.round(8+v*46);
+      b.style.height=px+'px';
+      b.classList.toggle('loud',px>32);
+    });
+    rafId=requestAnimationFrame(animateFallback);
+  };
+  if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&!opts.demo){
+    navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{
+      if(!voiceOv){s.getTracks().forEach(t=>t.stop());return}
+      stream=s;
+      const AC=window.AudioContext||window.webkitAudioContext;
+      audioCtx=new AC();
+      const src=audioCtx.createMediaStreamSource(s);
+      const an=audioCtx.createAnalyser();an.fftSize=64;
+      src.connect(an);
+      const data=new Uint8Array(an.frequencyBinCount);
+      const tick=()=>{
+        if(!voiceOv)return;
+        an.getByteFrequencyData(data);
+        bars.forEach((b,i)=>{
+          const v=(data[i%data.length]||0)/255;
+          const px=Math.round(7+v*50);
+          b.style.height=px+'px';
+          b.classList.toggle('loud',v>0.48);
+        });
+        rafId=requestAnimationFrame(tick);
       };
-      rec.onerror=e=>{const b=O.$('.mic-btn');if(b)b.style.color='';O.toast(O.tr('Voice input error: ','Ошибка ввода: ')+(e.error||'недоступно'),2000)};
-      rec.onend=()=>{const b=O.$('.mic-btn');if(b)b.style.color=''};
-      rec.start();
-      return;
-    }catch(e){}
+      tick();
+    }).catch(()=>animateFallback());
+  }else{
+    animateFallback();
   }
-  O.toast(O.tr('Voice input active. Speak using keyboard mic or type.','Голосовой ввод: используйте микрофон на клавиатуре или введите текст.'),3000);
-}
+
+  // Native Android voice bridge or Web SpeechRecognition
+  if(window.OC&&window.OC.startVoiceInput&&!opts.demo){
+    try{window.OC.startVoiceInput(lang)}catch(_){}
+  }else{
+    const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(SpeechRec&&!opts.demo){
+      try{
+        rec=new SpeechRec();
+        rec.lang=lang==='en'?'en-US':'ru-RU';
+        rec.interimResults=true;
+        rec.continuous=true;
+        rec.onresult=e=>{
+          let str='';
+          for(let k=0;k<e.results.length;k++)str+=e.results[k][0].transcript+' ';
+          finalText=str.trim();
+          transEl.classList.toggle('empty',!finalText);
+          transEl.textContent=finalText||O.tr('Speak now…','Говорите…');
+        };
+        rec.start();
+      }catch(_){}
+    }
+  }
+  if(opts.sampleText){
+    finalText=opts.sampleText;
+    transEl.classList.remove('empty');
+    transEl.textContent=opts.sampleText;
+  }
+};
+function onMic(){O.openVoiceModal()}
 function updateChips(){
   const m=S.model,mi=m&&O.modelInfo(m.providerID,m.modelID);
   const ag=S.agents.find(a=>a.name===S.agent);
@@ -750,6 +872,18 @@ function parseT2iImages(data){
 
 
 async function onSend(){
+  if(!busy()&&!ta.value.trim()&&!atts.length&&!pathAtts.length){
+    const box=O.$('#composer .cbox');
+    if(box){box.classList.remove('shake');void box.offsetWidth;box.classList.add('shake')}
+    if(O.playSfx)O.playSfx('error');
+    return;
+  }
+  if(chatRoot&&chatRoot.classList.contains('is-empty')){
+    chatRoot.classList.add('chat-launching');
+    setTimeout(()=>chatRoot.classList.remove('chat-launching'),380);
+  }
+  if(sendBtn){sendBtn.classList.remove('pulse-send');void sendBtn.offsetWidth;sendBtn.classList.add('pulse-send')}
+  if(O.playSfx)O.playSfx('send');
   if(busy()&&!ta.value.trim()&&!atts.length&&!pathAtts.length){try{await api('POST','/session/'+S.sid+'/abort',{})}catch(e){O.toast(e.message)}return}
   const text=ta.value.trim();if(!text&&!atts.length&&!pathAtts.length)return;
   const cm=/^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text);

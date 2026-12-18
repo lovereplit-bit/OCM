@@ -95,7 +95,23 @@ O.upsertPart=part=>{const s=O.msgs(part.sessionID);let m=s.idx.get(part.messageI
   if(!m)m=O.upsertMsg({id:part.messageID,sessionID:part.sessionID,role:'assistant',time:{created:Date.now()}});
   if(m.local){m.parts=[];m.local=false}
   const i=m.parts.findIndex(p=>p.id===part.id);
-  if(i>=0)m.parts[i]=part;else{m.parts.push(part);if(m.parts.length>1&&m.parts[m.parts.length-2].id>part.id)m.parts.sort((a,b)=>a.id<b.id?-1:1)}return m};
+  if(i>=0){
+    const prev=m.parts[i];
+    const done=Boolean(part.time&&part.time.end);
+    // Prevent stale/polling snapshots from truncating live streamed text or reasoning
+    if(!done&&(part.type==='text'||part.type==='reasoning')){
+      const prevTxt=String(prev.text||prev.reasoning||prev.thinking||'');
+      const nextTxt=String(part.text||part.reasoning||part.thinking||'');
+      if(prevTxt.length>nextTxt.length&&prevTxt.startsWith(nextTxt)){
+        part=Object.assign({},part,{text:prevTxt});
+        if(part.type==='reasoning')part.reasoning=prev.reasoning||prevTxt;
+      }else if(prevTxt.length>nextTxt.length&&!nextTxt.trim()){
+        part=Object.assign({},part,{text:prevTxt});
+        if(part.type==='reasoning')part.reasoning=prev.reasoning||prevTxt;
+      }
+    }
+    m.parts[i]=part;
+  }else{m.parts.push(part);if(m.parts.length>1&&m.parts[m.parts.length-2].id>part.id)m.parts.sort((a,b)=>a.id<b.id?-1:1)}return m};
 O.visibleMsgs=sid=>{const s=O.msgs(sid),ses=S.sessions.find(x=>x.id===sid)||O.child(sid),rv=ses&&ses.revert&&ses.revert.messageID;
   return rv?s.list.filter(m=>m.info.id<rv):s.list};
 O.child=sid=>S.childSessions&&S.childSessions[sid];
@@ -183,10 +199,14 @@ O.onServerEvent=raw=>{let o;try{o=JSON.parse(raw)}catch{return}
       m.parts.push(pt);
     }
     const f=p.field||'text';
-    pt[f]=(pt[f]||'')+p.delta;
-    if(isThink){
-      pt.type='reasoning';
-      if(!pt.text||pt.text!==pt[f])pt.text=pt[f];
+    const chunk=typeof p.delta==='string'?p.delta:'';
+    if(chunk){
+      pt[f]=(pt[f]||'')+chunk;
+      if(isThink){
+        pt.type='reasoning';
+        if(f!=='text')pt.text=(pt.text||'')+chunk;
+        else pt.text=pt[f];
+      }
     }
     if(m.info&&m.info.role==='assistant')O.markSessionUnread(p.sessionID,m.info.id);
     bus.emit('part',p.sessionID,m,pt);break}
