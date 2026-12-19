@@ -10,6 +10,7 @@ permissions:
 
 env:
   VERSION_NAME: "2.3.1"
+  SHERPA_VERSION: "1.12.14"
 
 jobs:
   build:
@@ -59,6 +60,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/fetch-ui-deps.sh
+
+      - name: Fetch sherpa-onnx (offline voice chat TTS)
+        run: |
+          mkdir -p app/libs
+          curl -fL --retry 3 -o app/libs/sherpa-onnx.aar \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_VERSION}/sherpa-onnx-${SHERPA_VERSION}.aar"
+          unzip -p app/libs/sherpa-onnx.aar classes.jar > "$RUNNER_TEMP/sherpa-classes.jar"
+          if ! unzip -l "$RUNNER_TEMP/sherpa-classes.jar" | grep -q "com/k2fsa/sherpa/onnx/OfflineTts.class"; then
+            echo "::error::sherpa-onnx AAR has no OfflineTts Kotlin API; pick another SHERPA_VERSION"; exit 1
+          fi
 
       - name: Signing key
         env:

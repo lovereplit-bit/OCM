@@ -1228,6 +1228,13 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // --- offline speech synthesis for the voice chat (Piper on sherpa-onnx) ---
+        @JavascriptInterface fun ttsStatus(): String = Tts.status(this@MainActivity).toString()
+        @JavascriptInterface fun ttsPrepare() { Tts.prepare(this@MainActivity) { n, d -> emit(n, d) } }
+        @JavascriptInterface fun ttsSpeak(text: String, speed: Double): Int = Tts.speak(text, speed)
+        @JavascriptInterface fun ttsStop() { Tts.stop() }
+        @JavascriptInterface fun ttsDelete() { Tts.delete(this@MainActivity) }
+
         // --- network (local server) ---
         @JavascriptInterface fun http(id: String, method: String, path: String, body: String) {
             Net.request(this@MainActivity, id, method, path, body) { n, d -> emit(n, d) }

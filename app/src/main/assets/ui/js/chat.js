@@ -37,10 +37,11 @@ O.chatInit=root=>{
   }},O.icon('plus'));
   agentChip=h('button',{class:'hud-pill agent-pill',onclick:()=>O.openAgents()},h('span',null,'Build'),O.icon('chevD'));
   modelChip=h('button',{class:'hud-pill model-pill',onclick:()=>O.openModels()},h('span',null,O.tr('Select model','Выбрать модель')),O.icon('chevD'));
-  const micBtn=h('button',{class:'hud-icon-btn mic-btn',onclick:onMic},O.icon('mic'));
+  const micBtn=h('button',{class:'hud-icon-btn mic-btn',title:O.tr('Dictate','Диктовка'),onclick:onMic},O.icon('mic'));
+  const voiceBtn=h('button',{class:'hud-icon-btn vc-entry',title:O.tr('Voice mode','Голосовой режим'),onclick:()=>O.openVoiceChat&&O.openVoiceChat()},O.icon('wave'));
   sendBtn=h('button',{id:'send',onclick:onSend},O.icon('send'));
   const cbarLeft=h('div',{class:'cbar-left'},plusBtn,agentChip,modelChip);
-  const cbarRight=h('div',{class:'cbar-right'},micBtn,sendBtn);
+  const cbarRight=h('div',{class:'cbar-right'},micBtn,voiceBtn,sendBtn);
   const cbarRow=h('div',{class:'cbar-row'},cbarLeft,cbarRight);
   comp=h('div',{id:'composer'},popEl,h('div',{class:'cbox'},nokeyEl,attsEl,ta,cbarRow),fileIn);
   const wrap=h('div',{class:'chat-msgs-wrap',style:{position:'relative',flex:1,minHeight:0,display:'flex',flexDirection:'column'}},msgsEl,jumpEl);
@@ -91,7 +92,7 @@ O.chatInit=root=>{
       O.showQuotaAccountModal(t);
     }
     else O.toast(t,4000)}}});
-  O.on('voice',d=>{if(voiceOv)return;if(d&&d.text){ta.value=(ta.value?ta.value+' ':'')+d.text;onInput();ta.focus()}});
+  O.on('voice',d=>{if(voiceOv||O.voiceChatActive)return;if(d&&d.text){ta.value=(ta.value?ta.value+' ':'')+d.text;onInput();ta.focus()}});
   updateChips();renderAll();
 };
 O.notifyLimit=(title,text)=>{
@@ -110,7 +111,8 @@ function renderAll(){
 function showEmpty(){
   if(chatRoot)chatRoot.classList.add('is-empty');
   const wm=h('div',{class:'watermark-box'},O.wordmark('100%','auto'));
-  msgsEl.append(h('div',{class:'empty'},wm))}
+  const vbtn=h('button',{class:'hub-voice',onclick:()=>O.openVoiceChat&&O.openVoiceChat()},O.icon('wave'),h('span',null,O.tr('Voice mode','Голосовой режим')));
+  msgsEl.append(h('div',{class:'empty hub'},h('div',{class:'hub-glow'}),wm,h('div',{class:'hub-sub'},O.tr('Your agent in your pocket','Ваш агент всегда под рукой')),vbtn))}
 function ensureMsg(m){
   if(!m||!m.info)return;
   const rv=revisionKey();if(rv&&m.info.id>=rv)return;
@@ -976,7 +978,7 @@ async function onSend(){
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));bus.emit('msg',sid,m);scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:S.agent,model:S.model,variant:S.variant||undefined,parts},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:S.agent,model:S.model,variant:S.variant||undefined,system:(O.voiceChatActive&&O.voiceSystem)||undefined,parts},{timeout:30000});
   }catch(e){
     const s=O.msgs(S.sid);s.list=s.list.filter(x=>x.info.id!==mid);s.idx.delete(mid);const el=msgEls.get(mid);if(el){el.remove();msgEls.delete(mid)}
     if(/quota|usage.?limit|rate.?limit|limit\s+reached|insufficient|exceeded|credit|\b429\b/i.test(String(e.message))){
@@ -988,5 +990,6 @@ async function onSend(){
     ta.value=text;pathAtts=savedPaths;renderAtts();onInput();
   }}
 function clear(){wdNudges=0;ta.value='';atts=[];pathAtts=[];mentions=[];renderAtts();autosize();hidePop();updateSend()}
-O.chat={renderAll,sess,focus:()=>ta&&ta.focus()};
+async function sendVoice(text){ta.value=text;onInput();await onSend()}
+O.chat={renderAll,sess,sendVoice,focus:()=>ta&&ta.focus()};
 })();

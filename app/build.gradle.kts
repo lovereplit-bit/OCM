@@ -59,4 +59,6 @@ dependencies {
     implementation("org.tukaani:xz:1.10")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Offline TTS engine (Piper voices). CI downloads the AAR into app/libs before building.
+    implementation(files("libs/sherpa-onnx.aar"))
 }
