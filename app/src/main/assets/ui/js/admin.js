@@ -6,13 +6,6 @@
 const O=window.OCM,h=O.h;
 let taps=0,lastTap=0;
 
-function ripple(x,y){
-  const r=h('span',{class:'tap-ripple'});
-  r.style.left=x+'px';r.style.top=y+'px';
-  document.body.append(r);
-  setTimeout(()=>r.remove(),600);
-}
-
 // Жест: 5 нажатий в пределах 2.5 с на элементе профиля.
 O.attachAdminGesture=(el)=>{
   el.classList.add('profile-row');
@@ -21,21 +14,15 @@ O.attachAdminGesture=(el)=>{
     if(now-lastTap>2500)taps=0;
     lastTap=now;
     taps++;
-    ripple(e.clientX||0,e.clientY||0);
     if(taps>=5){
       taps=0;
       if(!O.isAdmin()){
         O.store.set('admin',true);
         if(O.bus&&O.bus.emit)O.bus.emit('profile');
-        O.playSfx('unlock');
-        O.toast(O.tr('Admin mode enabled','Режим администратора включён'),2200);
-        setTimeout(()=>O.openAdminPanel(),350);
+        setTimeout(()=>O.openAdminPanel(),150);
       }else{
-        O.playSfx('unlock');
         O.openAdminPanel();
       }
-    }else if(taps>=3){
-      O.toast(O.tr((5-taps)+' more taps…','Ещё нажатий: '+(5-taps)+'…'),900);
     }
   });
 };
@@ -127,7 +114,7 @@ O.openAdminPanel=()=>{
     O.listRow('doc',O.tr('Server log','Лог сервера'),O.tr('For troubleshooting','Для разбора проблем'),O.icon('chevR'),openServerLog),
     O.listRow('bug',O.tr('App errors','Ошибки приложения'),O.tr('Copy or review the report','Посмотреть отчёт'),O.icon('chevR'),openErrLog),
     O.listRow('out',O.tr('Leave admin mode','Выйти из режима администратора'),O.tr('The plus sign in the feed will hide','Плюс в ленте снова скроется'),null,()=>{
-      O.confirm(O.tr('Leave admin mode?','Выйти из режима администратора?'),O.tr('You can return with 5 taps on your profile.','Вернуться можно: 5 нажатий по своему профилю.'),O.tr('Leave','Выйти'),true).then(ok=>{
+      O.confirm(O.tr('Leave admin mode?','Выйти из режима администратора?'),O.tr('The plus sign in the feed will hide.','Плюс в ленте скроется.'),O.tr('Leave','Выйти'),true).then(ok=>{
         if(ok){O.store.set('admin',false);s.close();O.toast(O.tr('Admin mode disabled','Режим администратора выключен'),2000)}
       })}));
 

@@ -18,7 +18,7 @@ Download `OpenCode-<version>-<build>.apk` from [Releases](https://github.com/lov
 ## Features
 
 - Liquid Glass UI: messenger-style chat, glass bottom navigation, Liry avatar with live agent status
-- News feed tab with an admin panel (5 taps on your profile): posts with photo, title and text
+- News feed tab: posts with photo, title and text
 - Chat, terminal, and file browser in one mobile app
 - Telegram-style voice input with live waveform
 - Custom OpenAI-compatible, Anthropic, Gemini, and Ollama providers

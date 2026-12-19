@@ -511,17 +511,6 @@ html[data-theme="opencode"] {
   margin-top: 3px;
 }
 html[data-theme="light"] .admin-badge { background: rgba(27, 102, 242, 0.12); color: #1b66f2; }
-.tap-ripple {
-  position: fixed;
-  width: 46px; height: 46px;
-  margin: -23px 0 0 -23px;
-  border-radius: 50%;
-  border: 2px solid var(--gl-line2);
-  background: var(--gl-surface-2);
-  pointer-events: none;
-  z-index: 9999;
-  animation: glRipple 0.55s var(--gl-ease) forwards;
-}
 .admin-sheet-title { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
 .admin-sheet-title .ic { width: 22px; height: 22px; color: #1b66f2; }
 .admin-hint { font-size: 12.5px; color: var(--gl-mut); line-height: 1.5; margin: 2px 0 10px; }
