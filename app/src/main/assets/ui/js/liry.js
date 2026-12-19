@@ -1,0 +1,443 @@
+// Liry 2D avatar in the top header: a round window with the same animated
+// avatar (idle / working / milestone videos) plus themed stills per agent
+// activity (Sherlock search, code, terminal, files, connectors, helpers).
+// Self-contained: finds #top built by app.js, never edits other modules.
+// Pure helpers (classifyTool / pickState / deriveStatus /
+// activityFromMessages) are exported for node unit tests, like connectors.js.
+(function () {
+'use strict';
+var hasDom = typeof window !== 'undefined' && typeof document !== 'undefined';
+var O = hasDom ? (window.OCM = window.OCM || {}) : {};
+
+// ---------- pure: tool name -> activity ----------
+var SERVICES = {
+  github: 'GitHub', gitlab: 'GitLab', gmail: 'Gmail', google: 'Google',
+  notion: 'Notion', figma: 'Figma', linear: 'Linear', supabase: 'Supabase',
+  stripe: 'Stripe', slack: 'Slack', context7: 'Context7', exa: 'Exa',
+  magnific: 'Magnific', meshy: 'Meshy', fal: 'fal', elevenlabs: 'ElevenLabs',
+  cloudflare: 'Cloudflare', sentry: 'Sentry', vercel: 'Vercel',
+  atlassian: 'Atlassian', huggingface: 'Hugging Face', tavily: 'Tavily',
+  brave: 'Brave', perplexity: 'Perplexity', firecrawl: 'Firecrawl',
+  telegram: 'Telegram', discord: 'Discord', spotify: 'Spotify',
+  youtube: 'YouTube', twitter: 'X', reddit: 'Reddit', wikipedia: 'Wikipedia'
+};
+var SEARCH_SERVICES = { exa: 1, tavily: 1, brave: 1, perplexity: 1, firecrawl: 1, duckduckgo: 1, bing: 1, serpapi: 1 };
+
+function act(activity, label, labelEn, icon, art) {
+  return { activity: activity, label: label, labelEn: labelEn, icon: icon, art: art || null };
+}
+
+function classifyTool(name) {
+  var n = String(name || '').trim().toLowerCase();
+  if (!n) return null;
+  switch (n) {
+    case 'websearch': case 'codesearch': case 'web_search':
+      return act('search', 'Ищу в интернете', 'Searching the web', 'search', 'search');
+    case 'webfetch': case 'web_fetch': case 'fetch':
+      return act('search', 'Читаю страницу', 'Reading a page', 'search', 'search');
+    case 'bash': case 'shell': case 'terminal': case 'exec':
+      return act('terminal', 'Выполняю команду', 'Running a command', 'terminal', 'terminal');
+    case 'write': case 'create_file': case 'createfile':
+      return act('code', 'Пишу код', 'Writing code', 'code', 'code');
+    case 'edit': case 'multiedit': case 'patch': case 'apply_patch': case 'str_replace':
+      return act('code', 'Правлю код', 'Editing code', 'code', 'code');
+    case 'read': case 'list': case 'ls': case 'view':
+      return act('files', 'Смотрю файлы', 'Looking at files', 'folder', 'files');
+    case 'glob': case 'grep': case 'find_files':
+      return act('files', 'Ищу в файлах', 'Searching files', 'folder', 'files');
+    case 'task': case 'subagent': case 'agent':
+      return act('helpers', 'Жду помощников', 'Waiting for helpers', 'helpers', 'helpers');
+    case 'todowrite': case 'todoread': case 'todo':
+      return act('plan', 'Планирую', 'Planning', 'list', null);
+    case 'skill':
+      return act('skill', 'Беру навык', 'Loading a skill', 'bulb', null);
+    case 'question':
+      return act('question', 'Спрашиваю', 'Asking you', 'help', null);
+  }
+  if (n.indexOf('lsp') === 0) return act('code', 'Проверяю код', 'Checking code', 'code', 'code');
+  // MCP / connector tools look like "service_action" (github_create_issue).
+  var us = n.indexOf('_');
+  if (us > 0) {
+    var svc = n.slice(0, us), rest = n.slice(us + 1);
+    if (SEARCH_SERVICES[svc] || /(^|_)(web_?search|search|fetch|browse|crawl|scrape)(_|$)/.test(rest) && SEARCH_SERVICES[svc]) {
+      return act('search', 'Ищу в интернете', 'Searching the web', 'search', 'search');
+    }
+    if (/(search|fetch|browse|crawl|scrape)/.test(rest) && (svc === 'web' || svc === 'browser')) {
+      return act('search', 'Ищу в интернете', 'Searching the web', 'search', 'search');
+    }
+    var pretty = SERVICES[svc];
+    if (pretty) return act('connector', 'Работаю с ' + pretty, 'Using ' + pretty, 'plug', 'plug');
+    // Unknown prefixed tool: still a connector, keep the service name tidy.
+    var cap = svc.charAt(0).toUpperCase() + svc.slice(1);
+    return act('connector', 'Работаю с ' + cap, 'Using ' + cap, 'plug', 'plug');
+  }
+  return act('working', 'Работает', 'Working', 'wrench', null);
+}
+
+// Latest running/pending tool in the newest assistant message -> activity.
+function activityFromMessages(list) {
+  if (!Array.isArray(list)) return null;
+  for (var i = list.length - 1, scanned = 0; i >= 0 && scanned < 8; i--, scanned++) {
+    var m = list[i];
+    if (!m || !m.info) continue;
+    if (m.info.role === 'user') return null; // newest turn has no tools yet
+    if (m.info.role !== 'assistant' || !Array.isArray(m.parts)) continue;
+    var found = null;
+    for (var j = 0; j < m.parts.length; j++) {
+      var p = m.parts[j];
+      if (p && p.type === 'tool' && p.state && (p.state.status === 'running' || p.state.status === 'pending')) {
+        found = p; // keep the last running one (parallel tools: newest wins)
+      }
+    }
+    return found ? classifyTool(found.tool) : null;
+  }
+  return null;
+}
+
+// statusMap: S.status ({sid: {type: 'idle'|'busy'|'retry'}})
+function deriveStatus(statusMap, sid) {
+  var busy = false, retry = false, busyHere = false;
+  if (statusMap) {
+    for (var k in statusMap) {
+      var st = statusMap[k];
+      if (!st || st.type === 'idle' || !st.type) continue;
+      busy = true;
+      if (st.type === 'retry') retry = true;
+      if (sid && k === sid) busyHere = true;
+    }
+  }
+  return { busy: busy, retry: retry, busyHere: busyHere };
+}
+
+// input: {voice, error, retry, busy, busyHere, activity, done}
+// -> {state, label, labelEn, icon, media:{kind:'video'|'art', name}}
+function pickState(input) {
+  var inp = input || {};
+  function out(state, label, labelEn, icon, kind, name) {
+    return { state: state, label: label, labelEn: labelEn, icon: icon, media: { kind: kind, name: name } };
+  }
+  if (inp.voice) {
+    switch (inp.voice) {
+      case 'speaking': return out('speaking', 'Говорю', 'Speaking', 'wave', 'art', 'speaking');
+      case 'listening': case 'recognizing': return out('listening', 'Слушаю', 'Listening', 'mic', 'art', 'listening');
+      case 'thinking': return out('thinking', 'Думаю', 'Thinking', 'think', 'video', 'working');
+      case 'loading': case 'init': return out('loading', 'Загружаюсь', 'Loading', 'refresh', 'video', 'idle');
+      default: return out('listening', 'На связи', 'Online', 'mic', 'video', 'idle');
+    }
+  }
+  if (inp.error) return out('error', 'Ошибка', 'Error', 'alert', 'video', 'idle');
+  if (inp.retry) return out('retry', 'Повтор', 'Retrying', 'refresh', 'video', 'working');
+  if (inp.busy && inp.activity) {
+    var a = inp.activity;
+    return a.art
+      ? out(a.activity, a.label, a.labelEn, a.icon, 'art', a.art)
+      : out(a.activity, a.label, a.labelEn, a.icon, 'video', 'working');
+  }
+  if (inp.busy) {
+    return inp.busyHere
+      ? out('thinking', 'Думаю', 'Thinking', 'think', 'video', 'working')
+      : out('working', 'Работает', 'Working', 'wrench', 'video', 'working');
+  }
+  if (inp.done) return out('done', 'Готово', 'Done', 'check', 'video', 'done');
+  return out('idle', 'На связи', 'Online', 'dot', 'video', 'idle');
+}
+
+var pure = { classifyTool: classifyTool, pickState: pickState, deriveStatus: deriveStatus, activityFromMessages: activityFromMessages };
+if (typeof module !== 'undefined' && module.exports) module.exports = pure;
+O.liryState = pure;
+if (!hasDom) return;
+
+// ---------- runtime ----------
+// Avatar media ships as base64 data URIs (js/liry-assets.js, generated by
+// scripts/gen-liry-assets.py) because the repo push channel is text-only.
+function asset(name) {
+  var m = window.OCM_LIRY_ASSETS || {};
+  return m[name] || '';
+}
+var MIN_HOLD = 800;   // ms an activity stays before another replaces it
+var GRACE = 650;      // ms activity lingers after its tool finished (busy)
+var DONE_MS = 4200;
+var ERROR_MS = 6000;
+
+var ICONS = {
+  search: '<circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2 20.5 20.5"/><path d="M8 10.5a2.5 2.5 0 0 1 2.5-2.5" opacity=".65"/>',
+  code: '<path d="M8.5 7 4 12l4.5 5"/><path d="M15.5 7 20 12l-4.5 5"/><path d="M13.2 5.5 10.8 18.5" opacity=".6"/>',
+  terminal: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5"/><path d="M12.5 15h4.5" opacity=".65"/>',
+  folder: '<path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4l2 2.5h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M3.5 10h17" opacity=".55"/>',
+  plug: '<path d="M9 3.5v4M15 3.5v4"/><path d="M6.5 7.5h11V11a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V20a1.8 1.8 0 0 1-3.6 0" opacity=".65"/>',
+  helpers: '<circle cx="9" cy="8.5" r="3.4"/><path d="M3.5 19.5c.6-3 2.7-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9.5" r="2.6" opacity=".6"/><path d="M16.2 15.2c2.3.2 3.9 1.6 4.3 4" opacity=".6"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5" opacity=".65"/>',
+  wave: '<path d="M4 10v4M8 7v10M12 4.5v15M16 7v10M20 10v4"/>',
+  check: '<path d="m4.5 12.5 5 5 10-11"/>',
+  alert: '<path d="M12 4 21 19.5H3z"/><path d="M12 10v4"/><circle cx="12" cy="16.8" r=".4" fill="currentColor"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4h-4"/>',
+  think: '<path d="M12 3.5 13.8 9 19.5 10.5 14.6 13.4 15.8 19 12 15.6 8.2 19l1.2-5.6L4.5 10.5 10.2 9z"/>',
+  list: '<path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20"/><circle cx="4.8" cy="6.5" r=".5" fill="currentColor"/><circle cx="4.8" cy="12" r=".5" fill="currentColor"/><circle cx="4.8" cy="17.5" r=".5" fill="currentColor"/>',
+  bulb: '<path d="M9.5 18h5M10.5 21h3"/><path d="M12 3.5a6 6 0 0 1 3.6 10.8c-.7.6-1.1 1.2-1.3 2.2h-4.6c-.2-1-.6-1.6-1.3-2.2A6 6 0 0 1 12 3.5z"/>',
+  help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.5A2.4 2.4 0 1 1 12 12.4v1.1"/><circle cx="12" cy="16.8" r=".4" fill="currentColor"/>',
+  wrench: '<path d="M14.5 6.5a4 4 0 0 1 5.3-3.8l-2.9 2.9.8 2.8 2.8.8a4 4 0 0 1-5.2 3.3L7 20.8a2 2 0 0 1-2.8-2.8l8.3-8.3a4 4 0 0 1 2-3.2z"/>',
+  dot: '<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>'
+};
+function iconSvg(name) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || ICONS.dot) + '</svg>';
+}
+
+var root = null, artEl = null, badgeEl = null, pillEl = null, statusEl = null;
+var videos = [], activeVideo = 0, currentMedia = '', currentState = '', currentLabel = '';
+var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+var inView = true, covered = false;
+var shownActivity = null, activitySince = 0, activityRawGoneAt = 0;
+var prevBusy = null, prevBusyHere = false, doneUntil = 0, errorUntil = 0, suppressDone = false;
+var fadeTimer = 0;
+
+function el(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
+
+function build() {
+  root = el('div', 'liry');
+  root.dataset.state = 'idle';
+  root.setAttribute('role', 'img');
+  root.setAttribute('aria-label', 'Liry');
+  var ring = el('div', 'liry-ring');
+  var inner = el('div', 'liry-inner');
+  var poster = el('img', 'liry-layer liry-poster');
+  poster.src = asset('poster');
+  poster.alt = '';
+  poster.draggable = false;
+  artEl = el('img', 'liry-layer liry-art');
+  artEl.alt = '';
+  artEl.draggable = false;
+  inner.appendChild(poster);
+  inner.appendChild(artEl);
+  for (var i = 0; i < 2; i++) {
+    var v = el('video', 'liry-layer liry-video');
+    v.muted = true; v.loop = true; v.playsInline = true;
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    v.preload = 'auto';
+    v.poster = asset('poster');
+    v.disablePictureInPicture = true;
+    inner.appendChild(v);
+    videos.push(v);
+  }
+  ring.appendChild(inner);
+  badgeEl = el('span', 'liry-badge');
+  badgeEl.innerHTML = iconSvg('dot');
+  ring.appendChild(badgeEl);
+  pillEl = el('div', 'liry-pill');
+  var name = el('span', 'liry-name'); name.textContent = 'Liry';
+  var sep = el('span', 'liry-sep'); sep.textContent = '·';
+  statusEl = el('span', 'liry-status');
+  pillEl.appendChild(name); pillEl.appendChild(sep); pillEl.appendChild(statusEl);
+  root.appendChild(ring);
+  root.appendChild(pillEl);
+  return root;
+}
+
+function canPlay() {
+  return !(reduced && reduced.matches) && !document.hidden && inView && !covered;
+}
+function pauseVideos(except) {
+  videos.forEach(function (v, i) { if (i !== except && !v.paused) v.pause(); });
+}
+function playActive() {
+  if (!canPlay()) { pauseVideos(-1); return; }
+  if (currentMedia.indexOf('video:') !== 0) return;
+  var v = videos[activeVideo];
+  if (v && v.paused) {
+    var p = v.play();
+    if (p && p.catch) p.catch(function () { /* autoplay refused: poster stays, retry on gesture */ });
+  }
+}
+
+function showMedia(media) {
+  var key = media.kind + ':' + media.name;
+  if (key === currentMedia) { playActive(); return; }
+  currentMedia = key;
+  if (media.kind === 'art') {
+    var src = asset(media.name);
+    var reveal = function () {
+      if (currentMedia !== key) return;
+      artEl.classList.add('on');
+      videos.forEach(function (v) { v.classList.remove('on'); });
+      clearTimeout(fadeTimer);
+      fadeTimer = setTimeout(function () { pauseVideos(-1); }, 500);
+    };
+    if (artEl.getAttribute('src') === src && artEl.complete) reveal();
+    else {
+      artEl.onload = reveal;
+      artEl.onerror = function () { if (currentMedia === key) { currentMedia = ''; showMedia({ kind: 'video', name: 'working' }); } };
+      artEl.src = src;
+      if (artEl.complete && artEl.naturalWidth) reveal();
+    }
+    return;
+  }
+  // video crossfade on the inactive element
+  var next = 1 - activeVideo;
+  var v = videos[next], old = videos[activeVideo];
+  var src = asset(media.name);
+  var revealed = false;
+  var reveal = function () {
+    if (revealed || currentMedia !== key) return;
+    revealed = true;
+    activeVideo = next;
+    artEl.classList.remove('on');
+    v.classList.add('on');
+    old.classList.remove('on');
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(function () { pauseVideos(activeVideo); }, 520);
+    playActive();
+  };
+  if (v.getAttribute('src') !== src) {
+    v.src = src;
+  } else if (media.name === 'done') {
+    try { v.currentTime = 0; } catch (e) {}
+  }
+  if (reduced && reduced.matches) { reveal(); pauseVideos(-1); return; }
+  v.addEventListener('playing', reveal, { once: true });
+  setTimeout(reveal, 650); // never leave a stale frame if 'playing' is late
+  if (canPlay()) {
+    var p = v.play();
+    if (p && p.catch) p.catch(function () { reveal(); });
+  } else reveal();
+}
+
+function applyState(st) {
+  var label = O.tr ? O.tr(st.labelEn, st.label) : st.label;
+  if (st.state !== currentState) {
+    currentState = st.state;
+    root.dataset.state = st.state;
+    badgeEl.innerHTML = iconSvg(st.icon);
+    badgeEl.classList.remove('pop'); void badgeEl.offsetWidth; badgeEl.classList.add('pop');
+  }
+  if (label !== currentLabel) {
+    currentLabel = label;
+    statusEl.textContent = label;
+    root.setAttribute('aria-label', 'Liry: ' + label);
+    pillEl.classList.remove('pop'); void pillEl.offsetWidth; pillEl.classList.add('pop');
+  }
+  showMedia(st.media);
+}
+
+// Activity smoothing: first activity shows at once, later ones at most every
+// MIN_HOLD, and a finished tool's activity lingers GRACE while still busy.
+function smoothActivity(raw, busy, now) {
+  if (!busy) { shownActivity = null; activityRawGoneAt = 0; return null; }
+  var rawKey = raw ? raw.activity + '|' + raw.label : '';
+  var shownKey = shownActivity ? shownActivity.activity + '|' + shownActivity.label : '';
+  if (raw && rawKey !== shownKey) {
+    if (!shownActivity || now - activitySince >= MIN_HOLD) {
+      shownActivity = raw; activitySince = now; activityRawGoneAt = 0;
+    }
+    // else: keep current; poll will apply the pending one after MIN_HOLD
+  } else if (raw) {
+    activityRawGoneAt = 0;
+  } else if (shownActivity) {
+    if (!activityRawGoneAt) activityRawGoneAt = now;
+    if (now - activityRawGoneAt >= GRACE && now - activitySince >= MIN_HOLD) {
+      shownActivity = null; activityRawGoneAt = 0;
+    }
+  }
+  return shownActivity;
+}
+
+function refresh() {
+  if (!root || !root.isConnected) return;
+  var S = O.S || {};
+  var now = Date.now();
+  var d = deriveStatus(S.status, S.sid);
+  if (prevBusy === null) { prevBusy = d.busy; prevBusyHere = d.busyHere; }
+  var finishedHere = prevBusyHere && !d.busyHere;
+  var finishedAll = !S.sid && prevBusy && !d.busy;
+  if ((finishedHere || finishedAll) && !suppressDone && now >= errorUntil) doneUntil = now + DONE_MS;
+  if (!d.busy) suppressDone = false;
+  prevBusy = d.busy; prevBusyHere = d.busyHere;
+
+  var vc = document.querySelector('.vc');
+  covered = !!(vc && vc.classList.contains('open'));
+  var voice = O.voiceChatActive ? ((vc && vc.dataset.state) || 'listening') : null;
+
+  var raw = null;
+  if (d.busy && S.sid && O.msgs) {
+    try { raw = activityFromMessages(O.msgs(S.sid).list); } catch (e) { raw = null; }
+  }
+  var activity = smoothActivity(raw, d.busy && !voice, now);
+
+  applyState(pickState({
+    voice: voice,
+    error: now < errorUntil,
+    retry: d.retry,
+    busy: d.busy,
+    busyHere: d.busyHere,
+    activity: activity,
+    done: now < doneUntil
+  }));
+  if (!canPlay()) pauseVideos(-1); else playActive();
+}
+
+var refreshQueued = false;
+function queueRefresh() {
+  if (refreshQueued) return;
+  refreshQueued = true;
+  setTimeout(function () { refreshQueued = false; refresh(); }, 60);
+}
+
+function mount(top) {
+  if (root && root.isConnected) return;
+  if (!root) build();
+  top.classList.add('liry-top');
+  var statusBtn = top.querySelector('.top-status-btn');
+  if (statusBtn) top.insertBefore(root, statusBtn); else top.appendChild(root);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) {
+      inView = es[0].isIntersecting;
+      if (!inView) pauseVideos(-1); else playActive();
+    }, { rootMargin: '40px' }).observe(root);
+  }
+  refresh();
+}
+
+function watch() {
+  var top = document.getElementById('top');
+  if (top) { mount(top); return; }
+  var deadline = Date.now() + 20000;
+  var mo = new MutationObserver(function () {
+    var t = document.getElementById('top');
+    if (t) { mo.disconnect(); mount(t); }
+    else if (Date.now() > deadline) mo.disconnect();
+  });
+  mo.observe(document.documentElement, { childList: true, subtree: true });
+}
+
+function init() {
+  watch();
+  // Re-mount if the header is ever rebuilt; also drives done/error expiry,
+  // voice state and activity debounce without depending on bus coverage.
+  setInterval(function () {
+    if (!root || !root.isConnected) {
+      var top = document.getElementById('top');
+      if (top) mount(top);
+      return;
+    }
+    refresh();
+  }, 650);
+  if (O.bus && O.bus.on) {
+    ['status', 'idle', 'msg', 'part', 'open', 'sessions', 'conn'].forEach(function (e) { O.bus.on(e, queueRefresh); });
+    O.bus.on('serror', function (p) {
+      var name = p && p.error && p.error.name;
+      if (name === 'MessageAbortedError') { suppressDone = true; return; }
+      if (p && p.sessionID && O.S && O.S.sid && p.sessionID !== O.S.sid) return;
+      errorUntil = Date.now() + ERROR_MS;
+      doneUntil = 0;
+      queueRefresh();
+    });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) pauseVideos(-1); else refresh();
+  });
+  if (reduced && reduced.addEventListener) reduced.addEventListener('change', refresh);
+  // If muted autoplay was refused, the first touch anywhere unlocks it.
+  document.addEventListener('pointerdown', function () { playActive(); }, { passive: true });
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+})();

@@ -89,18 +89,29 @@ const web = {
       on.start(id);
       if (!webTimer) webTimer = setInterval(() => on.level(0.3 + 0.35 * Math.abs(Math.sin(Date.now() / 140))), 70);
     };
+    let ended = false;
     const end = () => {
+      if (ended) return; ended = true;
       webPending = Math.max(0, webPending - 1);
       if (!webPending) { clearInterval(webTimer); webTimer = null; on.level(0); on.idle(); }
     };
-    u.onend = end; u.onerror = end;
+    u.onend = end;
+    u.onerror = () => { on.start(id); end() };   // count it as started so settle() cannot hang on a refused utterance
     speechSynthesis.speak(u);
     return id;
   },
   stop() { try { speechSynthesis.cancel() } catch (_) {} webPending = 0; clearInterval(webTimer); webTimer = null; on.level(0) }
 };
+// Native is the engine (it falls back to the system TTS itself and reports
+// tts_status.engine). speechSynthesis does not exist in the Android WebView,
+// so `web` is only a last resort for running the UI in a desktop browser.
 let useWeb = false;
 const engine = () => (useWeb ? web : native);
+
+// Native side suppresses notifications/sounds while the voice screen is up.
+function setNativeVoiceActive(v) {
+  try { if (O.native && O.native.setVoiceChatActive) O.native.setVoiceChatActive(v) } catch (_) {}
+}
 
 function bindNativeEvents() {
   if (bindNativeEvents.done) return; bindNativeEvents.done = true;
@@ -124,6 +135,7 @@ O.openVoiceChat = function () {
   if (!window.OC || !OC.startVoiceInput) { O.toast(O.tr('Voice mode works in the app only', 'Голосовой режим работает только в приложении')); return }
   if (!S.model) { O.toast(O.tr('Connect a model first', 'Сначала подключите модель')); if (O.openConnect) O.openConnect(); return }
   bindNativeEvents();
+  setNativeVoiceActive(true);
   if (O.playSfx) O.playSfx('voice-open');
 
   const lang = O.store.get('lang', 'ru') === 'en' ? 'en' : 'ru';
@@ -146,131 +158,356 @@ O.openVoiceChat = function () {
   };
 
   /* --- DOM --- */
+  const geom = { cx: 0, cy: 0, R: 0 };   // orb geometry in CSS px, filled by fit()
+  let ttsRetryTimer = null;
+  const modelName = () => (S.model && S.model.modelID) || '';
   const cv = h('canvas', { class: 'vc-orb' });
+  const glcv = h('canvas', { class: 'vc-orb3d' });
+  const liryArt = h('img', { class: 'vc-liry-layer vc-liry-art', alt: '', draggable: false });
+  const liryVideo = h('video', { class: 'vc-liry-layer vc-liry-video', autoplay: true, muted: true, loop: true, playsinline: true });
+  const liryBadge = h('span', { class: 'vc-liry-badge' }, h('i'), h('i'), h('i'), h('i'));
+  const liryStatus = h('span', { class: 'vc-liry-model' }, modelName() || O.tr('Voice mode', 'Голосовой режим'));
   const statusEl = h('div', { class: 'vc-status' });
   const subEl = h('div', { class: 'vc-sub' });
   const capEl = h('div', { class: 'vc-cap' });
   const hintEl = h('div', { class: 'vc-hint' }, O.tr('Just start talking to interrupt', 'Начните говорить, чтобы перебить'));
   const progEl = h('div', { class: 'vc-prog hide' }, h('i'));
-  const modelName = () => (S.model && S.model.modelID) || '';
   const fmt = v => v.toFixed(2).replace(/0$/, '').replace(/\.0$/, '.0') + '×';
   const speedBtn = h('button', { class: 'vc-chip', title: O.tr('Speech speed', 'Скорость речи'), onclick: () => { speedIdx = (speedIdx + 1) % SPEEDS.length; O.store.set('ttsSpeed', sp()); speedBtn.textContent = fmt(sp()); } }, fmt(sp()));
   const micBtn = h('button', { class: 'vc-btn', title: O.tr('Microphone', 'Микрофон'), onclick: () => toggleMute() }, O.icon('mic'));
   const mainBtn = h('button', { class: 'vc-main', onclick: () => mainTap() });
   const endBtn = h('button', { class: 'vc-btn vc-end', title: O.tr('End', 'Завершить'), onclick: () => close() }, O.icon('x'));
-  const root = h('div', { class: 'vc' },
+  // The orb canvas covers the whole screen (rings/halo fade out at the edges,
+  // no square clip); top/texts/dock float above it. Tapping near the orb is
+  // the main action, the canvas itself never blocks the buttons.
+  const root = h('div', { class: 'vc', onclick: e => {
+      if (e.target.closest && e.target.closest('button')) return;
+      const dx = e.clientX - geom.cx, dy = e.clientY - geom.cy;
+      if (dx * dx + dy * dy <= Math.pow(Math.max(geom.R * 1.7, 96), 2)) mainTap();
+    } },
     h('div', { class: 'vc-glow' }),
+    cv,
+    glcv,
     h('div', { class: 'vc-top' },
       h('button', { class: 'vc-btn sm', title: O.tr('Minimize', 'Свернуть'), onclick: () => close() }, O.icon('chevD')),
-      h('div', { class: 'vc-title' }, O.icon('wave'), h('span', null, modelName() || O.tr('Voice mode', 'Голосовой режим'))),
+      h('div', { class: 'vc-liry' },
+        h('div', { class: 'vc-liry-ring' }, liryVideo, liryArt, liryBadge),
+        h('div', { class: 'vc-liry-pill' }, h('b', null, 'Liry'), h('span', null, '·'), liryStatus)),
       speedBtn),
     h('div', { class: 'vc-stage' },
-      h('div', { class: 'vc-orbwrap', onclick: () => mainTap() }, cv),
       h('div', { class: 'vc-texts' }, statusEl, subEl, progEl, capEl)),
     h('div', { class: 'vc-bottom' }, hintEl, h('div', { class: 'vc-dock' }, micBtn, mainBtn, endBtn)));
   document.body.append(root);
+
+  // Nothing pops over the voice screen: toasts are held (only the last one)
+  // and re-shown after close so they are not lost; the quota modal is
+  // dropped (the quota error itself stays visible in the chat, and
+  // O.notifyLimit is gated in chat.js). Voice errors use the note line.
+  const origToast = O.toast, origQuotaModal = O.showQuotaAccountModal;
+  let queuedToast = null;
+  const gatedToast = (m, ms) => { queuedToast = [m, ms] };
+  const gatedQuotaModal = () => {};
+  if (origToast) O.toast = gatedToast;
+  if (origQuotaModal) O.showQuotaAccountModal = gatedQuotaModal;
+  const restoreGate = () => {
+    if (O.toast === gatedToast) O.toast = origToast;
+    if (O.showQuotaAccountModal === gatedQuotaModal) O.showQuotaAccountModal = origQuotaModal;
+    if (queuedToast && origToast) {
+      const q = queuedToast; queuedToast = null;
+      setTimeout(() => { if (!O.voiceChatActive) origToast(q[0], q[1]) }, 380);
+    }
+  };
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('open')));
 
-  /* --- orb --- */
+  /* --- Liry reacts to the conversation ---
+     listening: themed "cupped ear" art, leaning in; speaking: talking art
+     with an equalizer badge driven by the TTS level; thinking: the working
+     video; otherwise the idle video. Crossfade, quick debounce so fast
+     state flips do not flicker but listening/speaking react at once. */
+  const liryAsset = n => (window.OCM_LIRY_ASSETS || {})[n] || '';
+  const liryReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let liryMode = '', liryTimer = 0;
+  liryVideo.poster = liryAsset('poster');
+  function applyLiry(mode) {
+    if (mode === liryMode) return;
+    liryMode = mode;
+    root.dataset.liry = mode;
+    const art = mode === 'listening' || mode === 'speaking' ? mode : null;
+    if (art) {
+      const src = liryAsset(art);
+      if (liryArt.getAttribute('src') !== src) liryArt.src = src;
+      liryArt.classList.add('on'); liryVideo.classList.remove('on');
+      if (!liryVideo.paused) liryVideo.pause();
+    } else {
+      const name = mode === 'thinking' ? 'working' : 'idle';
+      const src = liryAsset(name);
+      if (liryVideo.getAttribute('src') !== src) liryVideo.src = src;
+      liryVideo.classList.add('on'); liryArt.classList.remove('on');
+      if (!liryReduced) { const p = liryVideo.play(); if (p && p.catch) p.catch(() => {}); }
+    }
+    liryBadge.classList.toggle('show', mode === 'listening' || mode === 'speaking');
+    liryBadge.classList.toggle('eq', mode === 'speaking');
+    liryStatus.textContent =
+      mode === 'listening' ? T.listening :
+      mode === 'speaking' ? T.speaking :
+      mode === 'thinking' ? T.thinking :
+      mode === 'paused' ? T.paused :
+      (modelName() || O.tr('Voice mode', 'Голосовой режим'));
+  }
+  function syncLiry() {
+    const mode = st.state === 'listening' || st.state === 'recognizing' ? 'listening'
+      : st.state === 'speaking' ? 'speaking'
+      : st.state === 'thinking' ? 'thinking'
+      : st.state === 'paused' ? 'paused' : 'idle';
+    if (mode === liryMode) return;
+    clearTimeout(liryTimer);
+    // listening/speaking are the conversation itself: react almost at once
+    liryTimer = setTimeout(() => applyLiry(mode), mode === 'listening' || mode === 'speaking' ? 40 : 160);
+  }
+  applyLiry('idle');
+
+  /* --- orb: a real 3D sphere (raw WebGL) over a 2D rings canvas ---
+     The sphere is generated geometry displaced in the vertex shader by
+     simplex noise (morphing with state + voice level), lit in the fragment
+     shader (wrap diffuse, specular, fresnel rim, flowing inner light) and
+     slowly rotating, so silhouette and light move like a 3D object.
+     Rings/halo stay compact around it (max ~2.15R) and never leave the
+     screen. Without WebGL a plain shaded 2D sphere is drawn instead. */
   const ctx = cv.getContext('2d');
-  let W = 0, raf = 0, ringT = 0;
+  let W = 0, H = 0, CX = 0, CY = 0, OR = 0, raf = 0, dpr = 1;
   const fit = () => {
-    const size = Math.min(window.innerWidth * 0.86, 340), d = Math.min(window.devicePixelRatio || 1, 2.5);
-    cv.style.width = cv.style.height = size + 'px'; cv.width = cv.height = Math.round(size * d); W = cv.width;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+    W = cv.width; H = cv.height;
+    geom.cx = vw / 2;
+    geom.cy = vh * (vh < 560 ? 0.38 : 0.37);
+    geom.R = Math.min(Math.min(vw, vh) * 0.16, 96, vh < 560 ? vh * 0.15 : 96);
+    CX = geom.cx * dpr; CY = geom.cy * dpr; OR = geom.R * dpr;
+    const size = geom.R * 2 / 0.72;   // GL canvas: sphere radius = 0.72 of half-canvas
+    glcv.style.width = size + 'px'; glcv.style.height = size + 'px';
+    glcv.style.left = (geom.cx - size / 2) + 'px';
+    glcv.style.top = (geom.cy - size / 2) + 'px';
+    glcv.width = Math.round(size * dpr); glcv.height = Math.round(size * dpr);
+    if (gl) gl.viewport(0, 0, glcv.width, glcv.height);
   };
-  fit();
   const cssv = (n, d) => (getComputedStyle(root).getPropertyValue(n).trim() || d);
-  const k0 = cssv('--vc-orb', '226,226,231'), hi = cssv('--vc-orb-hi', '250,250,252'), lo = cssv('--vc-orb-lo', '112,112,121');
+  const rgb = (n, d) => cssv(n, d).split(',').map(v => Math.min(1, Math.max(0, parseFloat(v) / 255)));
+  const colMid = rgb('--vc-orb', '226,226,231'), colHi = rgb('--vc-orb-hi', '252,252,254'), colLo = rgb('--vc-orb-lo', '104,104,114');
   const light = document.documentElement.getAttribute('data-theme') === 'light';
-  let orbRGB = k0;
+  const orbRGB = cssv('--vc-orb', '226,226,231');
+
+  const VERT = `
+    attribute vec3 aPos;
+    uniform float uTime, uAmp, uFreq, uBreath;
+    uniform vec2 uRot;
+    varying vec3 vN; varying vec3 vObj; varying float vDisp;
+    vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+    vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+    vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+    vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+    float snoise(vec3 v){
+      const vec2 C=vec2(1.0/6.0,1.0/3.0); const vec4 D=vec4(0.0,0.5,1.0,2.0);
+      vec3 i=floor(v+dot(v,C.yyy)); vec3 x0=v-i+dot(i,C.xxx);
+      vec3 g=step(x0.yzx,x0.xyz); vec3 l=1.0-g; vec3 i1=min(g.xyz,l.zxy); vec3 i2=max(g.xyz,l.zxy);
+      vec3 x1=x0-i1+C.xxx; vec3 x2=x0-i2+C.yyy; vec3 x3=x0-D.yyy;
+      i=mod289(i);
+      vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+      float n_=0.142857142857; vec3 ns=n_*D.wyz-D.xzx;
+      vec4 j=p-49.0*floor(p*ns.z*ns.z);
+      vec4 x_=floor(j*ns.z); vec4 y_=floor(j-7.0*x_);
+      vec4 x=x_*ns.x+ns.yyyy; vec4 y=y_*ns.x+ns.yyyy; vec4 h=1.0-abs(x)-abs(y);
+      vec4 b0=vec4(x.xy,y.xy); vec4 b1=vec4(x.zw,y.zw);
+      vec4 s0=floor(b0)*2.0+1.0; vec4 s1=floor(b1)*2.0+1.0; vec4 sh=-step(h,vec4(0.0));
+      vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy; vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+      vec3 p0=vec3(a0.xy,h.x); vec3 p1=vec3(a0.zw,h.y); vec3 p2=vec3(a1.xy,h.z); vec3 p3=vec3(a1.zw,h.w);
+      vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+      p0*=norm.x; p1*=norm.y; p2*=norm.z; p3*=norm.w;
+      vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0); m=m*m;
+      return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+    }
+    float field(vec3 p){
+      return snoise(p*uFreq+vec3(0.0,0.0,uTime*0.32))*0.75
+           + snoise(p*uFreq*2.35-vec3(uTime*0.21))*0.35;
+    }
+    vec3 displace(vec3 p){
+      return p*(1.0+uBreath+uAmp*field(p));
+    }
+    vec3 rot(vec3 p){
+      float cy=cos(uRot.x), sy=sin(uRot.x), cx=cos(uRot.y), sx=sin(uRot.y);
+      p=vec3(cy*p.x+sy*p.z, p.y, -sy*p.x+cy*p.z);
+      return vec3(p.x, cx*p.y-sx*p.z, sx*p.y+cx*p.z);
+    }
+    void main(){
+      vec3 p=displace(aPos);
+      vec3 up=abs(aPos.y)>0.92?vec3(1.0,0.0,0.0):vec3(0.0,1.0,0.0);
+      vec3 tan=normalize(cross(up,aPos)); vec3 bit=cross(aPos,tan);
+      float e=0.16;
+      vec3 p1=displace(normalize(aPos+tan*e));
+      vec3 p2=displace(normalize(aPos+bit*e));
+      vec3 n=normalize(cross(p1-p,p2-p));
+      if(dot(n,aPos)<0.0) n=-n;
+      vObj=aPos; vDisp=field(aPos); vN=rot(n);
+      vec3 rp=rot(p);
+      gl_Position=vec4(rp.xy*0.72, rp.z*0.45, 1.0);
+    }`;
+  const FRAG = `
+    precision highp float;
+    uniform float uTime, uLevel, uLight;
+    uniform vec3 uHi, uMid, uLo;
+    varying vec3 vN; varying vec3 vObj; varying float vDisp;
+    float hash(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
+    float noise(vec3 p){
+      vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+      return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+                 mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+    }
+    void main(){
+      vec3 N=normalize(vN); vec3 V=vec3(0.0,0.0,1.0);
+      vec3 L=normalize(vec3(-0.55,0.75,0.65));
+      float wrap=clamp((dot(N,L)+0.65)/1.65,0.0,1.0);
+      vec3 col=mix(uLo,uMid,pow(wrap,1.7));
+      col=mix(col,uHi,pow(wrap,3.4)*0.42);
+      // light flowing inside the glass
+      float flow=noise(vObj*2.6+vec3(uTime*0.14,-uTime*0.1,uTime*0.07));
+      float flow2=noise(vObj*5.2-vec3(uTime*0.09));
+      col+= (flow*0.07+flow2*0.035)*(0.55+uLevel*0.9)*(uLight>0.5?0.35:1.0);
+      col+= vDisp*0.05;
+      // specular glint + fresnel rim
+      vec3 Hv=normalize(L+V);
+      col+= pow(max(dot(N,Hv),0.0),90.0)*(uLight>0.5?0.3:0.55);
+      float fres=pow(1.0-max(dot(N,V),0.0),3.0);
+      col+= fres*(uLight>0.5?0.16:0.3);
+      col*= uLight>0.5?1.0:0.84;
+      float alpha=smoothstep(-0.03,0.24,N.z);
+      gl_FragColor=vec4(col,alpha);
+    }`;
+
+  let gl = null, glProg = null, glU = {}, glCount = 0;
+  (function initGL() {
+    try {
+      gl = glcv.getContext('webgl', { alpha: true, antialias: true, depth: true }) ||
+           glcv.getContext('experimental-webgl', { alpha: true, antialias: true, depth: true });
+    } catch (_) { gl = null; }
+    if (!gl) return;
+    const sh = (type, src) => {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+    };
+    const vs = sh(gl.VERTEX_SHADER, VERT), fs = sh(gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) { gl = null; return; }
+    glProg = gl.createProgram();
+    gl.attachShader(glProg, vs); gl.attachShader(glProg, fs); gl.linkProgram(glProg);
+    if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) { gl = null; return; }
+    // lat/long sphere, dense enough for smooth morphing silhouette
+    const LAT = 56, LON = 80, pos = [], idx = [];
+    for (let i = 0; i <= LAT; i++) {
+      const th = i / LAT * Math.PI;
+      for (let j = 0; j <= LON; j++) {
+        const ph = j / LON * Math.PI * 2;
+        pos.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
+      }
+    }
+    for (let i = 0; i < LAT; i++) for (let j = 0; j < LON; j++) {
+      const a = i * (LON + 1) + j, b = a + LON + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    glCount = idx.length;
+    const pb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, pb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+    gl.useProgram(glProg);
+    const loc = gl.getAttribLocation(glProg, 'aPos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+    ['uTime', 'uAmp', 'uFreq', 'uBreath', 'uRot', 'uLevel', 'uLight', 'uHi', 'uMid', 'uLo']
+      .forEach(n => { glU[n] = gl.getUniformLocation(glProg, n); });
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(0, 0, 0, 0);
+  })();
+
+  let rotY = 0, rotX = 0.32, lastT = 0;
+  function drawSphere(t, a, s) {
+    const speed = s === 'thinking' ? 0.55 : (s === 'speaking' || s === 'listening' ? 0.34 : 0.16);
+    const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016); lastT = t;
+    rotY += dt * speed;
+    rotX = 0.32 + Math.sin(t / 3400) * 0.13;
+    if (!gl) {
+      // fallback: one plain shaded sphere, no layered blobs
+      const g = ctx.createRadialGradient(CX - OR * 0.38, CY - OR * 0.45, OR * 0.1, CX, CY, OR * 1.05);
+      g.addColorStop(0, 'rgba(' + cssv('--vc-orb-hi', '252,252,254') + ',1)');
+      g.addColorStop(0.55, 'rgba(' + orbRGB + ',1)');
+      g.addColorStop(1, 'rgba(' + cssv('--vc-orb-lo', '104,104,114') + ',1)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(CX, CY, OR * (1 + a * 0.05), 0, 7); ctx.fill();
+      return;
+    }
+    const amp = s === 'thinking' ? 0.05 + Math.sin(t / 420) * 0.014
+      : (s === 'speaking' || s === 'listening' || s === 'recognizing') ? 0.03 + a * 0.075
+      : 0.02;
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniform1f(glU.uTime, t / 1000);
+    gl.uniform1f(glU.uAmp, amp);
+    gl.uniform1f(glU.uFreq, 1.25);
+    gl.uniform1f(glU.uBreath, Math.sin(t / 1500) * 0.022 + a * 0.045);
+    gl.uniform2f(glU.uRot, rotY, rotX);
+    gl.uniform1f(glU.uLevel, a);
+    gl.uniform1f(glU.uLight, light ? 1 : 0);
+    gl.uniform3fv(glU.uHi, colHi); gl.uniform3fv(glU.uMid, colMid); gl.uniform3fv(glU.uLo, colLo);
+    gl.drawElements(gl.TRIANGLES, glCount, gl.UNSIGNED_SHORT, 0);
+  }
+
   function frame(now) {
     if (st.dead) return;
     raf = requestAnimationFrame(frame);
-    const t = now || performance.now(), c = W / 2, R = W * 0.215, k = orbRGB;
+    const t = now || performance.now(), cx = CX, cy = CY, R = OR, k = orbRGB;
     st.lv += (st.lvTarget - st.lv) * 0.16;
     st.lvTarget *= 0.9;
     const a = st.lv, s = st.state;
-    ctx.clearRect(0, 0, W, W);
-    // soft halo
-    const halo = R * (2.2 + a * 0.9);
-    let g = ctx.createRadialGradient(c, c, R * 0.5, c, c, halo);
-    g.addColorStop(0, 'rgba(' + k + ',' + (0.13 + a * 0.2) + ')'); g.addColorStop(1, 'rgba(' + k + ',0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, halo, 0, 7); ctx.fill();
-    // ripples while listening
-    if (s === 'listening' || s === 'recognizing') {
+    root.style.setProperty('--vc-lv', a.toFixed(3));
+    ctx.clearRect(0, 0, W, H);
+    // compact halo around the sphere, fading well inside the screen
+    let g = ctx.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 2.7);
+    g.addColorStop(0, 'rgba(' + k + ',' + (0.12 + a * 0.18) + ')');
+    g.addColorStop(0.55, 'rgba(' + k + ',' + (0.04 + a * 0.06) + ')');
+    g.addColorStop(1, 'rgba(' + k + ',0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, R * 2.7, 0, 7); ctx.fill();
+    // soft shadow under the sphere
+    ctx.save(); ctx.translate(cx, cy + R * 1.34); ctx.scale(1, 0.2);
+    g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.05);
+    g.addColorStop(0, 'rgba(' + k + ',' + (0.14 + a * 0.12) + ')'); g.addColorStop(1, 'rgba(' + k + ',0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 1.05, 0, 7); ctx.fill(); ctx.restore();
+    // ripples while listening (fainter while speaking): expand to ~2.15R max
+    if (s === 'listening' || s === 'recognizing' || s === 'speaking') {
+      const strength = s === 'speaking' ? 0.45 : 1;
       for (let i = 0; i < 3; i++) {
-        const ph = ((t / 2600) + i / 3) % 1, r = R * (1.1 + ph * (0.75 + a * 0.9));
-        ctx.strokeStyle = 'rgba(' + k + ',' + ((1 - ph) * (0.2 + a * 0.35)) + ')'; ctx.lineWidth = W / 220;
-        ctx.beginPath(); ctx.arc(c, c, r, 0, 7); ctx.stroke();
+        const ph = ((t / 3000) + i / 3) % 1;
+        const r = R * 1.14 + ph * R * (0.85 + a * 0.35);
+        const alpha = Math.pow(1 - ph, 1.6) * (0.16 + a * 0.3) * strength;
+        if (alpha < 0.004) continue;
+        ctx.strokeStyle = 'rgba(' + k + ',' + alpha + ')';
+        ctx.lineWidth = Math.max(1, R * 0.016) * (1 - ph * 0.5);
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
       }
     }
     // orbiting dots while thinking
     if (s === 'thinking') {
-      const n = 16, rot = t / 1100;
+      const n = 14, rot = t / 1100;
       for (let i = 0; i < n; i++) {
         const an = rot + i / n * 6.2832, p = ((i / n) + t / 1500) % 1;
         ctx.fillStyle = 'rgba(' + k + ',' + (0.12 + (1 - p) * 0.7) + ')';
-        ctx.beginPath(); ctx.arc(c + Math.cos(an) * R * 1.5, c + Math.sin(an) * R * 1.5, W / 120 * (0.6 + (1 - p) * 0.9), 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + Math.cos(an) * R * 1.42, cy + Math.sin(an) * R * 1.42, R * 0.04 * (0.6 + (1 - p) * 0.9), 0, 7); ctx.fill();
       }
     }
-    // the orb: a soft organic sphere that breathes and bends with the voice
-    const breathe = Math.sin(t / 1500) * 0.03 + (s === 'thinking' ? Math.sin(t / 380) * 0.025 : 0);
-    const amp = (s === 'idle' || s === 'paused' || s === 'init' || s === 'loading') ? 0.02 : a;
-    const blob = (rad, ph, grow) => {
-      ctx.beginPath();
-      const N = 120;
-      for (let i = 0; i <= N; i++) {
-        const th = i / N * 6.2832;
-        const wob = amp * (0.2 * Math.sin(3 * th + t / 250 + ph) + 0.12 * Math.sin(5 * th - t / 310 + ph) + 0.07 * Math.sin(7 * th + t / 190 - ph));
-        const r = rad * (1 + breathe + amp * grow + wob);
-        const x = c + Math.cos(th) * r, y = c + Math.sin(th) * r;
-        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-      }
-      ctx.closePath();
-    };
-    // floor reflection under the orb
-    ctx.save(); ctx.translate(c, c + R * 1.62); ctx.scale(1, 0.22);
-    g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.15);
-    g.addColorStop(0, 'rgba(' + k + ',' + (0.16 + a * 0.16) + ')'); g.addColorStop(1, 'rgba(' + k + ',0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 1.15, 0, 7); ctx.fill(); ctx.restore();
-    // translucent outer layers give a liquid, layered depth
-    for (let i = 0; i < 3; i++) {
-      blob(R * (1.09 + i * 0.085), 2 + i * 1.7, 0.32 + i * 0.08);
-      ctx.fillStyle = 'rgba(' + k + ',' + (0.1 - i * 0.027) + ')'; ctx.fill();
-    }
-    // glass core: diagonal body, light flowing inside, depth, fresnel edge
-    ctx.save();
-    blob(R, 0, 0.2);
-    g = ctx.createLinearGradient(c - R, c - R, c + R, c + R);
-    g.addColorStop(0, 'rgba(' + hi + ',1)'); g.addColorStop(0.5, 'rgba(' + k + ',0.97)'); g.addColorStop(1, 'rgba(' + lo + ',1)');
-    ctx.fillStyle = g; ctx.fill(); ctx.clip();
-    const sp = s === 'thinking' ? 2.3 : (s === 'speaking' || s === 'listening' ? 1.45 : 0.7);
-    for (let i = 0; i < 4; i++) {
-      const an = t / 2600 * sp * (i % 2 ? -1 : 1) + i * 2.1;
-      const x = c + Math.cos(an) * R * 0.46, y = c + Math.sin(an * 1.3) * R * 0.46;
-      const rr = R * (0.62 + 0.12 * Math.sin(t / 900 + i)) * (1 + a * 0.5);
-      g = ctx.createRadialGradient(x, y, 0, x, y, rr);
-      g.addColorStop(0, 'rgba(255,255,255,' + ((light ? 0.34 : 0.26) + a * 0.25) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g; ctx.fillRect(c - R * 2, c - R * 2, R * 4, R * 4);
-    }
-    g = ctx.createRadialGradient(c + R * 0.45, c + R * 0.6, 0, c + R * 0.45, c + R * 0.6, R * 1.0);
-    g.addColorStop(0, 'rgba(' + lo + ',0.6)'); g.addColorStop(1, 'rgba(' + lo + ',0)');
-    ctx.fillStyle = g; ctx.fillRect(c - R * 2, c - R * 2, R * 4, R * 4);
-    g = ctx.createRadialGradient(c, c, R * 0.6, c, c, R * 1.06);
-    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.82, 'rgba(' + hi + ',0.1)'); g.addColorStop(1, 'rgba(255,255,255,0.4)');
-    ctx.fillStyle = g; ctx.fillRect(c - R * 2, c - R * 2, R * 4, R * 4);
-    ctx.restore();
-    blob(R, 0, 0.2); ctx.lineWidth = W / 260; ctx.strokeStyle = 'rgba(' + hi + ',0.34)'; ctx.stroke();
-    // crisp specular highlight and a small glint on the opposite side
-    ctx.save(); ctx.translate(c - R * 0.38, c - R * 0.5); ctx.rotate(-0.6); ctx.scale(1, 0.5);
-    g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.44);
-    g.addColorStop(0, 'rgba(255,255,255,' + (light ? 0.8 : 0.7) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 0.44, 0, 7); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.translate(c + R * 0.5, c + R * 0.62); ctx.rotate(-0.7); ctx.scale(1, 0.4);
-    g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.2);
-    g.addColorStop(0, 'rgba(255,255,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 0.2, 0, 7); ctx.fill(); ctx.restore();
+    drawSphere(t, a, s);
   }
+  fit();
   raf = requestAnimationFrame(frame);
   const onResize = () => fit();
   window.addEventListener('resize', onResize);
@@ -287,14 +524,16 @@ O.openVoiceChat = function () {
     statusEl.textContent = st.state === 'loading' ? T.loading : (T[st.state] || '');
     statusEl.classList.toggle('dots', ['listening', 'recognizing', 'thinking', 'speaking', 'loading'].includes(st.state));
     subEl.textContent = st.note || '';
+    subEl.classList.toggle('err', !!st.noteErr);
     micBtn.classList.toggle('off', st.muted);
     micBtn.textContent = ''; micBtn.append(O.icon(st.muted ? 'micOff' : 'mic'));
     const ic = st.state === 'speaking' || st.state === 'thinking' ? 'stop' : (st.state === 'listening' || st.state === 'recognizing' ? 'send' : 'mic');
     mainBtn.textContent = ''; mainBtn.append(O.icon(ic));
     mainBtn.classList.toggle('active', st.state === 'listening' || st.state === 'speaking');
+    syncLiry();
     mainBtn.title = st.state === 'speaking' || st.state === 'thinking' ? O.tr('Interrupt', 'Прервать') : (st.state === 'listening' ? O.tr('Done', 'Готово') : O.tr('Talk', 'Говорить'));
   }
-  function set(s, note) { st.state = s; st.note = note || ''; render() }
+  function set(s, note) { st.state = s; st.note = note || ''; st.noteErr = false; render() }
 
   /* --- speech recognition --- */
   function listen(delay) {
@@ -326,16 +565,56 @@ O.openVoiceChat = function () {
   const assistantIds = () => new Set(O.visibleMsgs(S.sid || '').filter(m => m.info.role === 'assistant').map(m => m.info.id));
   async function submit(text) {
     st.you = text; set('thinking'); setCaption(text, 'you dim');
-    st.reply = { base: assistantIds(), offsets: new Map(), done: false, sent: 0, started: 0, first: true, sawBusy: false, t0: Date.now() };
+    st.reply = { base: assistantIds(), offsets: new Map(), done: false, sent: 0, started: 0, first: true, sawBusy: false, t0: Date.now(), queue: [], ttsTries: 0, ttsFailed: false };
     O.voiceChatActive = true; O.voiceSystem = VOICE_HINT[lang];
     try { await O.chat.sendVoice(text) } catch (e) { fail(e.message) }
   }
-  function fail(msg) { st.reply = null; engine().stop(); set('idle', msg || ''); setCaption('') }
+  function fail(msg) { clearTimeout(ttsRetryTimer); ttsRetryTimer = null; st.reply = null; engine().stop(); set('idle', msg || ''); setCaption('') }
 
+  // A refused chunk (speak() -> -1, engine not ready yet) is queued, never
+  // dropped: pump() has already advanced the offset, so the queue is the only
+  // copy. Retried on tts_status=ready and on a timer; if the engine stays
+  // down, the web voice is the last resort (browser only) and after that the
+  // failure is shown on screen instead of silence, and settle() still runs.
+  function note(msg, err) { st.note = msg || ''; st.noteErr = !!err; render() }
+  function trySpeak(r, text) {
+    try {
+      const id = engine().speak(text, sp());
+      if (id == null || id < 0) return false;
+      r.sent++; st.chunks.set(id, text); ttsIdle = false; return true;
+    } catch (_) { return false }
+  }
   function say(r, text) {
-    const id = engine().speak(text, sp());
-    if (id == null || id < 0) return;                       // engine refused (not ready)
-    r.sent++; st.chunks.set(id, text); ttsIdle = false;
+    if (r.queue.length) { r.queue.push(text); return }      // keep the order behind a refused chunk
+    if (!trySpeak(r, text)) {
+      r.queue.push(text);
+      note(O.tr('Preparing the voice…', 'Готовлю голос…'));
+      scheduleTtsRetry(r);
+    }
+  }
+  function scheduleTtsRetry(r) {
+    if (ttsRetryTimer || st.dead) return;
+    ttsRetryTimer = setTimeout(() => { ttsRetryTimer = null; flushTts(r) }, 900);
+  }
+  function flushTts(r) {
+    if (st.dead || st.reply !== r || !r.queue.length) return;
+    while (r.queue.length && trySpeak(r, r.queue[0])) r.queue.shift();
+    if (!r.queue.length) { r.ttsTries = 0; note(''); settle(); return }
+    const limit = (ttsState.state === 'downloading' || ttsState.state === 'loading') ? 40 : 6;
+    if (++r.ttsTries >= limit) { giveUpTts(r); return }
+    scheduleTtsRetry(r);
+  }
+  function giveUpTts(r) {
+    if (!useWeb && web.ok()) {                               // browser-only last resort
+      useWeb = true; r.ttsTries = 0;
+      note(O.tr('Using the system voice', 'Работает системный голос'));
+      flushTts(r); return;
+    }
+    r.ttsFailed = true;
+    st.ai = r.queue.join(' ');                               // at least readable on screen
+    r.queue.length = 0;
+    note(O.tr('Could not speak the answer', 'Не удалось озвучить ответ'), true);
+    settle();
   }
   function pump() {
     const r = st.reply; if (!r) return;
@@ -359,10 +638,15 @@ O.openVoiceChat = function () {
   }
   function settle() {
     const r = st.reply; if (!r || !r.done) return;
-    if (r.sent > r.started || !ttsIdle) return;
+    if (r.queue.length || r.sent > r.started || !ttsIdle) return;
     st.reply = null; O.voiceChatActive = true;
-    if (!r.sent) st.ai = '';
+    if (!r.sent && !r.ttsFailed) st.ai = '';
     setCaption(st.ai, 'ai dim');
+    if (r.ttsFailed) {                                       // stay put so the error is actually seen
+      set('idle', O.tr('Could not speak the answer', 'Не удалось озвучить ответ'));
+      st.noteErr = true; render(); setCaption(st.ai, 'ai dim');
+      return;
+    }
     listen(350);
   }
   on.start = id => {
@@ -375,12 +659,25 @@ O.openVoiceChat = function () {
   on.idle = () => { ttsIdle = true; settle() };
   on.level = l => { st.lvTarget = Math.max(st.lvTarget, l) };
   on.status = d => {
-    if (d.state === 'downloading') { progEl.classList.remove('hide'); progEl.firstChild.style.width = (d.pct || 0) + '%'; set('loading', O.tr('One-time download, about 60 MB: ', 'Разовая загрузка, около 60 МБ: ') + (d.pct || 0) + '%') }
-    else if (d.state === 'loading') { progEl.classList.add('hide'); set('loading', '') }
-    else if (d.state === 'ready') { progEl.classList.add('hide'); if (st.state === 'loading' || st.state === 'init') { set('idle'); listen(200) } }
+    if (d.state === 'downloading') {
+      progEl.classList.remove('hide'); progEl.firstChild.style.width = (d.pct || 0) + '%';
+      const msg = O.tr('One-time download, about 60 MB: ', 'Разовая загрузка, около 60 МБ: ') + (d.pct || 0) + '%';
+      if (st.reply) note(msg); else set('loading', msg);
+    }
+    else if (d.state === 'loading') { progEl.classList.add('hide'); if (!st.reply) set('loading', '') }
+    else if (d.state === 'ready') {
+      progEl.classList.add('hide');
+      if (st.reply && st.reply.queue.length) flushTts(st.reply);
+      if (st.state === 'loading' || st.state === 'init') {
+        set('idle', /system/i.test(d.engine || '') ? O.tr('Using the system voice', 'Работает системный голос') : '');
+        listen(200);
+      }
+    }
     else if (d.state === 'error') {
       progEl.classList.add('hide');
-      if (st.state === 'loading' || st.state === 'init') { useWeb = web.ok(); set('idle', useWeb ? O.tr('Using the system voice', 'Работает системный голос') : (d.message || '')); if (useWeb) listen(300) }
+      if (st.reply && st.reply.queue.length) giveUpTts(st.reply);
+      else if (st.state === 'loading' || st.state === 'init') { useWeb = web.ok(); set('idle', useWeb ? O.tr('Using the system voice', 'Работает системный голос') : (d.message || O.tr('Voice is unavailable', 'Голос недоступен'))); st.noteErr = !useWeb; render(); if (useWeb) listen(300) }
+      else if (st.reply) note(d.message || O.tr('Voice error', 'Ошибка озвучки'), true);
     }
   };
 
@@ -419,6 +716,7 @@ O.openVoiceChat = function () {
     st.lvTarget = 1; interrupt(true);
   };
   function interrupt(already) {
+    clearTimeout(ttsRetryTimer); ttsRetryTimer = null;
     if (!already) engine().stop();
     ttsIdle = true; st.chunks.clear();
     const r = st.reply; st.reply = null;
@@ -444,8 +742,11 @@ O.openVoiceChat = function () {
   }
   function close() {
     if (st.dead) return; st.dead = true;
+    setNativeVoiceActive(false);
+    restoreGate();
+    clearTimeout(ttsRetryTimer); ttsRetryTimer = null;
     engine().stop(); try { OC.cancelVoiceInput() } catch (_) {}
-    cancelAnimationFrame(raf); clearInterval(watchdog); window.removeEventListener('resize', onResize);
+    cancelAnimationFrame(raf); clearInterval(watchdog); clearTimeout(liryTimer); if (!liryVideo.paused) liryVideo.pause(); window.removeEventListener('resize', onResize);
     offs.forEach(f => { try { f && f() } catch (_) {} });
     O.voiceChatActive = false; O.voiceSystem = null;
     on.start = on.idle = on.level = on.status = () => {};

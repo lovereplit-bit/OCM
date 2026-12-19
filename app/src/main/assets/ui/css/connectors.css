@@ -277,3 +277,52 @@
   .conn-shimmer, .conn-tile.generating::after { animation: none; }
   .conn-btn, .conn-row, .att-card, .conn-cat, .conn-add, .conn-icon-btn { transition: none; }
 }
+
+/* ---- prominent Connectors card in Settings (right after Models) ---- */
+.conn-settings-card {
+  position: relative;
+  border-color: var(--line2);
+  background:
+    radial-gradient(120% 160% at 0% 0%, rgba(255,255,255,.09), transparent 55%),
+    linear-gradient(135deg, var(--card-hover), var(--card) 60%);
+  box-shadow: 0 10px 28px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.06);
+  animation: conn-rise .45s cubic-bezier(.16,1,.3,1) both;
+}
+html[data-theme="light"] .conn-settings-card {
+  background:
+    radial-gradient(120% 160% at 0% 0%, rgba(0,0,0,.05), transparent 55%),
+    linear-gradient(135deg, var(--card), var(--bg2) 70%);
+  box-shadow: 0 10px 28px rgba(0,0,0,.10), inset 0 1px 0 rgba(255,255,255,.5);
+}
+.conn-settings-row { padding: 16px; gap: 16px; }
+.conn-settings-row .settings-row-text b { font-size: 16.5px; letter-spacing: -.2px; }
+.conn-settings-row .settings-row-text span { font-size: 13px; margin-top: 2px; }
+/* overlapping logo stack; silver ring separates the tiles */
+.conn-settings-tiles { display: inline-flex; flex: none; padding-left: 2px; }
+.conn-settings-tiles .conn-tile {
+  width: 38px; height: 38px; border-radius: 12px;
+  box-shadow: 0 0 0 2px var(--card), 0 5px 14px rgba(0,0,0,.28);
+  transition: transform .22s cubic-bezier(.16,1,.3,1);
+}
+.conn-settings-tiles .conn-tile + .conn-tile { margin-left: -13px; }
+.conn-settings-tiles .conn-tile:nth-child(1) { z-index: 4; }
+.conn-settings-tiles .conn-tile:nth-child(2) { z-index: 3; }
+.conn-settings-tiles .conn-tile:nth-child(3) { z-index: 2; }
+.conn-settings-tiles .conn-tile:nth-child(4) { z-index: 1; }
+.conn-settings-row:active .conn-settings-tiles .conn-tile { transform: translateY(-2px); }
+.conn-settings-row:active .conn-settings-tiles .conn-tile:nth-child(2) { transition-delay: .03s; }
+.conn-settings-row:active .conn-settings-tiles .conn-tile:nth-child(3) { transition-delay: .06s; }
+.conn-settings-row:active .conn-settings-tiles .conn-tile:nth-child(4) { transition-delay: .09s; }
+/* settings rows tint bare svgs gray; logo tiles keep their own contrast */
+.conn-settings-row .conn-tile svg { color: inherit; width: 22px; height: 22px; }
+.conn-settings-count {
+  flex: none; min-width: 26px; height: 26px; padding: 0 8px;
+  display: inline-grid; place-items: center;
+  border-radius: 999px;
+  background: var(--fg); color: var(--bg);
+  font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .conn-settings-card { animation: none; }
+  .conn-settings-tiles .conn-tile { transition: none; }
+}

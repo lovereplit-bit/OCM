@@ -114,6 +114,29 @@ O.openSettings=()=>{
   );
   body.append(modelsCard);
 
+  // 2.5 Connectors: own prominent section right after models
+  body.append(h('div',{class:'settings-section-title'},O.tr('Connectors','Коннекторы')));
+  const connCard=h('div',{class:'settings-card conn-settings-card'});
+  const connN=Object.values(S.mcp||{}).filter(x=>x&&x.status==='connected').length;
+  const connTiles=h('span',{class:'conn-settings-tiles'});
+  ['github','magnific','meshy','creative-claw'].forEach(id=>{
+    const def=O.connectors&&O.connectors.byId?O.connectors.byId(id):null;
+    if(def&&O.connectorLogoTile)connTiles.append(O.connectorLogoTile(def,'sm'));
+  });
+  if(!connTiles.children.length)connTiles.append(h('span',{class:'settings-row-icon'},O.icon('plug')));
+  const connRow=h('button',{class:'settings-row conn-settings-row',onclick:()=>{if(O.openConnectors)O.openConnectors()}},
+    connTiles,
+    h('div',{class:'settings-row-text'},
+      h('b',null,O.tr('Connectors','Коннекторы')),
+      h('span',null,connN
+        ?(O.tr('Connected: ','Подключено: ')+connN+' · GitHub, Magnific, Meshy, Creative Claw')
+        :'GitHub, Magnific, Meshy, Creative Claw · MCP')),
+    connN?h('span',{class:'conn-settings-count'},String(connN)):null,
+    O.icon('chevR'));
+  connRow.dataset.kw='коннекторы connectors mcp github magnific meshy creative claw интеграции плагины подключить';
+  connCard.append(connRow);
+  body.append(connCard);
+
   // 3. Appearance & Interface
   body.append(h('div',{class:'settings-section-title'},O.tr('Appearance & Interface','Оформление и интерфейс')));
   const appCard=h('div',{class:'settings-card'});
@@ -149,7 +172,6 @@ O.openSettings=()=>{
   const agentCard=h('div',{class:'settings-card'});
   agentCard.append(
     O.listRow('doc',O.tr('Agents & Rules','Агенты и правила'),O.tr('Upload or edit AGENTS.md, agents & commands','Загрузите AGENTS.md, агентов и команды'),O.icon('chevR'),()=>openAgents()),
-    O.listRow('plug',O.tr('Connectors','Коннекторы'),O.tr('GitHub, Magnific, Meshy and more','GitHub, Magnific, Meshy и другие · MCP'),O.icon('chevR'),()=>O.openConnectors()),
     O.listRow('server',O.tr('MCP Servers','Серверы MCP'),O.tr('Configure tools and integrations','Добавить, изменить, подключить'),O.icon('chevR'),()=>O.openMcp()),
     O.listRow('plug',O.tr('Plugins','Плагины'),O.tr('npm packages and local scripts','npm-пакеты и локальные файлы'),O.icon('chevR'),()=>O.openPlugins()),
     O.listRow('code',O.tr('Configuration File','Файл конфигурации'),'opencode.json',O.icon('chevR'),()=>openConfig())

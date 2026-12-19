@@ -14,6 +14,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -26,6 +27,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
+import android.util.Log
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
@@ -97,7 +99,72 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ---- suppressing the recognizer's own start beep -------------------------------------------
+    // The Google recognizer plays a loud chime when listening starts; the UI plays its own soft
+    // cue instead. There is no API to disable the chime, so the streams it uses are muted just
+    // before startListening and restored as soon as the recognizer reports ready (the chime has
+    // already been emitted into the muted stream by then). STREAM_MUSIC is where the Google app
+    // plays it; some OEM recognizers use STREAM_NOTIFICATION. STREAM_SYSTEM is left alone: on
+    // modern Android it is aliased to notification/ring volume and muting it has wider effects.
+    // TTS is never speaking while the recognizer starts, and barge-in uses AudioRecord directly,
+    // so neither is affected by this short mute window.
+    private val recMuteLock = Any()
+    private var recMutedStreams: List<Int> = emptyList() // streams WE muted (were audible before)
+    private val recMuteTimeout = Runnable { restoreRecognizerMute("timeout") }
+
+    private fun muteRecognizerBeep() {
+        synchronized(recMuteLock) {
+            // Idempotent: a repeated start while already muted must not overwrite the record of
+            // which streams were audible originally, or restore would unmute the user's own mute.
+            if (recMutedStreams.isNotEmpty()) {
+                ui.removeCallbacks(recMuteTimeout)
+                ui.postDelayed(recMuteTimeout, 4000)
+                return
+            }
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            val muted = mutableListOf<Int>()
+            for (stream in listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION)) {
+                try {
+                    // Only mute what is currently audible: if the user already muted the stream
+                    // (or its volume is 0) there is nothing to suppress and nothing to restore.
+                    if (!am.isStreamMute(stream) && am.getStreamVolume(stream) > 0) {
+                        am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+                        muted.add(stream)
+                    }
+                } catch (e: Exception) {
+                    Log.w("OCM-VOICE", "mute stream $stream failed: ${e.message}")
+                }
+            }
+            recMutedStreams = muted
+            if (muted.isNotEmpty()) {
+                Log.i("OCM-VOICE", "muted streams $muted for recognizer start")
+                // Failsafe: if no callback ever arrives, never leave the device muted.
+                ui.removeCallbacks(recMuteTimeout)
+                ui.postDelayed(recMuteTimeout, 4000)
+            }
+        }
+    }
+
+    private fun restoreRecognizerMute(reason: String) {
+        synchronized(recMuteLock) {
+            if (recMutedStreams.isEmpty()) return
+            val streams = recMutedStreams
+            recMutedStreams = emptyList() // claim first: restore is idempotent, runs at most once
+            ui.removeCallbacks(recMuteTimeout)
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            for (stream in streams) {
+                try {
+                    if (am.isStreamMute(stream)) am.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
+                } catch (e: Exception) {
+                    Log.w("OCM-VOICE", "unmute stream $stream failed: ${e.message}")
+                }
+            }
+            Log.i("OCM-VOICE", "restored streams $streams ($reason)")
+        }
+    }
+
     private fun destroySpeechRec() {
+        restoreRecognizerMute("destroy")
         try {
             speechRec?.stopListening()
             speechRec?.cancel()
@@ -106,16 +173,39 @@ class MainActivity : ComponentActivity() {
         speechRec = null
     }
 
+    /**
+     * The recognizer session is over (results or error): destroy it right away instead of
+     * keeping it alive until the next start. A lingering Google recognizer can hold audio
+     * focus / communication mode and duck the TTS answer that follows.
+     */
+    private fun finishSpeechRec(rec: SpeechRecognizer) {
+        // A late callback from a superseded session must not unmute the new session's start.
+        if (speechRec === rec || speechRec == null) restoreRecognizerMute("finish")
+        if (speechRec === rec) {
+            speechRec = null
+            try { rec.destroy() } catch (_: Exception) {}
+        }
+    }
+
     private fun beginHeadlessVoice(lang: String) {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             emit("voice_error", JSONObject().put("message", "Распознавание речи недоступно на устройстве"))
             return
         }
         destroySpeechRec()
-        val rec = SpeechRecognizer.createSpeechRecognizer(this)
+        val rec = try {
+            SpeechRecognizer.createSpeechRecognizer(this)
+        } catch (e: Exception) {
+            Log.e("OCM-VOICE", "createSpeechRecognizer failed", e)
+            emit("voice_error", JSONObject().put("message", e.message ?: "Распознавание речи недоступно"))
+            return
+        }
         speechRec = rec
         rec.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
+                // The start chime has been emitted into the muted streams; give the volume back
+                // immediately so the UI's own cue and any later TTS are audible.
+                restoreRecognizerMute("ready")
                 emit("voice_state", JSONObject().put("state", "ready"))
             }
             override fun onBeginningOfSpeech() {
@@ -138,7 +228,9 @@ class MainActivity : ComponentActivity() {
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Нет сети для распознавания"
                     else -> "Ошибка распознавания ($error)"
                 }
+                Log.w("OCM-VOICE", "recognizer error $error: $msg")
                 emit("voice_error", JSONObject().put("code", error).put("message", msg))
+                finishSpeechRec(rec)
             }
             override fun onResults(results: Bundle?) {
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
@@ -146,6 +238,8 @@ class MainActivity : ComponentActivity() {
                     emit("voice", JSONObject().put("text", text).put("final", true))
                 }
                 emit("voice_state", JSONObject().put("state", "done"))
+                // Destroy before the answer is synthesized/spoken: release mic and audio focus.
+                finishSpeechRec(rec)
             }
             override fun onPartialResults(partialResults: Bundle?) {
                 val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
@@ -163,8 +257,11 @@ class MainActivity : ComponentActivity() {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
         try {
+            muteRecognizerBeep()
             rec.startListening(intent)
         } catch (e: Exception) {
+            Log.e("OCM-VOICE", "startListening failed", e)
+            finishSpeechRec(rec)
             emit("voice_error", JSONObject().put("message", e.message ?: "Не удалось запустить микрофон"))
         }
     }
@@ -355,6 +452,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        // Never leave the notification gate stuck on if the activity dies with the chat open.
+        Notifier.setVoiceChatActive(this, false)
         destroySpeechRec()
         ui.removeCallbacksAndMessages(null)
         Net.sseStop()
@@ -1196,6 +1295,9 @@ class MainActivity : ComponentActivity() {
             if (key in FLAG_KEYS) Prefs.putFlag(this@MainActivity, key, value)
         }
 
+        // While the voice chat is open, Notifier drops event notifications and chimes entirely
+        // (testSound included: JS also uses it as the quota chime, not only as a settings preview).
+        @JavascriptInterface fun setVoiceChatActive(active: Boolean) { Notifier.setVoiceChatActive(this@MainActivity, active) }
         @JavascriptInterface fun testSound(kind: String) { Notifier.beep(kind) }
         @JavascriptInterface fun notify(kind: String, title: String, text: String) {
             runOnUiThread {
@@ -1218,7 +1320,19 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface fun stopVoiceInput() {
             runOnUiThread {
-                try { speechRec?.stopListening() } catch (_: Exception) {}
+                val rec = speechRec ?: return@runOnUiThread
+                try { rec.stopListening() } catch (_: Exception) {}
+                // stopListening should end in onResults/onError (which destroys the recognizer).
+                // If neither arrives, do not leave the mic/focus held and the UI stuck forever.
+                ui.postDelayed({
+                    if (speechRec === rec) {
+                        Log.w("OCM-VOICE", "no results after stopListening, destroying recognizer")
+                        finishSpeechRec(rec)
+                        emit("voice_error", JSONObject()
+                            .put("code", SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                            .put("message", "Тишина"))
+                    }
+                }, 3000)
             }
         }
 
@@ -1231,7 +1345,7 @@ class MainActivity : ComponentActivity() {
         // --- offline speech synthesis for the voice chat (Piper on sherpa-onnx) ---
         @JavascriptInterface fun ttsStatus(): String = Tts.status(this@MainActivity).toString()
         @JavascriptInterface fun ttsPrepare() { Tts.prepare(this@MainActivity) { n, d -> emit(n, d) } }
-        @JavascriptInterface fun ttsSpeak(text: String, speed: Double): Int = Tts.speak(text, speed)
+        @JavascriptInterface fun ttsSpeak(text: String, speed: Double): Int = Tts.speak(this@MainActivity, text, speed)
         @JavascriptInterface fun ttsStop() { Tts.stop() }
         @JavascriptInterface fun ttsDelete() { Tts.delete(this@MainActivity) }
 

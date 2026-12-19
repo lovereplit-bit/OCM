@@ -97,6 +97,7 @@ O.chatInit=root=>{
   updateChips();renderAll();
 };
 O.notifyLimit=(title,text)=>{
+  if(O.voiceChatActive)return;   // no quota sound/notification over the voice screen (the error stays in chat)
   try{if(window.OC&&OC.testSound)OC.testSound('quota')}catch(_){}
   try{if(O.native&&O.native.notify)O.native.notify('quota',title||O.tr('Limit Reached','Лимит исчерпан'),text||O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'))}catch(_){}
 };
@@ -573,7 +574,7 @@ O.openVoiceModal=function(opts){
   opts=opts||{};
   if(voiceOv)return;
   const lang=O.store.get('lang','ru')==='en'?'en':'ru';
-  if(O.playSfx)O.playSfx('voice-open');
+  if(O.playSfx)O.playSfx('voice-start');
 
   let finalText='',rafId=null,timerId=null,stream=null,audioCtx=null,rec=null;
   let closing=false,smoothRms=0,targetRms=0;
@@ -612,7 +613,7 @@ O.openVoiceModal=function(opts){
     if(closing)return;
     closing=true;
     const txt=(finalText||'').trim();
-    if(O.playSfx)O.playSfx(mode==='send'?'send':'voice-close');
+    if(O.playSfx)O.playSfx(mode==='send'?'send':'voice-stop');
     if(rafId){cancelAnimationFrame(rafId);rafId=null;}
     if(timerId){clearInterval(timerId);timerId=null;}
     if(rec){try{rec.stop()}catch(_){};rec=null;}
