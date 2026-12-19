@@ -966,38 +966,35 @@ html[data-theme="light"] .cbox:focus-within { border-color: rgba(0, 0, 0, 0.26);
 .chat-msgs-wrap::after { display: none !important; }
 .status-line { background: var(--card); position: relative; z-index: 6; margin-top: 2px; }
 
-/* ---- Terminal card (bash tool, expanded) ---- */
+/* ---- Terminal card (bash tool, expanded): one filled block, no inner lines ---- */
 .part.tool.open { background: var(--bg2); }
-.part.tool .tool-b { padding: 0 10px 10px; border-top: 0; }
+.part.tool .tool-b { padding: 0 8px 8px; border-top: 0; }
 .term-box {
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--code);
-  border: 1px solid var(--line);
+  border: 0;
   overflow: hidden;
+  padding: 2px 0 4px;
 }
 .term-cmd {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 9px 8px 9px 12px;
-  background: var(--bg2);
-  border-bottom: 1px solid var(--line);
+  padding: 8px 6px 2px 12px;
+  background: none;
+  border: 0;
 }
-.term-prompt {
-  color: var(--mut);
+.term-prompt,
+.term-cmdtxt {
   font-family: ui-monospace, "JetBrains Mono", Menlo, monospace;
-  font-size: 12.5px;
-  line-height: 1.5;
-  flex: none;
-  user-select: none;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--mut);
 }
+.term-prompt { flex: none; user-select: none; opacity: 0.8; }
 .term-cmdtxt {
   flex: 1;
   min-width: 0;
-  font-family: ui-monospace, "JetBrains Mono", Menlo, monospace;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--fg);
   background: none !important;
   border: 0 !important;
   padding: 0 !important;
@@ -1007,38 +1004,40 @@ html[data-theme="light"] .cbox:focus-within { border-color: rgba(0, 0, 0, 0.26);
 }
 .term-copy {
   flex: none;
-  width: 26px; height: 26px;
+  width: 24px; height: 24px;
   display: grid; place-items: center;
   border-radius: 8px;
   color: var(--mut);
-  transition: background 0.14s, color 0.14s, transform 0.12s var(--spring-out);
+  opacity: 0.7;
+  transition: background 0.14s, opacity 0.14s, transform 0.12s var(--spring-out);
 }
-.term-copy .ic { width: 14px; height: 14px; }
-.term-copy:active { background: var(--bg3); color: var(--fg); transform: scale(0.92); }
+.term-copy .ic { width: 13px; height: 13px; }
+.term-copy:active { background: var(--bg3); opacity: 1; transform: scale(0.92); }
 .term-out {
   margin: 0;
-  padding: 10px 12px;
+  padding: 4px 12px 6px;
   max-height: 40vh;
   overflow: auto;
   font-family: ui-monospace, "JetBrains Mono", Menlo, monospace;
   font-size: 12px;
   line-height: 1.6;
   color: var(--fg);
-  opacity: 0.86;
+  opacity: 0.9;
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+  word-break: normal;
   background: none;
+  border: 0;
 }
 .term-foot {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px 7px;
-  border-top: 1px solid var(--line);
+  gap: 6px;
+  padding: 0 12px 6px;
+  border: 0;
   font-size: 11px;
   color: var(--mut);
-  letter-spacing: 0.02em;
 }
-.term-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mut); opacity: 0.8; }
+.term-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--mut); opacity: 0.7; }
 .term-foot.bad { color: #f87171; }
 .term-foot.bad .term-dot { background: #f87171; opacity: 1; }

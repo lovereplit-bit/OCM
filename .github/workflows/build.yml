@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  VERSION_NAME: "2.3.0"
+  VERSION_NAME: "2.3.1"
 
 jobs:
   build:
@@ -88,11 +88,11 @@ jobs:
           gradle :app:assembleRelease --no-daemon --stacktrace -PappVersionName="$VERSION_NAME" -PappVersionCode="$CODE" 2>&1 | tee gradle-build.log
           cp app/build/outputs/apk/release/app-release.apk "OpenCode-${VERSION_NAME}-${CODE}.apk"
           {
-            echo "OpenCode Mobile ${VERSION_NAME} — Release v2.3.0"
+            echo "OpenCode Mobile ${VERSION_NAME} — Release v2.3.1"
             echo
             echo "Core: opencode $(grep opencode_core runtime-info.txt | cut -d= -f2) (1.x line) + Linux rootfs proot"
             echo
-            echo "What's new in v2.3.0:"
+            echo "What's new in v2.3.1:"
             echo "- Attach files by real path from the phone picker (no base64 upload), with removable chips above the composer"
             echo "- Images are generated only on explicit request; code-rendered PNGs are attached by path"
             echo "- Boot screen: detailed rotating ASCII Earth while the Linux environment unpacks"
@@ -100,6 +100,7 @@ jobs:
             echo "- Clickable diff stats open the actual changes of that message"
             echo "- Settings search: type to filter settings instantly"
             echo "- Flatter, consistent UI across settings, files, sessions and terminal; command-timeout skill"
+            echo "- Chat: no jitter after sending, soft fade at the bottom, cleaner terminal output card, grey sessions list"
             echo
             echo "Telegram: https://t.me/OpenCodeMob"
           } > notes.md
