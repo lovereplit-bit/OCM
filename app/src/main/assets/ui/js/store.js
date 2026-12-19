@@ -124,13 +124,19 @@ O.syncSessionMessages=async(sid)=>{
   try{
     const arr=await api('GET','/session/'+sid+'/message',null,{timeout:15000});
     if(!Array.isArray(arr))return;
+    // Incremental update: touch only messages whose content really changed.
+    // (A full 'open' re-render every poll rebuilt the whole chat and replayed
+    // the message-in animation -> visible jitter after sending.)
+    const changed=[];
     for(const m of arr){
-      O.upsertMsg(m.info);
+      const mm=O.upsertMsg(m.info);
       if(Array.isArray(m.parts)){
         for(const pt of m.parts) O.upsertPart(pt);
       }
+      const sig=(mm.info.time&&mm.info.time.completed||0)+'#'+mm.parts.map(p=>p.id+':'+(p.text?p.text.length:(p.reasoning?String(p.reasoning).length:0))+':'+(p.state&&p.state.status||'')).join('|');
+      if(mm._sig!==sig){mm._sig=sig;changed.push(mm)}
     }
-    bus.emit('open',sid);
+    changed.forEach(mm=>bus.emit('msg',sid,mm));
     saveMsgs(sid);
   }catch(e){}
 };
