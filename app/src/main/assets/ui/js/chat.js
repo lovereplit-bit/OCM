@@ -2,7 +2,7 @@
 const O=window.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
 let msgsEl,dockEl,popEl,ta,sendBtn,agentChip,modelChip,varChip,attsEl,jumpEl,statusEl,todoEl,revEl,fileIn,nokeyEl,comp,projChip,vcsChip,projTxt,vcsTxt,footerPrompt,chatRoot;
 const msgEls=new Map(),partEls=new Map(),open=new Set(),timers=new Map();
-let atts=[],pathAtts=[],mentions=[],stick=true,revKey='',trail=[],lastModelKey='',wdNudges=0;
+let atts=[],pathAtts=[],mentions=[],stick=true,revKey='',trail=[],lastModelKey='',wdNudges=0,attSeq=0;
 O.rel=p=>{p=String(p||'');return S.dir&&p.startsWith(S.dir+'/')?p.slice(S.dir.length+1):p};
 const cur=()=>S.sessions.find(x=>x.id===S.sid)||O.child(S.sid);
 const modelStr=()=>S.model?S.model.providerID+'/'+S.model.modelID:undefined;
@@ -33,6 +33,7 @@ O.chatInit=root=>{
     const items=[];
     if(O.native&&O.native.pickPath)items.push({icon:'folder',label:O.tr('File from phone','Файл с телефона'),sub:O.tr('Adds its path, no upload','Добавляет путь, без загрузки'),fn:()=>O.native.pickPath()});
     items.push({icon:'doc',label:O.tr('Upload to chat','Загрузить в чат'),sub:O.tr('Sends the file contents','Отправляет содержимое файла'),fn:()=>fileIn.click()});
+    if(O.openConnectors)items.push({icon:'plug',label:O.tr('Connectors','Коннекторы'),sub:O.tr('GitHub, Magnific, Meshy and more','GitHub, Magnific, Meshy и другие сервисы'),fn:()=>O.openConnectors()});
     O.actions(O.tr('Attach','Прикрепить'),items);
   }},O.icon('plus'));
   agentChip=h('button',{class:'hud-pill agent-pill',onclick:()=>O.openAgents()},h('span',null,'Build'),O.icon('chevD'));
@@ -267,6 +268,7 @@ function render(el){
   let cleanText=p.text||'';
   // Strip trailing "+N -M" line from text so it is not duplicated above the badge!
   cleanText=cleanText.replace(/(?:\r?\n)+\s*[+]\d+\s+[-]\d+\s*$/g,'');
+  if(O.renderAssistantText&&O.renderAssistantText(el,cleanText,el._p&&el._p.id))return;
   O.mdInto(el,cleanText);
   if(O.initCustomWidgets)O.initCustomWidgets(el);
 }
@@ -817,6 +819,7 @@ const BUILTINS=[
  {n:'themes',d:'Сменить тему',i:'palette',run:()=>O.openThemes()},
  {n:'thinking',d:'Показать или скрыть размышления',i:'bulb',run:()=>{S.opts.thinking=!S.opts.thinking;O.saveOpts();renderAll()}},
  {n:'details',d:'Раскрыть или закрепить детали инструментов',i:'code',run:()=>{S.opts.details=!S.opts.details;O.saveOpts();renderAll()}},
+ {n:'connectors',d:'Коннекторы: GitHub, Magnific, Meshy и другие',i:'plug',run:()=>O.openConnectors&&O.openConnectors()},
  {n:'status',d:'Серверы MCP, LSP и плагины',i:'server',run:()=>O.openStatus()},
  {n:'files',d:'Файлы проекта',i:'folder',run:()=>O.setTab('files')},
  {n:'terminal',d:'Терминал',i:'terminal',run:()=>O.setTab('term')},
@@ -855,30 +858,61 @@ O.addMention=(path,isDir)=>{const rel=O.rel(path);const tok='@'+rel;const abs=pa
   ta.value=(ta.value?ta.value+' ':'')+tok+' ';mentions.push({tok,part:{type:'file',mime:isDir?'application/x-directory':'text/plain',url:'file://'+abs,filename:O.basename(path),source:{type:'file',path:abs,text:{value:tok,start:0,end:0}}}});O.setTab('chat');ta.focus();onInput()};
 const PATH_HEAD='Attached files (paths on the phone, content not included):';
 const PATH_RE=/\n*Attached files \(paths on the phone[^)]*\):\n((?:- [^\n]+\n?)+)/;
-O.attachPath=(path,name)=>{if(!path)return;const abs=String(path).startsWith('/')?String(path):'/'+path;
+O.attachPath=(path,name,size)=>{if(!path)return;const abs=String(path).startsWith('/')?String(path):'/'+path;
   if(pathAtts.some(a=>a.path===abs))return;
-  pathAtts.push({path:abs,name:name||O.basename(abs),size:null});
+  pathAtts.push({path:abs,name:name||O.basename(abs),size:size||null,seq:attSeq++});
   renderAtts();updateSend();ta.focus()};
+const fmtSize=n=>{if(!n&&n!==0)return'';if(n<1024)return n+' Б';if(n<1048576)return (n/1024).toFixed(n<10240?1:0)+' КБ';return (n/1048576).toFixed(1)+' МБ'};
+const shortDir=p=>{const d=O.dirname(p).replace(/^\/storage\/emulated\/0/,'/sdcard').replace(/^\/root(?=\/|$)/,'~');
+  const parts=d.split('/').filter(Boolean);return d==='~'||d==='/'||(d.startsWith('~/')&&parts.length<=2)?d:'…/'+parts[parts.length-1]};
+const attMeta=(name,size,path)=>{const ext=(O.ext(name)||'файл').toUpperCase();
+  return [ext,fmtSize(size)||(path?shortDir(path):'')].filter(Boolean).join(' · ')};
+const attThumb=(name,src)=>{
+  const t=h('span',{class:'att-thumb'},O.fileBadge?O.fileBadge(name,false):O.fileIcon(name));
+  if(src){const img=h('img',{src,alt:'',loading:'lazy'});img.onerror=()=>img.remove();t.append(img)}
+  return t};
 O.renderUserText=(el,text)=>{
   el.textContent='';const m=PATH_RE.exec(text||'');
   if(!m){el.textContent=text||'';return}
   const before=(text.slice(0,m.index)).trim();
   if(before)el.append(h('div',{class:'att-text'},before));
-  el.append(h('div',{class:'att-row'},m[1].split('\n').map(x=>x.replace(/^- /,'').trim()).filter(Boolean).map(pp=>{
+  const paths=m[1].split('\n').map(x=>x.replace(/^- /,'').trim()).filter(Boolean);
+  el.append(h('div',{class:'att-grid'+(paths.length===1?' single':'')},paths.map(pp=>{
     const nm=O.basename(pp);
-    return h('button',{class:'att-chip',title:pp,onclick:()=>O.native.copy(pp)},O.fileBadge?O.fileBadge(nm,false):O.fileIcon(nm),h('span',null,nm))})))};
+    const isImg=/\.(png|jpe?g|webp|gif|bmp|avif|heic)$/i.test(nm);
+    return h('button',{class:'att-card',title:pp,onclick:()=>O.native.copy(pp)},
+      attThumb(nm,isImg&&O.resolveMediaUrl?O.resolveMediaUrl(pp):null),
+      h('span',{class:'att-txt'},h('b',null,nm),h('i',null,attMeta(nm,null,pp))))})) )};
 O.insertText=t=>{ta.value=t;onInput();ta.focus()};
 function onFiles(){const files=[...fileIn.files];fileIn.value='';for(const f of files){
   const mi=S.model&&O.modelInfo(S.model.providerID,S.model.modelID);
   if(!(f.type||'').startsWith('text/')&&mi&&mi.attachment===false){O.toast('Эта модель не принимает вложения');continue}
   if(f.size>8e6){O.toast(f.name+' слишком большой (макс. 8 МБ)');continue}
-  const r=new FileReader();r.onload=()=>{atts.push({type:'file',mime:f.type||'application/octet-stream',filename:f.name,url:r.result});renderAtts()};r.readAsDataURL(f)}}
-function renderAtts(){attsEl.textContent='';attsEl.classList.toggle('hide',!atts.length&&!pathAtts.length);
-  atts.forEach((a,i)=>attsEl.append(h('span',{class:'chip'},a.mime.startsWith('image/')?h('img',{src:a.url,style:{height:'22px',borderRadius:'4px'}}):O.fileIcon(a.filename),h('span',null,a.filename),h('button',{onclick:()=>{atts.splice(i,1);renderAtts();updateSend()}},O.icon('x')))));
-  pathAtts.forEach((a,i)=>attsEl.append(h('span',{class:'chip path-chip',title:a.path},
-    O.fileBadge?O.fileBadge(a.name,false):O.fileIcon(a.name),
-    h('span',{class:'pc-txt'},h('b',null,a.name),h('i',null,O.dirname(a.path).replace(/^\/storage\/emulated\/0/,'/sdcard').replace(/^\/root/,'~'))),
-    h('button',{'aria-label':'remove',onclick:()=>{pathAtts.splice(i,1);renderAtts()}},O.icon('x')))));
+  const r=new FileReader();r.onload=()=>{const a={type:'file',mime:f.type||'application/octet-stream',filename:f.name,url:r.result};
+    Object.defineProperty(a,'size',{value:f.size});Object.defineProperty(a,'seq',{value:attSeq++});atts.push(a);renderAtts()};r.readAsDataURL(f)}}
+function renderAtts(){
+  const total=atts.length+pathAtts.length;
+  attsEl.textContent='';attsEl.classList.toggle('hide',!total);
+  if(!total){updateSend();return}
+  const scroll=h('div',{class:'atts-scroll'});
+  const item=(name,meta,src,onDel,title)=>h('span',{class:'att-item',title:title||name},
+    attThumb(name,src),
+    h('span',{class:'att-txt'},h('b',null,name),h('i',null,meta)),
+    h('button',{class:'att-del','aria-label':O.tr('Remove','Убрать'),onclick:onDel},O.icon('x')));
+  const merged=[...atts.map(a=>({a,path:false})),...pathAtts.map(a=>({a,path:true}))]
+    .sort((x,y)=>(x.a.seq||0)-(y.a.seq||0));
+  merged.forEach(({a,path})=>{
+    if(path)scroll.append(item(a.name,attMeta(a.name,a.size,a.path),
+      /\.(png|jpe?g|webp|gif|bmp|avif|heic)$/i.test(a.name)&&O.resolveMediaUrl?O.resolveMediaUrl(a.path):null,
+      ()=>{pathAtts=pathAtts.filter(x=>x!==a);renderAtts()},a.path));
+    else scroll.append(item(a.filename,attMeta(a.filename,a.size),
+      (a.mime||'').startsWith('image/')?a.url:null,
+      ()=>{atts=atts.filter(x=>x!==a);renderAtts()}));
+  });
+  attsEl.append(
+    h('div',{class:'atts-head'},h('span',null,O.tr('Attachments','Вложения')+' · '+total),
+      total>1?h('button',{class:'atts-clear',onclick:()=>{atts=[];pathAtts=[];renderAtts()}},O.tr('Clear all','Убрать все')):null),
+    scroll);
   updateSend()}
 
 function parseT2iImages(data){

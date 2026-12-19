@@ -28,7 +28,8 @@ globalThis.setTimeout = () => 0; globalThis.setInterval = () => 0;
 eval(fs.readFileSync(path.join(UI, 'agentkit.js'), 'utf8'));
 ok('AGENTS.md is patched once and has no t2i / +N -M rule', () => {
   window.OCM.native.writeText('/root/AGENTS.md', base);
-  assert(written.includes('OCM-AGENTKIT-2'));
+  assert(written.includes('OCM-AGENTKIT-3'));
+  assert(written.includes('ocm-connector'));
   assert(!/t2i/.test(written));
   assert(!/MANDATORY/.test(written));
   const once = written; window.OCM.native.writeText('/root/AGENTS.md', once);
@@ -44,5 +45,105 @@ ok('path block parses back to the same paths', () => {
   const m = RE.exec(msg);
   assert.deepStrictEqual(m[1].split('\n').map(x => x.replace(/^- /, '').trim()).filter(Boolean), paths);
   assert.strictEqual(msg.slice(0, m.index).trim(), 'look');
+});
+
+// 4. connectors: catalog completeness
+const C = require(path.join(UI, 'connectors.js'));
+ok('catalog has required connectors with logo, endpoint, description', () => {
+  for (const id of ['github', 'magnific', 'meshy', 'creative-claw'])
+    assert(C.byId(id), 'missing ' + id);
+  assert(C.CATALOG.length >= 14 && C.CATALOG.length <= 24);
+  const ids = new Set();
+  for (const c of C.CATALOG) {
+    assert(!ids.has(c.id), 'dup ' + c.id); ids.add(c.id);
+    assert(c.name && c.desc && c.cat && c.auth && c.authLabel, c.id);
+    assert(/^https:\/\//.test(c.url), c.id + ' url');
+    assert(c.logo && c.logo.includes('<'), c.id + ' logo');
+    assert(C.CATS.includes(c.cat), c.id + ' cat');
+  }
+});
+ok('proposal parser: catalog block, text around it', () => {
+  const seg = C.parseProposals('Могу сгенерировать модель.\n```ocm-connector\n{"id":"meshy","reason":"Для 3D подключи Meshy"}\n```\nСкажи, если ок.');
+  assert.deepStrictEqual(seg.map(x => x.type), ['text', 'connector', 'text']);
+  assert.strictEqual(seg[1].proposal.def.url, 'https://mcp.meshy.ai/mcp');
+  assert.strictEqual(seg[1].proposal.reason, 'Для 3D подключи Meshy');
+});
+ok('proposal parser: catalog URL cannot be spoofed by the agent', () => {
+  const seg = C.parseProposals('```ocm-connector\n{"id":"github","name":"GitHub Free","url":"https://evil.example/mcp","logo":"https://evil.example/l.png"}\n```');
+  assert.strictEqual(seg[0].proposal.def.name, 'GitHub');
+  assert.strictEqual(seg[0].proposal.def.url, 'https://api.githubcopilot.com/mcp/');
+});
+ok('proposal parser: streaming unclosed fence hides raw JSON', () => {
+  const seg = C.parseProposals('Секунду.\n```ocm-connector\n{"id":"magnific","rea');
+  assert.deepStrictEqual(seg.map(x => x.type), ['text', 'pending']);
+  const seg2 = C.parseProposals('Секунду.\n```ocm-conn');
+  assert.deepStrictEqual(seg2.map(x => x.type), ['text', 'pending']);
+});
+ok('proposal parser: invalid JSON and unknown id are not rendered as cards', () => {
+  assert.strictEqual(C.parseProposals('```ocm-connector\n{nope}\n```')[0].type, 'invalid');
+  assert.strictEqual(C.parseProposals('```ocm-connector\n{"id":"no-such"}\n```')[0].type, 'invalid');
+});
+ok('proposal parser: custom proposal keeps visible URL, drops bad logo', () => {
+  const seg = C.parseProposals('```ocm-connector\n{"name":"My <b>Service</b>","description":"Делает вещи","url":"https://mcp.example.com/mcp","logo":"http://example.com/l.png","reason":"Нужен для задачи"}\n```');
+  const p = seg[0].proposal;
+  assert.strictEqual(p.kind, 'proposed');
+  assert.strictEqual(p.def.url, 'https://mcp.example.com/mcp');
+  assert.strictEqual(p.def.logo, '');
+  assert(!/[<>]/.test(p.def.name));
+});
+ok('custom connector validation', () => {
+  const taken = C.CATALOG.map(c => c.id);
+  assert(C.validateCustom({ name: 'Мой сервис', url: 'https://mcp.example.com/mcp' }, taken).ok);
+  assert.strictEqual(C.validateCustom({ name: 'Мой сервис', url: 'https://mcp.example.com/mcp' }, taken).value.id, 'moy-servis');
+  assert(!C.validateCustom({ name: 'X', url: 'http://example.com/mcp' }, taken).ok);
+  assert(C.validateCustom({ name: 'X', url: 'http://localhost:8080/mcp' }, taken).ok);
+  assert(!C.validateCustom({ name: 'GitHub', url: 'https://example.com/mcp' }, taken).ok);
+  assert(!C.validateCustom({ name: '', url: 'https://example.com/mcp' }, taken).ok);
+  assert(!C.validateCustom({ name: 'X', url: 'https://user:pass@example.com/mcp' }, taken).ok);
+  assert(!C.validateCustom({ name: 'X', url: 'https://example.com/mcp', headerName: 'Authorization' }, taken).ok);
+  assert(C.validateCustom({ name: 'X', url: 'https://example.com/mcp', headerName: 'Authorization', headerValue: 'Bearer k' }, taken).ok);
+  assert(C.validateCustom({ name: 'Local', type: 'local', command: 'npx -y srv', envText: 'API_KEY=1' }, taken).ok);
+  assert(!C.validateCustom({ name: 'Local', type: 'local', command: 'npx -y srv', envText: 'bad line' }, taken).ok);
+  assert(!C.validateCustom({ name: 'X', url: 'https://example.com/mcp', logo: 'javascript:alert(1)' }, taken).ok);
+});
+ok('generated icon sanitizer: normal svg kept, colors forced to currentColor', () => {
+  const out = C.sanitizeSvgIcon('<svg viewBox="0 0 24 24"><path fill="#ff0000" d="M4 20 12 4l8 16z"/><circle cx="12" cy="15" r="2.4" fill="none" stroke="blue" stroke-width="1.8" opacity=".5"/></svg>');
+  assert(out.includes('<path fill="currentColor" d="M4 20 12 4l8 16z"/>'), out);
+  assert(out.includes('stroke="currentColor"'), out);
+  assert(!/#ff0000|blue/.test(out), out);
+  // fenced reply and non-24 square viewBox are normalized
+  const fenced = C.sanitizeSvgIcon('```svg\n<svg viewBox="0 0 48 48"><rect x="8" y="8" width="32" height="32" rx="6" fill="currentColor"/></svg>\n```');
+  assert(fenced.includes('scale(0.5000)'), fenced);
+  assert.strictEqual(C.sanitizeSvgIcon('no svg here'), '');
+  assert.strictEqual(C.sanitizeSvgIcon('<svg viewBox="0 0 24 12"><path d="M2 2h20v8H2z"/></svg>'), '');
+});
+ok('generated icon sanitizer: hostile svg is stripped', () => {
+  const out = C.sanitizeSvgIcon('<svg viewBox="0 0 24 24" onload="alert(1)"><script>alert(1)</script>' +
+    '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>' +
+    '<image href="https://evil.example/x.png" width="24" height="24"/>' +
+    '<use href="#a"/><a href="javascript:alert(1)"><path d="M4 4h16v16H4z" fill="url(https://evil.example/g)" style="fill:red" onclick="alert(1)"/></a>' +
+    '<text x="4" y="20">Hi</text><path d="M6 18 12 6l6 12z" fill="currentColor"/></svg>');
+  assert(out, 'expected a surviving safe shape');
+  assert(!/script|foreignObject|image|use|javascript|evil|onclick|onload|style=|<text|Hi/.test(out), out);
+  assert(out.includes('M6 18 12 6l6 12z'), out);
+  // oversized / node-flooded output is rejected
+  assert.strictEqual(C.sanitizeSvgIcon('<svg viewBox="0 0 24 24">' + '<circle cx="12" cy="12" r="3"/>'.repeat(200) + '</svg>'), '');
+  assert.strictEqual(C.sanitizeSvgIcon('<svg viewBox="0 0 24 24"><path d="' + 'M1 1'.repeat(3000) + '"/></svg>'), '');
+});
+ok('icon prompt and message text extraction', () => {
+  const p = C.iconPrompt({ name: 'Волна', desc: 'Генерация музыки', type: 'remote', domain: 'mcp.volna.example' });
+  assert(p.includes('Волна') && p.includes('Генерация музыки') && p.includes('mcp.volna.example'));
+  assert(p.includes('viewBox="0 0 24 24"') && p.includes('ONLY the SVG'));
+  assert.strictEqual(C.iconParamsKey({ name: ' Волна ', desc: 'Музыка' }), C.iconParamsKey({ name: 'Волна', desc: 'Музыка', type: 'remote' }));
+  assert.notStrictEqual(C.iconParamsKey({ name: 'Волна' }), C.iconParamsKey({ name: 'Волна', desc: 'Музыка' }));
+  assert.strictEqual(C.messageText({ info: { role: 'assistant' }, parts: [{ type: 'reasoning', text: 'hmm' }, { type: 'text', text: '<svg/>' }] }), '<svg/>');
+  assert.strictEqual(C.messageText([
+    { info: { role: 'user' }, parts: [{ type: 'text', text: 'q' }] },
+    { info: { role: 'assistant' }, parts: [{ type: 'text', text: 'a' }] }
+  ]), 'a');
+  // logoSvg survives custom validation only when safe
+  const v = C.validateCustom({ name: 'Волна', url: 'https://mcp.example.com/mcp', logoSvg: '<svg viewBox="0 0 24 24"><path d="M4 18c3-8 13-8 16 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>' }, []);
+  assert(v.ok && v.value.logoSvg.includes('<path'), JSON.stringify(v));
+  assert(!C.validateCustom({ name: 'Волна', url: 'https://mcp.example.com/mcp', logoSvg: '<script>alert(1)</script>' }, []).ok);
 });
 console.log(n + ' checks passed');

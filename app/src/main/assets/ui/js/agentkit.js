@@ -2,7 +2,7 @@
 // The app text of AGENTS.md is produced by settings.js, so it is corrected on its way to disk.
 (function () {
 const O = window.OCM;
-const MARK = 'OCM-AGENTKIT-2';
+const MARK = 'OCM-AGENTKIT-3';
 const MEDIA = '/root/.cache/opencode-mob/media';
 
 const SECTION5 = `## 5. Images & Attachments <!-- ${MARK} -->
@@ -18,7 +18,17 @@ Use the \`web-preview\` skill to show a web project inside the app.`;
 const SEC6 = `## 6. Commands
 Use the \`command-timeout\` skill for every slow or risky command. Never wait silently.`;
 const SEC7 = `## 7. Skills
-Skills are in \`~/.config/opencode/skills/\`. Load the one that fits the task: image-output, attached-files, command-timeout, debug-failure, project-scan, git-hygiene, background-jobs, verify-before-done, launch-android-app, web-preview. Do not print line statistics; the app counts them from your edits.`;
+Skills are in \`~/.config/opencode/skills/\`. Load the one that fits the task: image-output, attached-files, command-timeout, debug-failure, project-scan, git-hygiene, background-jobs, verify-before-done, launch-android-app, web-preview, connectors. Do not print line statistics; the app counts them from your edits.`;
+
+const SEC8 = `## 8. Connectors (MCP services)
+The app has a connector catalog. When the task needs a service that is not connected yet (check your available tools first), offer to connect it with a fenced block the app renders as a card with Connect / Not now buttons:
+
+\`\`\`ocm-connector
+{"id":"meshy","reason":"Для генерации 3D-модели подключи Meshy"}
+\`\`\`
+
+Catalog ids: github, magnific, meshy, creative-claw, context7, figma, notion, linear, atlassian, slack, supabase, stripe, huggingface, vercel, cloudflare, sentry, elevenlabs, fal, exa, tavily.
+Rules: at most one connector per reply; only when it clearly helps the current task; never repeat an offer the user declined in this conversation; keep reason to one short sentence in the user's language; for catalog ids send only id and reason (the app takes the endpoint from its catalog). For a service outside the catalog you may propose a custom remote MCP server: {"name":"...","description":"...","url":"https://...","logo":"https://...","reason":"..."} — the user sees the URL on the card and decides. Never claim a connector is connected before the user taps Connect and the tools actually appear.`;
 
 function patchRules(t) {
   if (typeof t !== 'string' || t.includes(MARK)) return t;
@@ -26,7 +36,7 @@ function patchRules(t) {
   o = o.replace(/## 2\. Core Skill: Launching Android Applications[\s\S]*?(?=\n## 3\.)/, SEC2 + '\n');
   o = o.replace(/## 3\. Core Skill: In-App Web Project Preview[\s\S]*?(?=\n## 4\.)/, SEC3 + '\n');
   o = o.replace(/## 6\. Command Execution & Timeouts[\s\S]*?(?=\n## 7\.)/, SEC6 + '\n');
-  o = o.replace(/## 7\. Diff Statistics Reporting[\s\S]*$/, SEC7 + '\n');
+  o = o.replace(/## 7\.[\s\S]*$/, SEC7 + '\n\n' + SEC8 + '\n');
   return o;
 }
 if (O.native && O.native.writeText && !O.native._agentkit) {
@@ -149,6 +159,23 @@ description: Show a web project inside the app: start the preview from the shell
 - In the reply you may add: \`<button data-action="preview" data-path="index.html">Open site</button>\`.
 - Other buttons the chat understands: \`new_chat\`, \`files\`, \`term\`.
 - For a dev server, start it in the background (see the background-jobs skill) and preview \`http://localhost:PORT\`.
+`,
+  'connectors': `---
+name: connectors
+description: Offer an MCP connector (GitHub, Magnific, Meshy, Creative Claw and more) as an in-chat card when the task needs a service that is not connected.
+---
+
+# Connectors
+
+When the task needs a service whose tools you do not have, emit exactly one fenced block and keep the rest of the reply short:
+
+\`\`\`ocm-connector
+{"id":"magnific","reason":"Для генерации картинок и видео подключи Magnific"}
+\`\`\`
+
+Catalog ids: github, magnific, meshy, creative-claw, context7, figma, notion, linear, atlassian, slack, supabase, stripe, huggingface, vercel, cloudflare, sentry, elevenlabs, fal, exa, tavily.
+Custom service: {"name":"...","description":"...","url":"https://...","logo":"https://...","reason":"..."}.
+One offer per reply, never repeat a declined offer, reason is one short sentence in the user's language. The app renders Connect / Not now buttons; nothing connects without the user's tap.
 `,
   'verify-before-done': `---
 name: verify-before-done

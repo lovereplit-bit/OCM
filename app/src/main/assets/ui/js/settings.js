@@ -149,6 +149,7 @@ O.openSettings=()=>{
   const agentCard=h('div',{class:'settings-card'});
   agentCard.append(
     O.listRow('doc',O.tr('Agents & Rules','Агенты и правила'),O.tr('Upload or edit AGENTS.md, agents & commands','Загрузите AGENTS.md, агентов и команды'),O.icon('chevR'),()=>openAgents()),
+    O.listRow('plug',O.tr('Connectors','Коннекторы'),O.tr('GitHub, Magnific, Meshy and more','GitHub, Magnific, Meshy и другие · MCP'),O.icon('chevR'),()=>O.openConnectors()),
     O.listRow('server',O.tr('MCP Servers','Серверы MCP'),O.tr('Configure tools and integrations','Добавить, изменить, подключить'),O.icon('chevR'),()=>O.openMcp()),
     O.listRow('plug',O.tr('Plugins','Плагины'),O.tr('npm packages and local scripts','npm-пакеты и локальные файлы'),O.icon('chevR'),()=>O.openPlugins()),
     O.listRow('code',O.tr('Configuration File','Файл конфигурации'),'opencode.json',O.icon('chevR'),()=>openConfig())
