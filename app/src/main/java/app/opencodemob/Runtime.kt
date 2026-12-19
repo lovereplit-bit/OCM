@@ -725,7 +725,7 @@ object Runtime {
 
             // Global System Prompt (AGENTS.md)
             val promptText = """
-# OpenCode Mobile Environment & Instructions (v2.3.0)
+# OpenCode Mobile Environment & Instructions (v2.3.1)
 
 You are running inside **OpenCode Mobile** directly on native Android (ARM64 / aarch64 architecture).
 You have full access to a complete Linux userspace environment, terminal tools, and native Android integrations.
@@ -783,9 +783,9 @@ For example:
             File(dotOpencode, "AGENTS.md").writeText(promptText)
 
             val readme = File(home, "README.md")
-            if (!readme.exists() || !readme.readText().contains("v2.3.0")) {
+            if (!readme.exists() || !readme.readText().contains("v2.3.1")) {
                 readme.writeText("""
-# OpenCode Mobile v2.3.0
+# OpenCode Mobile v2.3.1
 
 Мобильная среда разработки на Android (ARM64).
 
