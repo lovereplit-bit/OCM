@@ -9,6 +9,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import kotlin.math.PI
@@ -19,6 +20,31 @@ object Notifier {
     const val DONE = "done"
     const val ACTION = "action"
     const val QUOTA = "quota"
+
+    /**
+     * True while the full-screen voice chat is open (set from JS via OC.setVoiceChatActive).
+     * The user is already looking at the conversation and hearing the answer, so event
+     * notifications and chimes would only talk over the voice: [event] and [beep] drop
+     * everything while this is set, with no queue to replay after the chat closes.
+     * The ongoing foreground-service notification ([runtime]/[updateRuntime]) is not affected.
+     */
+    @Volatile var voiceChatActive = false
+        private set
+
+    fun setVoiceChatActive(c: Context, active: Boolean) {
+        voiceChatActive = active
+        Log.i("OCM-NOTIFY", "voiceChatActive=$active")
+        if (active) {
+            // Clear event notifications posted just before the chat opened, so the shade
+            // does not greet the user with stale "done/action/quota" entries afterwards.
+            try {
+                val nm = NotificationManagerCompat.from(c)
+                listOf(DONE, ACTION, QUOTA).forEach { nm.cancel(eventId(it)) }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun eventId(kind: String) = 10 + kind.hashCode() % 1000
 
     fun ensureChannels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
@@ -48,6 +74,9 @@ object Notifier {
     }
 
     fun event(c: Context, kind: String, title: String, text: String) {
+        // Single gate for every caller (service watcher, JS bridge): no notification,
+        // no chime, nothing queued while the voice chat is open.
+        if (voiceChatActive) { Log.i("OCM-NOTIFY", "dropped $kind event: voice chat active"); return }
         if (!Prefs.flag(c, "snd_$kind")) return
         beep(kind)
         val n = NotificationCompat.Builder(c, kind)
@@ -57,10 +86,14 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(open(c))
             .build()
-        try { NotificationManagerCompat.from(c).notify(10 + kind.hashCode() % 1000, n) } catch (_: SecurityException) {}
+        try { NotificationManagerCompat.from(c).notify(eventId(kind), n) } catch (_: SecurityException) {}
     }
 
     fun beep(kind: String) {
+        // Gated unconditionally, including OC.testSound: that bridge call is not only the
+        // settings preview (unreachable under the full-screen voice chat anyway), JS also
+        // uses it as the actual quota/event chime, which must stay silent in voice chat.
+        if (voiceChatActive) { Log.i("OCM-NOTIFY", "dropped $kind beep: voice chat active"); return }
         Thread {
             try {
                 playChime(kind)

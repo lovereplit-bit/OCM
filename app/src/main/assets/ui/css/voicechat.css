@@ -36,17 +36,18 @@ html[data-theme="light"] .vc {
 .vc-glow {
   position: absolute;
   inset: 0;
+  z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(62% 40% at 50% 38%, rgba(255, 255, 255, 0.075), transparent 72%),
-    radial-gradient(90% 46% at 50% 112%, rgba(255, 255, 255, 0.05), transparent 70%);
+    radial-gradient(90% 55% at 50% 37%, rgba(255, 255, 255, 0.075), transparent 78%),
+    radial-gradient(110% 50% at 50% 112%, rgba(255, 255, 255, 0.05), transparent 75%);
   opacity: 0.7;
   transition: opacity 0.6s ease;
 }
 html[data-theme="light"] .vc-glow {
   background:
-    radial-gradient(62% 40% at 50% 38%, rgba(0, 0, 0, 0.06), transparent 72%),
-    radial-gradient(90% 46% at 50% 112%, rgba(0, 0, 0, 0.04), transparent 70%);
+    radial-gradient(90% 55% at 50% 37%, rgba(0, 0, 0, 0.06), transparent 78%),
+    radial-gradient(110% 50% at 50% 112%, rgba(0, 0, 0, 0.04), transparent 75%);
 }
 .vc[data-state="speaking"] .vc-glow,
 .vc[data-state="listening"] .vc-glow { opacity: 1; }
@@ -111,6 +112,16 @@ html[data-theme="light"] .vc-glow {
 .vc-chip:active { transform: scale(0.94); color: var(--fg); }
 
 /* ---- stage ---- */
+/* full-screen orb canvas: rings/halo fade at the screen edges, no square clip */
+.vc-orb {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
 .vc-stage {
   position: relative;
   z-index: 1;
@@ -119,21 +130,20 @@ html[data-theme="light"] .vc-glow {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding-bottom: 6px;
+  justify-content: flex-end;
+  padding-bottom: 10px;
+  pointer-events: none; /* taps fall through to the orb tap-zone on .vc */
 }
-.vc-orbwrap { cursor: pointer; line-height: 0; margin-top: -4vh; }
-.vc-orb { display: block; }
 .vc-texts {
   width: 100%;
   max-width: 480px;
   padding: 0 28px;
-  margin-top: -2vh;
   text-align: center;
   min-height: 132px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start;
 }
 .vc-status {
   font-size: 12.5px;
@@ -153,6 +163,7 @@ html[data-theme="light"] .vc-glow {
   0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } 100% { content: ""; }
 }
 .vc-sub { margin-top: 5px; font-size: 12.5px; color: var(--mut); opacity: 0.8; min-height: 1em; }
+.vc-sub.err { color: var(--fg); opacity: 1; font-weight: 600; }
 .vc-prog {
   width: 190px; height: 4px;
   margin-top: 12px;
@@ -238,9 +249,18 @@ html[data-theme="light"] .vc-glow {
   .vc[data-state="listening"] .vc-main, .vc-status.dots::after { animation: none; }
 }
 @media (max-height: 640px) {
-  .vc-orbwrap { margin-top: -6vh; }
   .vc-texts { min-height: 108px; }
   .vc-line { font-size: 18px; }
+}
+/* short/landscape screens: compact dock and caption so text clears the orb */
+@media (max-height: 560px) {
+  .vc-texts { min-height: 0; }
+  .vc-line { font-size: 16px; }
+  .vc-cap { max-height: 3em; margin-top: 6px; }
+  .vc-hint { display: none; }
+  .vc-bottom { gap: 6px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+  .vc-main { width: 56px; height: 56px; }
+  .vc-btn { width: 44px; height: 44px; }
 }
 
 /* ---- composer entry button: only while the box is empty ---- */
@@ -291,3 +311,46 @@ html[data-theme="light"] .hub-glow {
 .hub-voice .ic svg { width: 100%; height: 100%; }
 .hub-voice:active { transform: scale(0.96); background: var(--bg3); }
 @media (prefers-reduced-motion: reduce) { .hub-glow { animation: none; } }
+
+/* Liry in the voice screen: same round window as the chat header */
+.vc-liry{display:flex;flex-direction:column;align-items:center;gap:0;pointer-events:none;margin-top:12px}
+.vc-liry-ring{width:58px;height:58px;border-radius:50%;padding:2px;background:linear-gradient(160deg,#f4f4f5,#a1a1aa 55%,#52525b);box-shadow:0 10px 28px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.7);overflow:hidden;transition:transform .35s ease,box-shadow .35s ease}
+.vc-liry-video{width:100%;height:100%;display:block;border-radius:50%;object-fit:cover;background:#e4e4e7}
+.vc[data-state="speaking"] .vc-liry-ring{transform:scale(1.06);box-shadow:0 0 0 6px rgba(212,212,216,.22),0 12px 32px rgba(0,0,0,.3)}
+.vc[data-state="listening"] .vc-liry-ring,.vc[data-state="recognizing"] .vc-liry-ring{box-shadow:0 0 0 4px rgba(212,212,216,.18),0 10px 28px rgba(0,0,0,.28)}
+.vc-liry-pill{display:inline-flex;align-items:center;gap:5px;margin-top:-9px;padding:3px 10px;border-radius:999px;background:var(--vc-glass);border:1px solid var(--line);backdrop-filter:blur(10px);font-size:12px;color:var(--mut);max-width:52vw}
+.vc-liry-pill b{color:var(--fg);font-weight:650}
+.vc-liry-model{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.vc-liry-ring{transition:none}}
+
+/* 3D orb WebGL canvas: square, centred on the sphere by JS fit() */
+.vc-orb3d{position:absolute;z-index:1;display:block;pointer-events:none}
+
+/* Liry layers in the voice screen: art (listening/speaking) crossfades
+   with the idle/working video; badge is a mic pulse or a TTS equalizer */
+.vc-liry-ring{position:relative;overflow:visible}
+.vc-liry-layer{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 42%;background:#fff;opacity:0;transition:opacity .45s ease;transform:scale(.85)}
+.vc-liry-layer.on{opacity:1}
+.vc-liry-art.on{animation:vcLiryBob 2.6s ease-in-out infinite}
+.vc[data-liry="listening"] .vc-liry-art.on{animation:vcLiryListen 2.2s ease-in-out infinite}
+.vc[data-liry="speaking"] .vc-liry-art.on{animation:vcLiryTalk 1.15s ease-in-out infinite}
+@keyframes vcLiryBob{0%,100%{transform:translateY(0) scale(.85)}50%{transform:translateY(-1.5px) scale(.875)}}
+@keyframes vcLiryListen{0%,100%{transform:rotate(-3.5deg) translate(-1px,0) scale(.87)}50%{transform:rotate(-1deg) translate(0,-1px) scale(.9)}}
+@keyframes vcLiryTalk{0%,100%{transform:translateY(0) rotate(.6deg) scale(.86)}35%{transform:translateY(-2px) rotate(-.8deg) scale(.89)}70%{transform:translateY(.5px) rotate(.4deg) scale(.87)}}
+.vc-liry-badge{position:absolute;right:-3px;bottom:-3px;z-index:2;width:22px;height:22px;border-radius:50%;background:var(--fg);color:var(--bg);display:flex;align-items:center;justify-content:center;gap:2px;opacity:0;transform:scale(.6);transition:opacity .25s ease,transform .3s var(--spring-pop);box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.vc-liry-badge.show{opacity:1;transform:scale(1)}
+.vc-liry-badge i{display:block;width:2.4px;height:11px;border-radius:2px;background:currentColor;transform-origin:center;transform:scaleY(.3)}
+.vc[data-liry="listening"] .vc-liry-badge i{animation:vcLiryMic 1.5s ease-in-out infinite}
+.vc[data-liry="listening"] .vc-liry-badge i:nth-child(2){animation-delay:.15s}
+.vc[data-liry="listening"] .vc-liry-badge i:nth-child(3){animation-delay:.3s}
+.vc[data-liry="listening"] .vc-liry-badge i:nth-child(4){animation-delay:.45s}
+@keyframes vcLiryMic{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(.85)}}
+.vc-liry-badge.eq i{transition:transform .07s linear}
+.vc-liry-badge.eq i:nth-child(1){transform:scaleY(calc(.25 + var(--vc-lv,0) * .75))}
+.vc-liry-badge.eq i:nth-child(2){transform:scaleY(calc(.3 + var(--vc-lv,0) * 1.15))}
+.vc-liry-badge.eq i:nth-child(3){transform:scaleY(calc(.28 + var(--vc-lv,0) * .95))}
+.vc-liry-badge.eq i:nth-child(4){transform:scaleY(calc(.22 + var(--vc-lv,0) * .6))}
+@media (prefers-reduced-motion:reduce){
+  .vc-liry-art.on,.vc[data-liry="listening"] .vc-liry-badge i{animation:none}
+  .vc-liry-layer{transition:none}
+}

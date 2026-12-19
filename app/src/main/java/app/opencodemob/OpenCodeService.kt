@@ -108,6 +108,10 @@ class OpenCodeService : Service() {
     private val quotaRe = Regex("(?i)quota|usage.?limit|rate.?limit|limit\\s+reached|insufficient|exceeded|credit|\\b429\\b")
 
     private fun onEvent(json: String) {
+        // Voice chat is open: the user hears the answer spoken, so done/action/quota
+        // notifications and chimes are dropped (Notifier.event gates again as the
+        // single point of truth for every caller). Nothing is queued for later.
+        if (Notifier.voiceChatActive) return
         val root = try { JSONObject(json) } catch (_: Exception) { return }
         val o = root.optJSONObject("payload") ?: root
         val type = o.optString("type")

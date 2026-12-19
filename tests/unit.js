@@ -146,4 +146,62 @@ ok('icon prompt and message text extraction', () => {
   assert(v.ok && v.value.logoSvg.includes('<path'), JSON.stringify(v));
   assert(!C.validateCustom({ name: 'Волна', url: 'https://mcp.example.com/mcp', logoSvg: '<script>alert(1)</script>' }, []).ok);
 });
+
+// 5. Liry avatar: activity classification and state priority
+const L = require(path.join(UI, 'liry.js'));
+ok('liry classifyTool: search/code/terminal/files/connector/helpers', () => {
+  assert.strictEqual(L.classifyTool('websearch').activity, 'search');
+  assert.strictEqual(L.classifyTool('websearch').art, 'search');
+  assert.strictEqual(L.classifyTool('exa_web_search_exa').activity, 'search');
+  assert.strictEqual(L.classifyTool('edit').label, 'Правлю код');
+  assert.strictEqual(L.classifyTool('write').label, 'Пишу код');
+  assert.strictEqual(L.classifyTool('bash').activity, 'terminal');
+  assert.strictEqual(L.classifyTool('grep').activity, 'files');
+  assert.strictEqual(L.classifyTool('task').activity, 'helpers');
+  assert.strictEqual(L.classifyTool('github_create_issue').label, 'Работаю с GitHub');
+  assert.strictEqual(L.classifyTool('magnific_images_generate').label, 'Работаю с Magnific');
+  assert.strictEqual(L.classifyTool(''), null);
+});
+ok('liry pickState: voice > error > activity > thinking > done > idle', () => {
+  assert.strictEqual(L.pickState({ voice: 'speaking', busy: true }).state, 'speaking');
+  assert.strictEqual(L.pickState({ voice: 'listening' }).label, 'Слушаю');
+  assert.deepStrictEqual(L.pickState({ voice: 'listening' }).media, { kind: 'art', name: 'listening' });
+  assert.deepStrictEqual(L.pickState({ voice: 'speaking' }).media, { kind: 'art', name: 'speaking' });
+  assert.strictEqual(L.pickState({ error: true, busy: true }).state, 'error');
+  const search = L.pickState({ busy: true, busyHere: true, activity: L.classifyTool('websearch') });
+  assert.strictEqual(search.state, 'search');
+  assert.deepStrictEqual(search.media, { kind: 'art', name: 'search' });
+  assert.strictEqual(L.pickState({ busy: true, busyHere: true }).state, 'thinking');
+  assert.strictEqual(L.pickState({ busy: true, busyHere: false }).state, 'working');
+  assert.strictEqual(L.pickState({ done: true }).media.name, 'done');
+  assert.strictEqual(L.pickState({}).state, 'idle');
+  assert.deepStrictEqual(L.deriveStatus({ a: { type: 'busy' }, b: { type: 'idle' } }, 'a'),
+    { busy: true, retry: false, busyHere: true });
+});
+ok('liry activityFromMessages: latest running tool wins', () => {
+  const list = [
+    { info: { role: 'user' }, parts: [{ type: 'text', text: 'найди' }] },
+    { info: { role: 'assistant' }, parts: [
+      { type: 'tool', tool: 'read', state: { status: 'completed' } },
+      { type: 'tool', tool: 'websearch', state: { status: 'running' } }
+    ] }
+  ];
+  assert.strictEqual(L.activityFromMessages(list).activity, 'search');
+  assert.strictEqual(L.activityFromMessages([{ info: { role: 'user' }, parts: [] }]), null);
+});
+
+// 6. voice chat text chunking for TTS
+globalThis.window = { OCM: { tr: (en, ru) => ru, store: { get: () => 'ru' }, on() {} } };
+eval(fs.readFileSync(path.join(UI, 'voicechat.js'), 'utf8'));
+ok('voiceText: speechText strips markdown, takeChunk cuts sentences', () => {
+  const vt = window.OCM.voiceText;
+  assert.strictEqual(vt.speechText('## Готово\nСмотри [файл](https://example.com) и `main.py`.\n```py\nprint(1)\n```').trim(),
+    'Готово\nСмотри файл и main.py.');
+  const t = 'Первое предложение готово. Второе ещё пишется';
+  const c1 = vt.takeChunk(t, 0, false, true);
+  assert.strictEqual(c1.text, 'Первое предложение готово.');
+  assert.strictEqual(vt.takeChunk(t, c1.end, false, false), null);
+  assert.strictEqual(vt.takeChunk(t, c1.end, true, false).text, 'Второе ещё пишется');
+});
+
 console.log(n + ' checks passed');

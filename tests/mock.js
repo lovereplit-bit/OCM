@@ -31,7 +31,7 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
  if(p==='/vcs')return{branch:'main'};
  if(p==='/session'&&method==='GET')return srv.sessions;
  if(p==='/session'&&method==='POST'){srv.seq=(srv.seq||0)+1;const s={id:'ses_'+srv.seq,title:(parsedBody&&parsedBody.title)||'New session - 2026',time:{created:Date.now(),updated:Date.now()},directory:'/root'};srv.sessions.unshift(s);srv.msgs[s.id]=[];return s}
- if(p==='/session/status')return{};
+ if(p==='/session/status')return window.__sessionStatus||{};
  if(method==='DELETE'&&/^\/session\/[^/]+$/.test(p)){const id=p.split('/')[2];srv.sessions=srv.sessions.filter(s=>s.id!==id);delete srv.msgs[id];return true}
  if(method==='POST'&&/^\/session\/[^/]+\/message$/.test(p)){
   const sid=p.split('/')[2];
@@ -72,7 +72,7 @@ window.OC={
  authLogin(){window.__authLogin=1},authCancel(){},authLogout(e){window.__authLogout=e;setTimeout(()=>OCEvent('authlogout',{ok:true}),5)},
  install(){if(window.__failInstall){window.__failInstall=0;OCEvent('install',{error:'Не удалось распаковать элемент «usr/bin» — ENOSPC'});return}OCEvent('install',{pct:10});setTimeout(()=>OCEvent('install',{done:true}),20)},
  resetInstall(){window.__resetInstall=1;OCEvent('install',{pct:30});setTimeout(()=>OCEvent('install',{done:true}),20)},
- start(){setTimeout(()=>OCEvent('ready',{}),10)},restartServer(){window.__restarted=1},resetConfig(){window.__resetConfig=1},minimize(){},grant(k){window.__granted=k},setFlag(k,v){(window.__flags=window.__flags||{})[k]=v},testSound(){},notify(k,t,m){},
+ start(){setTimeout(()=>OCEvent('ready',{}),10)},restartServer(){window.__restarted=1},resetConfig(){window.__resetConfig=1},minimize(){},grant(k){window.__granted=k},setFlag(k,v){(window.__flags=window.__flags||{})[k]=v},testSound(){},notify(k,t,m){(window.__notified=window.__notified||[]).push([k,t,m])},setVoiceChatActive(v){window.__voiceChatActive=!!v},
  http(id,m,p,b){const delay=(window.__httpDelayFor&&window.__httpDelayFor(m,p))||4;setTimeout(()=>{try{OCEvent('http',{id,status:200,ct:'application/json',body:JSON.stringify(route(m,p,b))})}catch(e){OCEvent('http',{id,status:500,ct:'text/plain',body:String(e)})}},delay)},
  extHttp(id,m,u,h,b){setTimeout(()=>OCEvent('exthttp',{id,ok:false,status:0,ct:'',body:'',err:'mock offline'}),4)},
  drop(){},sseStart(){sse=true;setTimeout(()=>OCEvent('sse',{t:'open'}),5)},sseStop(){},wsOpen(id){setTimeout(()=>{OCEvent('ws',{id,t:'open'});OCEvent('ws',{id,t:'msg',d:'root@phone:~# '})},5)},wsSend(id,t){(window.__wsSent=window.__wsSent||[]).push(t)},wsClose(){},

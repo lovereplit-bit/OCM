@@ -227,28 +227,41 @@ O.back=()=>{
 };
 
 
+// Soft two-note chimes (sine + a quiet octave harmonic, slow attack, long
+// exponential decay) instead of a single sliding beep. Quiet on purpose:
+// these play next to the microphone, the native side mutes Google's own cue.
 O.playSfx=kind=>{
   try{
     const AC=window.AudioContext||window.webkitAudioContext;
     if(!AC)return;
     const ctx=O._sfxCtx||(O._sfxCtx=new AC());
     if(ctx.state==='suspended')ctx.resume().catch(()=>{});
-    const now=ctx.currentTime;
-    const beep=(f1,f2,dur,vol)=>{
-      const o=ctx.createOscillator(),g=ctx.createGain();
-      o.type='sine';
-      o.frequency.setValueAtTime(f1,now);
-      if(f2&&f2!==f1)o.frequency.exponentialRampToValueAtTime(f2,now+dur);
-      g.gain.setValueAtTime(0.0001,now);
-      g.gain.exponentialRampToValueAtTime(vol,now+0.014);
-      g.gain.exponentialRampToValueAtTime(0.0001,now+dur);
-      o.connect(g);g.connect(ctx.destination);
-      o.start(now);o.stop(now+dur+0.02);
+    const now=ctx.currentTime+0.01;
+    // [freq Hz, delay s, duration s, peak gain]
+    const NOTES={
+      'voice-open': [[659.25,0,0.30,0.042],[880.00,0.09,0.46,0.038]],   // E5 -> A5, rising
+      'voice-close':[[659.25,0,0.26,0.036],[440.00,0.09,0.42,0.034]],   // E5 -> A4, falling
+      'voice-start':[[587.33,0,0.22,0.038],[880.00,0.07,0.32,0.034]],   // D5 -> A5, short rising
+      'voice-stop': [[587.33,0,0.20,0.034],[392.00,0.07,0.34,0.032]],   // D5 -> G4, short falling
+      'send':       [[523.25,0,0.20,0.030],[783.99,0.06,0.32,0.027]],   // C5 -> G5
+      'error':      [[392.00,0,0.28,0.036],[311.13,0.10,0.46,0.034]]    // G4 -> Eb4
     };
-    if(kind==='voice-open')beep(440,660,0.11,0.06);
-    else if(kind==='voice-close')beep(560,360,0.09,0.045);
-    else if(kind==='send')beep(380,580,0.075,0.04);
-    else if(kind==='error')beep(220,170,0.13,0.05);
+    const notes=NOTES[kind];
+    if(!notes)return;
+    notes.forEach(([freq,delay,dur,vol])=>{
+      const t0=now+delay,g=ctx.createGain();
+      g.gain.setValueAtTime(0,t0);
+      g.gain.linearRampToValueAtTime(vol,t0+0.022);                    // soft attack, no click
+      g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);              // smooth tail
+      g.connect(ctx.destination);
+      [[freq,1],[freq*2,0.16]].forEach(([f,mul])=>{                    // fundamental + light harmonic
+        const o=ctx.createOscillator(),og=ctx.createGain();
+        o.type='sine';o.frequency.setValueAtTime(f,t0);
+        og.gain.setValueAtTime(mul,t0);
+        o.connect(og);og.connect(g);
+        o.start(t0);o.stop(t0+dur+0.05);
+      });
+    });
   }catch(_){}
 };
 
