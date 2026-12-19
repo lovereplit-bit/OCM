@@ -177,9 +177,9 @@ O.openVoiceChat = function () {
   const micBtn = h('button', { class: 'vc-btn', title: O.tr('Microphone', 'Микрофон'), onclick: () => toggleMute() }, O.icon('mic'));
   const mainBtn = h('button', { class: 'vc-main', onclick: () => mainTap() });
   const endBtn = h('button', { class: 'vc-btn vc-end', title: O.tr('End', 'Завершить'), onclick: () => close() }, O.icon('x'));
-  // The orb canvas covers the whole screen (rings/halo fade out at the edges,
-  // no square clip); top/texts/dock float above it. Tapping near the orb is
-  // the main action, the canvas itself never blocks the buttons.
+  // Only the sphere itself moves: no rings, shadow or orbiting dots around
+  // it. Top/texts/dock float above it; tapping near the sphere is the main
+  // action, the canvases never block the buttons.
   const root = h('div', { class: 'vc', onclick: e => {
       if (e.target.closest && e.target.closest('button')) return;
       const dx = e.clientX - geom.cx, dy = e.clientY - geom.cy;
@@ -266,13 +266,14 @@ O.openVoiceChat = function () {
   }
   applyLiry('idle');
 
-  /* --- orb: a real 3D sphere (raw WebGL) over a 2D rings canvas ---
+  /* --- orb: a real 3D sphere (raw WebGL), nothing around it ---
      The sphere is generated geometry displaced in the vertex shader by
      simplex noise (morphing with state + voice level), lit in the fragment
      shader (wrap diffuse, specular, fresnel rim, flowing inner light) and
-     slowly rotating, so silhouette and light move like a 3D object.
-     Rings/halo stay compact around it (max ~2.15R) and never leave the
-     screen. Without WebGL a plain shaded 2D sphere is drawn instead. */
+     slowly rotating, so silhouette and light move like a 3D object. No
+     rings, shadow or orbiting dots: only the sphere itself moves, over a
+     very soft ambient background glow (.vc-glow). Without WebGL a plain
+     shaded 2D sphere is drawn on the 2D canvas instead. */
   const ctx = cv.getContext('2d');
   let W = 0, H = 0, CX = 0, CY = 0, OR = 0, raf = 0, dpr = 1;
   const fit = () => {
@@ -282,7 +283,7 @@ O.openVoiceChat = function () {
     W = cv.width; H = cv.height;
     geom.cx = vw / 2;
     geom.cy = vh * (vh < 560 ? 0.38 : 0.37);
-    geom.R = Math.min(Math.min(vw, vh) * 0.16, 96, vh < 560 ? vh * 0.15 : 96);
+    geom.R = Math.min(Math.min(vw, vh) * 0.18, 104, vh < 560 ? vh * 0.17 : 104);
     CX = geom.cx * dpr; CY = geom.cy * dpr; OR = geom.R * dpr;
     const size = geom.R * 2 / 0.72;   // GL canvas: sphere radius = 0.72 of half-canvas
     glcv.style.width = size + 'px'; glcv.style.height = size + 'px';
@@ -447,14 +448,16 @@ O.openVoiceChat = function () {
       ctx.beginPath(); ctx.arc(CX, CY, OR * (1 + a * 0.05), 0, 7); ctx.fill();
       return;
     }
-    const amp = s === 'thinking' ? 0.05 + Math.sin(t / 420) * 0.014
-      : (s === 'speaking' || s === 'listening' || s === 'recognizing') ? 0.03 + a * 0.075
-      : 0.02;
+    // morphing carries the state on its own now that there are no rings:
+    // a bit more expressive with the voice, still a clean sphere
+    const amp = s === 'thinking' ? 0.06 + Math.sin(t / 420) * 0.018
+      : (s === 'speaking' || s === 'listening' || s === 'recognizing') ? 0.035 + a * 0.095
+      : 0.022;
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform1f(glU.uTime, t / 1000);
     gl.uniform1f(glU.uAmp, amp);
     gl.uniform1f(glU.uFreq, 1.25);
-    gl.uniform1f(glU.uBreath, Math.sin(t / 1500) * 0.022 + a * 0.045);
+    gl.uniform1f(glU.uBreath, Math.sin(t / 1500) * 0.024 + a * 0.055);
     gl.uniform2f(glU.uRot, rotY, rotX);
     gl.uniform1f(glU.uLevel, a);
     gl.uniform1f(glU.uLight, light ? 1 : 0);
@@ -465,46 +468,12 @@ O.openVoiceChat = function () {
   function frame(now) {
     if (st.dead) return;
     raf = requestAnimationFrame(frame);
-    const t = now || performance.now(), cx = CX, cy = CY, R = OR, k = orbRGB;
+    const t = now || performance.now();
     st.lv += (st.lvTarget - st.lv) * 0.16;
     st.lvTarget *= 0.9;
     const a = st.lv, s = st.state;
     root.style.setProperty('--vc-lv', a.toFixed(3));
-    ctx.clearRect(0, 0, W, H);
-    // compact halo around the sphere, fading well inside the screen
-    let g = ctx.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 2.7);
-    g.addColorStop(0, 'rgba(' + k + ',' + (0.12 + a * 0.18) + ')');
-    g.addColorStop(0.55, 'rgba(' + k + ',' + (0.04 + a * 0.06) + ')');
-    g.addColorStop(1, 'rgba(' + k + ',0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, R * 2.7, 0, 7); ctx.fill();
-    // soft shadow under the sphere
-    ctx.save(); ctx.translate(cx, cy + R * 1.34); ctx.scale(1, 0.2);
-    g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.05);
-    g.addColorStop(0, 'rgba(' + k + ',' + (0.14 + a * 0.12) + ')'); g.addColorStop(1, 'rgba(' + k + ',0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 1.05, 0, 7); ctx.fill(); ctx.restore();
-    // ripples while listening (fainter while speaking): expand to ~2.15R max
-    if (s === 'listening' || s === 'recognizing' || s === 'speaking') {
-      const strength = s === 'speaking' ? 0.45 : 1;
-      for (let i = 0; i < 3; i++) {
-        const ph = ((t / 3000) + i / 3) % 1;
-        const r = R * 1.14 + ph * R * (0.85 + a * 0.35);
-        const alpha = Math.pow(1 - ph, 1.6) * (0.16 + a * 0.3) * strength;
-        if (alpha < 0.004) continue;
-        ctx.strokeStyle = 'rgba(' + k + ',' + alpha + ')';
-        ctx.lineWidth = Math.max(1, R * 0.016) * (1 - ph * 0.5);
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
-      }
-    }
-    // orbiting dots while thinking
-    if (s === 'thinking') {
-      const n = 14, rot = t / 1100;
-      for (let i = 0; i < n; i++) {
-        const an = rot + i / n * 6.2832, p = ((i / n) + t / 1500) % 1;
-        ctx.fillStyle = 'rgba(' + k + ',' + (0.12 + (1 - p) * 0.7) + ')';
-        ctx.beginPath(); ctx.arc(cx + Math.cos(an) * R * 1.42, cy + Math.sin(an) * R * 1.42, R * 0.04 * (0.6 + (1 - p) * 0.9), 0, 7); ctx.fill();
-      }
-    }
+    ctx.clearRect(0, 0, W, H);   // only used by the no-WebGL fallback sphere
     drawSphere(t, a, s);
   }
   fit();
