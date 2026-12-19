@@ -1,5 +1,5 @@
 (function(){
-const srv={sessions:[],msgs:{},calls:[],config:{provider:{}}};window.__srv=srv;
+const srv={sessions:[],msgs:{},calls:[],config:{provider:{}},mcp:{ctx7:{status:'connected'},broken:{status:'failed',error:'spawn error'}}};window.__srv=srv;
 const DEF={version:'1.0.8',code:1,user:'dev@example.com',name:'Dev',guest:false,googleConfigured:true,installed:true,core:'v1.18.5',perms:{notifications:true,files:true,install:true,battery:false},flags:{snd_done:true,snd_action:true,snd_quota:false,noseccomp:false},ready:true,online:true};
 const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;const parsedBody=body?JSON.parse(body):null;srv.calls.push({method,p,q:u.search,body:parsedBody});
  if(p==='/global/config'&&method==='PATCH'&&parsedBody){
@@ -30,18 +30,31 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
  if(p==='/project')return[{id:'p1',worktree:'/root/app'}];
  if(p==='/vcs')return{branch:'main'};
  if(p==='/session'&&method==='GET')return srv.sessions;
- if(p==='/session'&&method==='POST'){const s={id:'ses_'+(srv.sessions.length+1),title:'New session - 2026',time:{created:Date.now(),updated:Date.now()},directory:'/root'};srv.sessions.unshift(s);srv.msgs[s.id]=[];return s}
+ if(p==='/session'&&method==='POST'){srv.seq=(srv.seq||0)+1;const s={id:'ses_'+srv.seq,title:(parsedBody&&parsedBody.title)||'New session - 2026',time:{created:Date.now(),updated:Date.now()},directory:'/root'};srv.sessions.unshift(s);srv.msgs[s.id]=[];return s}
  if(p==='/session/status')return{};
+ if(method==='DELETE'&&/^\/session\/[^/]+$/.test(p)){const id=p.split('/')[2];srv.sessions=srv.sessions.filter(s=>s.id!==id);delete srv.msgs[id];return true}
+ if(method==='POST'&&/^\/session\/[^/]+\/message$/.test(p)){
+  const sid=p.split('/')[2];
+  const svg=window.__iconSvg||'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.7" opacity=".4"/><path fill="currentColor" opacity=".55" d="M3.9 10.4a1.1 1.1 0 0 1 2.2 0v3.2a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" opacity=".8" d="M7.4 7.8a1.1 1.1 0 0 1 2.2 0v8.4a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" d="M10.9 5a1.1 1.1 0 0 1 2.2 0v14a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" opacity=".8" d="M14.4 7.8a1.1 1.1 0 0 1 2.2 0v8.4a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" opacity=".55" d="M17.9 10.4a1.1 1.1 0 0 1 2.2 0v3.2a1.1 1.1 0 0 1-2.2 0z"/></svg>';
+  const info={id:'msg_icon_'+sid,sessionID:sid,role:'assistant',providerID:parsedBody&&parsedBody.model&&parsedBody.model.providerID,modelID:parsedBody&&parsedBody.model&&parsedBody.model.modelID,time:{created:Date.now(),completed:Date.now()}};
+  const parts=[{id:'prt_icon_'+sid,sessionID:sid,messageID:info.id,type:'text',text:svg}];
+  (srv.msgs[sid]=srv.msgs[sid]||[]).push({info,parts});
+  return{info,parts};
+ }
  if(/\/session\/[^/]+\/message$/.test(p))return srv.msgs[p.split('/')[2]]||[];
  if(/\/(todo|diff)$/.test(p))return[];
  if(p==='/permission'||p==='/question')return[];
  if(p==='/file')return[{name:'src',path:'src',absolute:'/root/src',type:'directory',ignored:false},{name:'main.py',path:'main.py',absolute:'/root/main.py',type:'file',ignored:false},{name:'README.md',path:'README.md',absolute:'/root/README.md',type:'file',ignored:false}];
  if(p==='/file/status')return[{path:'main.py',added:2,removed:1,status:'modified'}];
  if(p==='/file/content')return{type:'text',content:'import os\nprint("hi")\n'};
- if(method==='GET'&&p==='/mcp')return{ctx7:{status:'connected'},broken:{status:'failed',error:'spawn error'},pin:{status:srv.pinAuthed?'connected':'needs_auth'}};
+ if(method==='GET'&&p==='/mcp'){const out=Object.assign({},srv.mcp);out.pin={status:srv.pinAuthed?'connected':'needs_auth'};return out}
+ if(method==='POST'&&/^\/mcp\/[^/]+\/auth\/callback$/.test(p)){const n=decodeURIComponent(p.split('/')[2]);srv.pinAuthed=true;srv.mcp[n]={status:'connected'};return{status:'connected'}}
  if(method==='POST'&&/^\/mcp\/[^/]+\/auth$/.test(p))return{authorizationUrl:'https://auth.example/authorize?state=s1',oauthState:'s1'};
- if(method==='POST'&&/^\/mcp\/[^/]+\/auth\/callback$/.test(p)){srv.pinAuthed=true;return{status:'connected'}}
- if(method==='POST'&&p==='/mcp')return{[parsedBody.name]:{status:'needs_auth'}};
+ if(method==='DELETE'&&/^\/mcp\/[^/]+\/auth$/.test(p)){const n=decodeURIComponent(p.split('/')[2]);if(srv.mcp[n])srv.mcp[n]={status:'needs_auth'};return{}}
+ if(method==='POST'&&/^\/mcp\/[^/]+\/(connect|disconnect)$/.test(p)){const n=decodeURIComponent(p.split('/')[2]);const act=p.split('/')[3];
+   srv.mcp[n]={status:act==='disconnect'?'disabled':((window.__mcpNeedsAuth||[]).includes(n)?'needs_auth':'connected')};return{[n]:srv.mcp[n]}}
+ if(method==='POST'&&p==='/mcp'){const n=parsedBody.name;const hdrs=parsedBody.config&&parsedBody.config.headers;
+   srv.mcp[n]={status:hdrs||!(window.__mcpNeedsAuth||[]).includes(n)?'connected':'needs_auth'};return{[n]:srv.mcp[n]}}
  if(p==='/lsp')return[];
  if(p==='/find/file')return['main.py','src/'];
  if(/prompt_async$/.test(p)){setTimeout(()=>window.__onPrompt(JSON.parse(body)),30);return{}}
@@ -60,7 +73,7 @@ window.OC={
  install(){if(window.__failInstall){window.__failInstall=0;OCEvent('install',{error:'Не удалось распаковать элемент «usr/bin» — ENOSPC'});return}OCEvent('install',{pct:10});setTimeout(()=>OCEvent('install',{done:true}),20)},
  resetInstall(){window.__resetInstall=1;OCEvent('install',{pct:30});setTimeout(()=>OCEvent('install',{done:true}),20)},
  start(){setTimeout(()=>OCEvent('ready',{}),10)},restartServer(){window.__restarted=1},resetConfig(){window.__resetConfig=1},minimize(){},grant(k){window.__granted=k},setFlag(k,v){(window.__flags=window.__flags||{})[k]=v},testSound(){},notify(k,t,m){},
- http(id,m,p,b){setTimeout(()=>{try{OCEvent('http',{id,status:200,ct:'application/json',body:JSON.stringify(route(m,p,b))})}catch(e){OCEvent('http',{id,status:500,ct:'text/plain',body:String(e)})}},4)},
+ http(id,m,p,b){const delay=(window.__httpDelayFor&&window.__httpDelayFor(m,p))||4;setTimeout(()=>{try{OCEvent('http',{id,status:200,ct:'application/json',body:JSON.stringify(route(m,p,b))})}catch(e){OCEvent('http',{id,status:500,ct:'text/plain',body:String(e)})}},delay)},
  extHttp(id,m,u,h,b){setTimeout(()=>OCEvent('exthttp',{id,ok:false,status:0,ct:'',body:'',err:'mock offline'}),4)},
  drop(){},sseStart(){sse=true;setTimeout(()=>OCEvent('sse',{t:'open'}),5)},sseStop(){},wsOpen(id){setTimeout(()=>{OCEvent('ws',{id,t:'open'});OCEvent('ws',{id,t:'msg',d:'root@phone:~# '})},5)},wsSend(id,t){(window.__wsSent=window.__wsSent||[]).push(t)},wsClose(){},
  ls:p=>JSON.stringify({ok:true,path:p,items:[{name:'app',dir:true},{name:'notes.txt',dir:false}]}),fs:()=>JSON.stringify({ok:true}),readText:p=>JSON.stringify(/\.py$/.test(p)?{ok:true,text:'import os\nimport sys\n\ndef main():\n    print("hi")\n    return 0\n\nclass A:\n    pass\n\nif __name__ == "__main__":\n    main()\n'}:{ok:true,text:'abc'}),writeText:()=>JSON.stringify({ok:true}),
