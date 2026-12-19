@@ -51,7 +51,7 @@ function takeChunk(t, from, final, first) {
     if (piece.length < (first ? 3 : 14) && !final && tail.trim()) continue; // too short, merge with the next one ("Да." as the very first piece still speaks at once)
     return { text: piece, end: from + end };
   }
-  const limit = first ? 70 : 140;
+  const limit = first ? 42 : 140;
   if (rest.length >= limit) {
     let cut = -1;
     for (const sep of [', ', '; ', ': ', ' — ', ' - ']) {
@@ -724,6 +724,9 @@ O.openVoiceChat = function () {
           off = c.end; r.first = false; say(r, c.text);
         }
         r.offsets.set(p.id, off);
+        // Пока нечего озвучивать — показываем стримящийся текст в подписи:
+        // ожидание «думания» перестает быть немым.
+        if (!r.sent && clean.trim()) { st.ai = clean; setCaption(clean, 'ai dim'); }
         if (!partDone) return;                              // keep the order: wait until this part is complete
       }
     }

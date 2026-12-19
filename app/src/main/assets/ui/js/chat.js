@@ -985,7 +985,7 @@ async function onSend(opts){
     setTimeout(()=>chatRoot.classList.remove('chat-launching'),380);
   }
   if(sendBtn){sendBtn.classList.remove('pulse-send');void sendBtn.offsetWidth;sendBtn.classList.add('pulse-send')}
-  if(O.playSfx)O.playSfx('send');
+  if(O.playSfx&&!voice)O.playSfx('send');
   if(busy()&&!ta.value.trim()&&!atts.length&&!pathAtts.length){try{await api('POST','/session/'+S.sid+'/abort',{})}catch(e){O.toast(e.message)}return false}
   const text=ta.value.trim();if(!text&&!atts.length&&!pathAtts.length)return false;
   const cm=voice?null:/^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text);

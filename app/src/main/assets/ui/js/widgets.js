@@ -106,7 +106,7 @@ O.openAppChooser=async function(){
     h('div',{class:'settings-row-icon blue'},O.icon(a.icon)),
     h('div',{class:'dock-opt-content'},
       h('span',{class:'dock-opt-label'},a.name),
-      h('span',{class:'dock-opt-desc'},'openapp '+a.id))));
+      h('span',{class:'dock-opt-desc'},O.tr('Opens the app on this phone','Открывает приложение на этом телефоне')))));
   });
   const customInp=h('input',{class:'dock-custom-inp',placeholder:O.tr('Or type app name / package...','Или введите название / пакет...'),style:{marginTop:'10px'}});
   const openCustomBtn=h('button',{class:'btn wide pri',style:{marginTop:'8px'},onclick:()=>{

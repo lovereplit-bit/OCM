@@ -102,7 +102,7 @@ function earthFrame(t, cols, rows, opts) {
   let lonDeg = ((((cLon * 180 / Math.PI + 180) % 360) + 360) % 360) - 180;
   const ew = lonDeg >= 0 ? 'E' : 'W';
   const f = (v, n) => String(Math.abs(v).toFixed(1)).padStart(n, '0');
-  return { text: out.join('\n'), caption: 'EARTH  ' + f(cLat * 180 / Math.PI, 4) + ns + '  ' + f(lonDeg, 5) + ew };
+  return { text: out.join('\n'), caption: '' };
 }
 
 // ---------- torus ----------
@@ -130,7 +130,7 @@ function torusFrame(t, cols, rows) {
   }
   const out = [];
   for (let j = 0; j < rows; j++) out.push(buf.slice(j * cols, (j + 1) * cols).join(''));
-  return { text: out.join('\n'), caption: 'TORUS  ' + String(Math.floor((A % TAU) * 57.2958)).padStart(3, '0') + ' DEG' };
+  return { text: out.join('\n'), caption: '' };
 }
 
 // ---------- digit rain ----------
@@ -152,7 +152,7 @@ function rainFrame(t, cols, rows) {
     }
   }
   for (let j = 0; j < rows; j++) out.push(grid[j].join(''));
-  return { text: out.join('\n'), caption: 'STREAM  ' + String(Math.floor(t * 97) % 100000).padStart(5, '0') };
+  return { text: out.join('\n'), caption: '' };
 }
 
 // ---------- double helix ----------
@@ -172,7 +172,7 @@ function helixFrame(t, cols, rows) {
     const strand = (x, depth, bit) => { const ch = depth > 0.35 ? '@' : depth > -0.2 ? bit : '.'; put(x - 1, j, depth > 0 ? 'o' : '.'); put(x, j, ch); put(x + 1, j, depth > 0 ? 'o' : '.'); };
     if (c >= 0) { strand(x2, -c, '1'); strand(x1, c, '0'); } else { strand(x1, c, '0'); strand(x2, -c, '1'); }
   }
-  return { text: g.map(r => r.join('')).join('\n'), caption: 'HELIX  ' + String(Math.floor(t * 31) % 1000).padStart(3, '0') };
+  return { text: g.map(r => r.join('')).join('\n'), caption: '' };
 }
 
 const SCENES = [

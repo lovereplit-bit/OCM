@@ -6,14 +6,29 @@ const search=(ph,fn)=>h('input',{placeholder:ph,oninput:e=>fn(e.target.value.toL
 O.openSessions=()=>{
   const list=h('div'),summary=h('div',{class:'sess-summary-bar'}),q=search(O.tr('Search sessions...','Поиск по сессиям...'),()=>draw());
   const navItem=(ic,label,fn)=>h('button',{class:'drawer-nav-item',onclick:()=>{s.close();fn();}},O.icon(ic),h('span',null,label));
+  // Карточка своего профиля: 5 нажатий — админка (жест из admin.js).
+  const prof=O.profile?O.profile():{name:O.tr('Guest','Гость'),avatar:''};
+  const profAva=h('span',{class:'ava-circle'});
+  const drawAva=()=>{profAva.textContent='';const p2=O.profile?O.profile():null;
+    if(p2&&p2.avatar)profAva.append(h('img',{src:p2.avatar,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}));
+    else profAva.append(O.icon('user'))};
+  drawAva();
+  const profChip=h('div',{class:'settings-row',style:{margin:'0 0 10px',background:'var(--gl-surface,var(--card))',borderRadius:'22px',padding:'10px 12px'}},
+    profAva,
+    h('div',{class:'settings-row-text'},
+      h('b',null,prof.name),
+      h('span',null,O.tr('Tap 5 times to open admin','5 нажатий — панель администратора'))));
+  if(O.attachAdminGesture)O.attachAdminGesture(profChip);
+  bus.on('profile',drawAva);
   const nav=h('div',{style:{marginBottom:'12px',borderBottom:'1px solid var(--line)',paddingBottom:'8px'}},
     navItem('chat',O.tr('Chat','Чат'),()=>O.setTab('chat')),
+    navItem('news',O.tr('Feed','Лента'),()=>O.setTab('news')),
     navItem('folder',O.tr('Files','Файлы'),()=>O.setTab('files')),
     navItem('terminal',O.tr('Terminal','Терминал'),()=>O.setTab('term')),
     navItem('branch',O.tr('Changes','Изменения'),()=>O.setTab('changes')),
     navItem('sliders',O.tr('Settings','Настройки'),()=>O.openSettings()));
   const newBtn=h('button',{class:'btn pri wide',onclick:async()=>{s.close();if(O.setTab)O.setTab('chat');try{await O.newSession()}catch(e){O.toast(e.message)}}},O.icon('plus'),O.tr('New session','Новая сессия'));
-  const s=O.sheet(O.tr('Navigation & Sessions','Навигация и сессии'),h('div',null,nav,newBtn,h('div',{style:{height:'12px'}}),summary,q,list),{drawer:true});
+  const s=O.sheet(O.tr('Navigation & Sessions','Навигация и сессии'),h('div',null,profChip,nav,newBtn,h('div',{style:{height:'12px'}}),summary,q,list),{drawer:true});
   let filterMode='all';
   const busyCheck=id=>O.isSessionBusy?O.isSessionBusy(id):!!(S.status[id]&&S.status[id].type!=='idle');
   const unreadCheck=id=>O.hasUnreadMessages?O.hasUnreadMessages(id):Number((S.unread&&S.unread[id])||0);
