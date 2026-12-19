@@ -972,12 +972,13 @@ function parseT2iImages(data){
 }
 
 
-async function onSend(){
+async function onSend(opts){
+  const voice=Boolean(opts&&opts.voice);
   if(!busy()&&!ta.value.trim()&&!atts.length&&!pathAtts.length){
     const box=O.$('#composer .cbox');
     if(box){box.classList.remove('shake');void box.offsetWidth;box.classList.add('shake')}
     if(O.playSfx)O.playSfx('error');
-    return;
+    return false;
   }
   if(chatRoot&&chatRoot.classList.contains('is-empty')){
     chatRoot.classList.add('chat-launching');
@@ -985,15 +986,15 @@ async function onSend(){
   }
   if(sendBtn){sendBtn.classList.remove('pulse-send');void sendBtn.offsetWidth;sendBtn.classList.add('pulse-send')}
   if(O.playSfx)O.playSfx('send');
-  if(busy()&&!ta.value.trim()&&!atts.length&&!pathAtts.length){try{await api('POST','/session/'+S.sid+'/abort',{})}catch(e){O.toast(e.message)}return}
-  const text=ta.value.trim();if(!text&&!atts.length&&!pathAtts.length)return;
-  const cm=/^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text);
+  if(busy()&&!ta.value.trim()&&!atts.length&&!pathAtts.length){try{await api('POST','/session/'+S.sid+'/abort',{})}catch(e){O.toast(e.message)}return false}
+  const text=ta.value.trim();if(!text&&!atts.length&&!pathAtts.length)return false;
+  const cm=voice?null:/^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text);
   if(cm){const b=BUILTINS.find(x=>x.n===cm[1]);if(b){clear();b.run(cm[2]);return}
     const sc=(S.commands||[]).find(c=>c.name===cm[1]);
     if(sc){if(!S.model)return O.openConnect();clear();try{const sid=await sess();api('POST','/session/'+sid+'/command',{command:sc.name,arguments:cm[2]||'',agent:S.agent,model:modelStr()},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}}
 
-  if(!S.model){O.toast('Подключите провайдера, чтобы выбрать модель');O.openConnect();return}
-  if(text.startsWith('!')){const cmd=text.slice(1).trim();
+  if(!S.model){O.toast('Подключите провайдера, чтобы выбрать модель');O.openConnect();return false}
+  if(!voice&&text.startsWith('!')){const cmd=text.slice(1).trim();
     if(/^opencode(\s+tui)?\s*$/i.test(cmd)){O.toast('Приложение уже является интерфейсом OpenCode. TUI — во вкладке «Терминал» → Shell, агент — во вкладке «Чат»',6000);clear();return}
     clear();try{const sid=await sess();api('POST','/session/'+sid+'/shell',{agent:S.agent,model:S.model,command:cmd},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}
   const parts=[];
@@ -1014,6 +1015,7 @@ async function onSend(){
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));bus.emit('msg',sid,m);scrollEnd(true);
     await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:S.agent,model:S.model,variant:S.variant||undefined,system:(O.voiceChatActive&&O.voiceSystem)||undefined,parts},{timeout:30000});
+    return true;
   }catch(e){
     const s=O.msgs(S.sid);s.list=s.list.filter(x=>x.info.id!==mid);s.idx.delete(mid);const el=msgEls.get(mid);if(el){el.remove();msgEls.delete(mid)}
     if(/quota|usage.?limit|rate.?limit|limit\s+reached|insufficient|exceeded|credit|\b429\b/i.test(String(e.message))){
@@ -1022,9 +1024,20 @@ async function onSend(){
     }else{
       O.toast(e.message,4000);
     }
-    ta.value=text;pathAtts=savedPaths;renderAtts();onInput();
+    if(!voice){ta.value=text;pathAtts=savedPaths;renderAtts();onInput()}
+    return false;
   }}
 function clear(){wdNudges=0;ta.value='';atts=[];pathAtts=[];mentions=[];renderAtts();autosize();hidePop();updateSend()}
-async function sendVoice(text){ta.value=text;onInput();await onSend()}
+async function sendVoice(text){
+  // The composer may hold a draft and attachments: a spoken phrase must
+  // neither overwrite the draft nor drag the attachments along with it.
+  const draft=ta.value,savedAtts=atts,savedPathAtts=pathAtts;
+  atts=[];pathAtts=[];ta.value=text;onInput();
+  let ok=false;
+  try{ok=await onSend({voice:true})}finally{
+    ta.value=draft;atts=savedAtts;pathAtts=savedPathAtts;renderAtts();onInput();
+  }
+  if(!ok)throw new Error(O.tr('Could not send the message','Не удалось отправить сообщение'));
+}
 O.chat={renderAll,sess,sendVoice,focus:()=>ta&&ta.focus()};
 })();

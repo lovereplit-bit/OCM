@@ -1,6 +1,9 @@
 // Liry 2D avatar in the top header: a round window with the same animated
 // avatar (idle / working / milestone videos) plus themed stills per agent
-// activity (Sherlock search, code, terminal, files, connectors, helpers).
+// activity (Sherlock search, code, terminal, files, connectors, helpers)
+// and a dedicated "thinking" still (finger at her cheek, gaze aside) shown
+// while the model thinks — in the header before the first tool runs and,
+// via syncVoiceThinking below, on the voice-chat screen too.
 // Self-contained: finds #top built by app.js, never edits other modules.
 // Pure helpers (classifyTool / pickState / deriveStatus /
 // activityFromMessages) are exported for node unit tests, like connectors.js.
@@ -120,7 +123,7 @@ function pickState(input) {
     switch (inp.voice) {
       case 'speaking': return out('speaking', 'Говорю', 'Speaking', 'wave', 'art', 'speaking');
       case 'listening': case 'recognizing': return out('listening', 'Слушаю', 'Listening', 'mic', 'art', 'listening');
-      case 'thinking': return out('thinking', 'Думаю', 'Thinking', 'think', 'video', 'working');
+      case 'thinking': return out('thinking', 'Думаю', 'Thinking', 'think', 'art', 'thinking');
       case 'loading': case 'init': return out('loading', 'Загружаюсь', 'Loading', 'refresh', 'video', 'idle');
       default: return out('listening', 'На связи', 'Online', 'mic', 'video', 'idle');
     }
@@ -135,7 +138,7 @@ function pickState(input) {
   }
   if (inp.busy) {
     return inp.busyHere
-      ? out('thinking', 'Думаю', 'Thinking', 'think', 'video', 'working')
+      ? out('thinking', 'Думаю', 'Thinking', 'think', 'art', 'thinking')
       : out('working', 'Работает', 'Working', 'wrench', 'video', 'working');
   }
   if (inp.done) return out('done', 'Готово', 'Done', 'check', 'video', 'done');
@@ -171,7 +174,8 @@ var ICONS = {
   check: '<path d="m4.5 12.5 5 5 10-11"/>',
   alert: '<path d="M12 4 21 19.5H3z"/><path d="M12 10v4"/><circle cx="12" cy="16.8" r=".4" fill="currentColor"/>',
   refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4h-4"/>',
-  think: '<path d="M12 3.5 13.8 9 19.5 10.5 14.6 13.4 15.8 19 12 15.6 8.2 19l1.2-5.6L4.5 10.5 10.2 9z"/>',
+  think: '<polygon points="19.1,9.8 21.5,10.5 21.5,13.5 19.1,14.2 18.5,15.5 19.8,17.6 17.6,19.8 15.5,18.5 14.2,19.1 13.5,21.5 10.5,21.5 9.8,19.1 8.5,18.5 6.4,19.8 4.2,17.6 5.5,15.5 4.9,14.2 2.5,13.5 2.5,10.5 4.9,9.8 5.5,8.5 4.2,6.4 6.4,4.2 8.5,5.5 9.8,4.9 10.5,2.5 13.5,2.5 14.2,4.9 15.5,5.5 17.6,4.2 19.8,6.4 18.5,8.5"/><circle cx="12" cy="12" r="3.1"/><circle cx="12" cy="12" r=".55" fill="currentColor" stroke="none"/>',
+  helpQ: '<path d="M8.6 8.2A3.6 3.6 0 1 1 12 11.9v1.6"/><path d="M8.6 8.2a3.6 3.6 0 0 1 2-2.3" opacity=".55"/><circle cx="12" cy="17.6" r=".9" fill="currentColor" stroke="none"/>',
   list: '<path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20"/><circle cx="4.8" cy="6.5" r=".5" fill="currentColor"/><circle cx="4.8" cy="12" r=".5" fill="currentColor"/><circle cx="4.8" cy="17.5" r=".5" fill="currentColor"/>',
   bulb: '<path d="M9.5 18h5M10.5 21h3"/><path d="M12 3.5a6 6 0 0 1 3.6 10.8c-.7.6-1.1 1.2-1.3 2.2h-4.6c-.2-1-.6-1.6-1.3-2.2A6 6 0 0 1 12 3.5z"/>',
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.5A2.4 2.4 0 1 1 12 12.4v1.1"/><circle cx="12" cy="16.8" r=".4" fill="currentColor"/>',
@@ -191,6 +195,17 @@ var prevBusy = null, prevBusyHere = false, doneUntil = 0, errorUntil = 0, suppre
 var fadeTimer = 0;
 
 function el(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
+
+// Floating "?" + gear discs shown only while thinking (CSS gates visibility
+// on data-state="thinking" in the header / data-liry="thinking" in voice).
+function makeThinkFx() {
+  var fx = el('span', 'liry-think-fx');
+  fx.setAttribute('aria-hidden', 'true');
+  var q = el('span', 'liry-think-q'); q.innerHTML = iconSvg('helpQ');
+  var g = el('span', 'liry-think-gear'); g.innerHTML = iconSvg('think');
+  fx.appendChild(q); fx.appendChild(g);
+  return fx;
+}
 
 function build() {
   root = el('div', 'liry');
@@ -222,6 +237,7 @@ function build() {
   badgeEl = el('span', 'liry-badge');
   badgeEl.innerHTML = iconSvg('dot');
   ring.appendChild(badgeEl);
+  ring.appendChild(makeThinkFx());
   pillEl = el('div', 'liry-pill');
   var name = el('span', 'liry-name'); name.textContent = 'Liry';
   var sep = el('span', 'liry-sep'); sep.textContent = '·';
@@ -353,6 +369,7 @@ function refresh() {
 
   var vc = document.querySelector('.vc');
   covered = !!(vc && vc.classList.contains('open'));
+  syncVoiceThinking(vc);
   var voice = O.voiceChatActive ? ((vc && vc.dataset.state) || 'listening') : null;
 
   var raw = null;
@@ -371,6 +388,33 @@ function refresh() {
     done: now < doneUntil
   }));
   if (!canPlay()) pauseVideos(-1); else playActive();
+}
+
+// Voice-chat screen owns its avatar layers (voicechat.js) and maps its
+// thinking mode to the working video. Without touching that module, mirror
+// the thinking still into its existing art layer while data-liry="thinking"
+// (voicechat's own debounce/crossfade still apply; every other mode is left
+// entirely to voicechat). Idempotent if voicechat learns the art itself.
+var vcWatched = null;
+function syncVoiceThinking(vc) {
+  if (!vc) return;
+  if (vc !== vcWatched) {
+    vcWatched = vc;
+    if ('MutationObserver' in window) {
+      new MutationObserver(function () { syncVoiceThinking(vc); })
+        .observe(vc, { attributes: true, attributeFilter: ['data-liry', 'class'] });
+    }
+  }
+  if (!vc.classList.contains('open') || vc.dataset.liry !== 'thinking') return;
+  var ring = vc.querySelector('.vc-liry-ring');
+  if (ring && !ring.querySelector('.liry-think-fx')) ring.appendChild(makeThinkFx());
+  var art = vc.querySelector('.vc-liry-art');
+  if (!art) return;
+  var src = asset('thinking');
+  if (src && art.getAttribute('src') !== src) art.src = src;
+  art.classList.add('on');
+  var vid = vc.querySelector('.vc-liry-video');
+  if (vid) { vid.classList.remove('on'); if (!vid.paused) vid.pause(); }
 }
 
 var refreshQueued = false;

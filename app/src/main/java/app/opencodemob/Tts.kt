@@ -9,6 +9,10 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaDataSource
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
@@ -28,7 +32,10 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.json.JSONObject
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -37,8 +44,15 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Speech synthesis for the voice chat: a male Russian Piper voice on sherpa-onnx, with the
- * platform [TextToSpeech] as a native fallback.
+ * Speech synthesis for the voice chat. Primary voice: "Светлана"
+ * (ru-RU-SvetlanaNeural) via Microsoft Edge TTS — see [EdgeTts]; it needs the
+ * internet and the text goes to Microsoft, and the protocol is unofficial, so
+ * two fallbacks are always kept warm: an offline Piper voice on sherpa-onnx
+ * (downloaded/loaded quietly in the background while Светлана already speaks),
+ * then the platform [TextToSpeech]. A sentence that fails on Edge is re-routed
+ * to Piper/system before it ever played, so there is no silence and no repeat;
+ * Edge is then left alone for a cooldown so later sentences do not each wait
+ * out a network timeout.
  *
  * The fallback matters: the WebView has no speechSynthesis, so before it existed ANY Piper
  * failure (download, broken voice files, native load, empty synthesis, dead AudioTrack)
@@ -58,7 +72,7 @@ import kotlin.math.sqrt
  * not cut the answer off, which also looked exactly like "the AI never speaks".
  *
  * Events sent to the UI:
- *   tts_status {state: downloading|loading|ready|error, pct?, message?, engine: piper|system}
+ *   tts_status {state: downloading|loading|ready|error, pct?, message?, engine: edge|piper|system, voice?}
  *   tts_state  {state: speaking|idle}      idle = nothing queued and nothing playing
  *   tts_chunk  {id}                        a queued sentence has just started playing
  *   tts_level  {level: 0..1}               loudness of what is playing, drives the orb
@@ -67,13 +81,14 @@ import kotlin.math.sqrt
 object Tts {
     private const val TAG = "OCM-TTS"
 
-    // Male Russian voices in order of preference; the first one that can be downloaded wins.
-    private val VOICES = listOf("vits-piper-ru_RU-dmitri-medium", "vits-piper-ru_RU-denis-medium", "vits-piper-ru_RU-ruslan-medium")
+    // Offline fallback voices in order of preference (female first, to match Светлана);
+    // the first one that can be downloaded wins. An already-downloaded voice stays in use.
+    private val VOICES = listOf("vits-piper-ru_RU-irina-medium", "vits-piper-ru_RU-dmitri-medium", "vits-piper-ru_RU-ruslan-medium")
     private fun url(m: String) = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$m.tar.bz2"
 
     private class Job(val gen: Int, val id: Int, val text: String, val speed: Float, val counter: AtomicInteger)
     // Pcm keeps the source text so a playback failure can still speak the sentence via the fallback.
-    private class Pcm(val gen: Int, val id: Int, val text: String, val speed: Float, val samples: ShortArray, val rate: Int, val counter: AtomicInteger)
+    private class Pcm(val gen: Int, val id: Int, val text: String, val speed: Float, val samples: ShortArray, val rate: Int, val counter: AtomicInteger, val fromEdge: Boolean = false)
 
     @Volatile private var tts: OfflineTts? = null
     /** Piper failed (prepare/generate/play): route everything to the system voice until delete()/restart. */
@@ -91,6 +106,7 @@ object Tts {
     private var trackRate = 0
     private var trackWrittenFrames = 0L // frames ever written to the current track (drain check)
     @Volatile private var speaking = false
+    @Volatile private var playBusy = false
     @Volatile private var outLevel = 0.0
 
     private fun emit(name: String, o: JSONObject) { try { emitFn?.invoke(name, o) } catch (_: Throwable) {} }
@@ -101,8 +117,26 @@ object Tts {
         if (engine != null) o.put("engine", engine)
         emit("tts_status", o)
     }
-    private fun statusReadyPiper() { systemAnnounced = false; status("ready", -1, null, "piper") }
-    private fun statusReadySystem(msg: String) { systemAnnounced = true; status("ready", -1, msg, "system") }
+    // Edge (Светлана) availability: after a failure it is skipped for a cooldown so
+    // every following sentence does not wait out a network timeout before falling back.
+    @Volatile private var edgeDownUntil = 0L
+    private fun edgeAvailable() = System.currentTimeMillis() >= edgeDownUntil
+    @Volatile private var announcedEngine: String? = null
+    private fun statusReadyEdge() {
+        announcedEngine = "edge"; systemAnnounced = false
+        val o = JSONObject().put("state", "ready").put("engine", "edge").put("voice", EdgeTts.VOICE_LABEL)
+        emit("tts_status", o)
+    }
+    private fun statusReadyPiper(msg: String? = null) {
+        announcedEngine = "piper"; systemAnnounced = false
+        val o = JSONObject().put("state", "ready").put("engine", "piper").put("voice", "офлайн-голос")
+        if (msg != null) o.put("message", msg)
+        emit("tts_status", o)
+    }
+    private fun statusReadySystem(msg: String) {
+        announcedEngine = "system"; systemAnnounced = true
+        status("ready", -1, msg, "system")
+    }
 
     private fun root(c: Context) = File(c.filesDir, "tts")
     private fun voiceFile(c: Context) = File(root(c), "voice.txt")
@@ -131,55 +165,68 @@ object Tts {
     }
 
     fun status(c: Context): JSONObject = JSONObject()
-        .put("engine", if (tts != null) "piper" else if (systemReady && piperUnavailable) "system" else "piper")
-        .put("voice", voiceDir(c)?.name ?: VOICES.first())
+        .put("engine", when {
+            edgeAvailable() -> "edge"
+            tts != null -> "piper"
+            systemReady -> "system"
+            else -> "edge" // cooldown will pass; speak() still falls back per sentence
+        })
+        .put("voice", if (edgeAvailable()) EdgeTts.VOICE_LABEL else voiceDir(c)?.name ?: VOICES.first())
         .put("downloaded", isDownloaded(c))
-        .put("ready", tts != null || (systemReady && piperUnavailable))
+        .put("ready", edgeAvailable() || tts != null || systemReady)
         .put("busy", busy)
         .put("systemReady", systemReady)
+        .put("piperReady", tts != null)
         .put("piperFailed", piperUnavailable)
+        .put("edgeDown", !edgeAvailable())
 
-    /** Downloads the voice if needed, loads and probes it; on any failure falls back to the system voice. */
+    /**
+     * Светлана (Edge) needs no preparation, so the voice chat is ready at once;
+     * the offline Piper fallback is downloaded/loaded quietly in the background
+     * (no downloading/loading status while Edge is up — the UI must not show a
+     * 60 MB progress bar for a voice that is only insurance). Piper status is
+     * announced only if Edge is actually down when Piper becomes ready/fails.
+     */
     fun prepare(c: Context, emitter: (String, JSONObject) -> Unit) {
         emitFn = emitter
         appCtx = c.applicationContext
-        if (tts != null) { statusReadyPiper(); return }
-        if (systemReady && piperUnavailable) {
-            statusReadySystem("Работает системный голос (Piper не запустился)")
-            return
+        startThreads()
+        when {
+            edgeAvailable() -> statusReadyEdge()
+            tts != null -> statusReadyPiper()
+            systemReady && piperUnavailable -> statusReadySystem("Работает системный голос (Светлана и Piper недоступны)")
+            else -> statusReadyEdge() // cooldown passes soon; per-sentence fallback covers the gap
         }
-        if (busy) { Log.i(TAG, "prepare: already in progress"); return }
+        if (tts != null || piperUnavailable) return
+        if (busy) { Log.i(TAG, "prepare: Piper preparation already in progress"); return }
         busy = true
         Thread({
             try {
-                if (!isDownloaded(c)) { status("downloading", 0); download(c) }
-                // download() verifies each voice before accepting it, but re-check here too:
-                // a half-extracted voice must never reach the native loader as "ready".
+                if (!isDownloaded(c)) download(c, quiet = true)
                 val d = voiceDir(c) ?: error("Голос не скачан")
                 val problems = voiceProblems(d)
                 if (problems.isNotEmpty()) error("Файлы голоса неполные: ${problems.joinToString(", ")}")
-                status("loading")
                 load(c)
                 piperUnavailable = false
-                Log.i(TAG, "prepare: Piper ready (${d.name})")
-                statusReadyPiper()
                 busy = false
+                Log.i(TAG, "prepare: offline Piper fallback ready (${d.name})")
+                if (!edgeAvailable()) statusReadyPiper("Светлана недоступна, работает офлайн-голос")
             } catch (e: Throwable) {
-                Log.e(TAG, "prepare: Piper failed, falling back to system voice", e)
+                Log.e(TAG, "prepare: Piper fallback failed (Edge/system still cover speech)", e)
                 piperUnavailable = true
-                ensureSystemTts { ok, err ->
-                    busy = false
-                    if (ok) statusReadySystem("Piper не запустился: ${e.message ?: e}. Работает системный голос.")
-                    else {
-                        Log.e(TAG, "prepare: system voice also failed: $err")
-                        status("error", -1, "Piper: ${e.message ?: e}; системный голос: $err", "system")
+                busy = false
+                if (!edgeAvailable()) {
+                    ensureSystemTts { ok, err ->
+                        if (ok) statusReadySystem("Светлана и Piper недоступны. Работает системный голос.")
+                        else status("error", -1, "Piper: ${e.message ?: e}; системный голос: $err", "system")
                     }
                 }
             }
         }, "tts-prepare").start()
     }
 
-    private fun download(c: Context) {
+    private fun download(c: Context, quiet: Boolean = false) {
+        fun prog(pct: Int) { if (!quiet) prog(pct) }
         val root = root(c).apply { mkdirs() }
         var lastErr = "Не удалось скачать голос"
         for (name in VOICES) {
@@ -204,14 +251,14 @@ object Tts {
                                 got += n
                                 if (total > 0) {
                                     val pct = (got * 85 / total).toInt()
-                                    if (pct != last) { last = pct; status("downloading", pct) }
+                                    if (pct != last) { last = pct; prog(pct) }
                                 }
                             }
                         }
                     }
                     Log.i(TAG, "download: $name got $got bytes (content-length $total)")
                 }
-                status("downloading", 86)
+                prog(86)
                 val rootCanon = root.canonicalPath + File.separator
                 TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(part.inputStream(), 256 * 1024))).use { tar ->
                     while (true) {
@@ -235,7 +282,7 @@ object Tts {
                 if (problems.isNotEmpty()) error("после распаковки не хватает: ${problems.joinToString(", ")}")
                 voiceFile(c).writeText(name)
                 Log.i(TAG, "download: $name extracted and verified")
-                status("downloading", 100)
+                prog(100)
                 return
             } catch (e: Throwable) {
                 Log.e(TAG, "download: voice $name failed", e)
@@ -317,11 +364,40 @@ object Tts {
             while (true) {
                 val j = genQ.take()
                 if (j.gen != gen) { finish(j.counter); continue }
-                if (piperUnavailable) { fallbackSpeak(j); continue } // keep sentence order on one engine
+                // Keep the whole answer on one engine while the system voice still
+                // has queued sentences: switching mid-queue would overlap/reorder.
+                if (synchronized(sysLock) { sysJobs.isNotEmpty() }) { fallbackSpeak(j); continue }
+
+                // 1) Светлана (Edge). On any failure the sentence has not played yet,
+                //    so it falls through to Piper/system below with no repeat.
+                if (edgeAvailable()) {
+                    try {
+                        val t0 = System.currentTimeMillis()
+                        val mp3 = EdgeTts.synthesize(j.text, j.speed)
+                        if (j.gen != gen) { finish(j.counter); continue }
+                        val pcm = decodeMp3(mp3)
+                        Log.i(TAG, "edge: id=${j.id} chars=${j.text.length} mp3=${mp3.size}B " +
+                            "samples=${pcm.samples.size} rate=${pcm.rate} in ${System.currentTimeMillis() - t0} ms")
+                        if (announcedEngine != "edge") statusReadyEdge()
+                        if (j.gen == gen) playQ.put(Pcm(j.gen, j.id, j.text, j.speed, pcm.samples, pcm.rate, j.counter, fromEdge = true))
+                        else finish(j.counter)
+                        continue
+                    } catch (e: Throwable) {
+                        if (j.gen != gen) { finish(j.counter); continue }
+                        edgeFailed(e)
+                        // fall through: same sentence via Piper/system
+                    }
+                }
+
+                // 2) Offline Piper.
+                if (piperUnavailable) { waitPlayDrained(j.gen); fallbackSpeak(j); continue }
                 val engine = tts
                 if (engine == null) {
-                    Log.e(TAG, "generate: Piper engine is null, sentence -> system voice")
-                    failPiper("движок Piper недоступен", j)
+                    // Piper still downloading/loading (or never prepared): system voice
+                    // for this sentence instead of silence.
+                    Log.w(TAG, "generate: Piper not ready yet, sentence -> system voice")
+                    waitPlayDrained(j.gen)
+                    fallbackSpeak(j)
                     continue
                 }
                 try {
@@ -335,8 +411,8 @@ object Tts {
                         failPiper("Piper вернул тишину (samples=${a.samples.size}, rms=$rms)", j)
                         continue
                     }
-                    val s = ShortArray(a.samples.size) { i -> (a.samples[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort() }
-                    if (j.gen == gen) playQ.put(Pcm(j.gen, j.id, j.text, j.speed, s, a.sampleRate, j.counter)) else finish(j.counter)
+                    val samples = ShortArray(a.samples.size) { i -> (a.samples[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort() }
+                    if (j.gen == gen) playQ.put(Pcm(j.gen, j.id, j.text, j.speed, samples, a.sampleRate, j.counter)) else finish(j.counter)
                 } catch (e: Throwable) {
                     Log.e(TAG, "generate: id=${j.id} failed", e)
                     if (j.gen == gen) failPiper(e.message ?: e.toString(), j) else finish(j.counter)
@@ -349,19 +425,51 @@ object Tts {
                 val p = playQ.take()
                 if (p.gen != gen) { finish(p.counter); continue }
                 // Piper failed while this was being synthesized: keep the whole answer on the
-                // system voice instead of overlapping the two engines.
-                if (piperUnavailable) { fallbackSpeak(Job(p.gen, p.id, p.text, p.speed, p.counter)); continue }
+                // system voice instead of overlapping the two engines. Edge PCM is exempt:
+                // it is already synthesized and plays fine regardless of Piper.
+                if (piperUnavailable && !p.fromEdge) { fallbackSpeak(Job(p.gen, p.id, p.text, p.speed, p.counter)); continue }
+                // A fallback sentence may still be speaking on the system voice; do not
+                // talk over it (engine switch mid-answer).
+                while (p.gen == gen && sysActive > 0) Thread.sleep(30)
+                if (p.gen != gen) { finish(p.counter); continue }
+                playBusy = true
                 val played = try { play(p) } catch (e: Throwable) {
                     Log.e(TAG, "play: id=${p.id} failed", e); false
                 }
+                playBusy = false
                 when {
                     played -> finish(p.counter)
                     p.gen != gen -> finish(p.counter)
                     // Nothing (audible) came out: say the same sentence with the system voice.
-                    else -> failPiper("не удалось воспроизвести звук Piper", Job(p.gen, p.id, p.text, p.speed, p.counter))
+                    // An Edge playback failure also puts Edge on cooldown.
+                    else -> {
+                        if (p.fromEdge) edgeFailed(Exception("не удалось воспроизвести звук Светланы"))
+                        failPiper("не удалось воспроизвести звук", Job(p.gen, p.id, p.text, p.speed, p.counter))
+                    }
                 }
             }
         }, "tts-play").apply { isDaemon = true }.start()
+    }
+
+    /** Edge just failed: skip it for a cooldown and announce the honest fallback engine. */
+    private fun edgeFailed(e: Throwable) {
+        edgeDownUntil = System.currentTimeMillis() + 90_000
+        Log.e(TAG, "Edge (Светлана) failed (${e.message ?: e}); cooldown 90s, falling back", e)
+        if (tts != null) statusReadyPiper("Светлана недоступна (нет сети?), работает офлайн-голос")
+        // With no Piper, fallbackSpeak announces the system voice itself.
+    }
+
+    /**
+     * Before handing a sentence to the system voice, let already-queued Edge/Piper
+     * audio finish, so the two engines never talk over each other at a switch.
+     * Bounded: a stuck play thread must not hang the pipeline forever.
+     */
+    private fun waitPlayDrained(forGen: Int, ignoreQueued: Boolean = false) {
+        val deadline = System.currentTimeMillis() + 30_000
+        while (forGen == gen && System.currentTimeMillis() < deadline &&
+            (playBusy || (!ignoreQueued && playQ.isNotEmpty()))) {
+            Thread.sleep(30)
+        }
     }
 
     /**
@@ -373,10 +481,21 @@ object Tts {
     private fun failPiper(reason: String, job: Job) {
         Log.e(TAG, "Piper failed ($reason); switching to system voice")
         piperUnavailable = true
+        // Edge PCM already queued is playable as-is; only Piper PCM is rerouted.
+        // Keep FIFO order: drain the queue, send Piper sentences to the system
+        // voice in order, and put Edge sentences back (the play thread waits out
+        // the system voice before playing them, so nothing overlaps).
+        val queued = mutableListOf<Pcm>()
+        while (true) { queued.add(playQ.poll() ?: break) }
+        val edgeQueued = queued.filter { it.fromEdge && it.gen == gen }
+        if (edgeQueued.isNotEmpty()) waitPlayDrained(job.gen, ignoreQueued = true)
         fallbackSpeak(job)
-        while (true) {
-            val p = playQ.poll() ?: break
-            if (p.gen == gen) fallbackSpeak(Job(p.gen, p.id, p.text, p.speed, p.counter)) else finish(p.counter)
+        for (p in queued) {
+            when {
+                p.gen != gen -> finish(p.counter)
+                p.fromEdge -> playQ.put(p)
+                else -> fallbackSpeak(Job(p.gen, p.id, p.text, p.speed, p.counter))
+            }
         }
     }
 
@@ -530,6 +649,102 @@ object Tts {
         return true
     }
 
+    // ---- Edge MP3 decoding ---------------------------------------------------------------------
+
+    private class Decoded(val samples: ShortArray, val rate: Int)
+
+    private class ByteArrayDataSource(private val data: ByteArray) : MediaDataSource() {
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (position >= data.size) return -1
+            val n = minOf(size, data.size - position.toInt())
+            System.arraycopy(data, position.toInt(), buffer, offset, n)
+            return n
+        }
+        override fun getSize(): Long = data.size.toLong()
+        override fun close() {}
+    }
+
+    /** Decodes a whole sentence of MP3 (24 kHz mono from Edge) to PCM16 mono. Throws on garbage. */
+    private fun decodeMp3(mp3: ByteArray): Decoded {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(ByteArrayDataSource(mp3))
+            var trackIndex = -1
+            var format: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val f = extractor.getTrackFormat(i)
+                if ((f.getString(MediaFormat.KEY_MIME) ?: "").startsWith("audio/")) {
+                    trackIndex = i; format = f; break
+                }
+            }
+            val fmt = format ?: error("в ответе Светланы нет аудиодорожки")
+            extractor.selectTrack(trackIndex)
+            val mime = fmt.getString(MediaFormat.KEY_MIME) ?: error("нет MIME аудиодорожки")
+            codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(fmt, null, null, 0)
+            codec.start()
+            val out = ByteArrayOutputStream()
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+            var rate = if (fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 24000
+            var channels = if (fmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 1
+            val deadline = System.currentTimeMillis() + 10_000
+            while (!outputDone) {
+                if (System.currentTimeMillis() > deadline) error("декодирование MP3 Светланы зависло")
+                if (!inputDone) {
+                    val inIdx = codec.dequeueInputBuffer(10_000)
+                    if (inIdx >= 0) {
+                        val buf = codec.getInputBuffer(inIdx) ?: error("нет входного буфера декодера")
+                        val n = extractor.readSampleData(buf, 0)
+                        if (n < 0) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inIdx, 0, n, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val outIdx = codec.dequeueOutputBuffer(info, 10_000)
+                when {
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val f = codec.outputFormat
+                        if (f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        if (f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    }
+                    outIdx >= 0 -> {
+                        val buf = codec.getOutputBuffer(outIdx)
+                        if (buf != null && info.size > 0) {
+                            val chunk = ByteArray(info.size)
+                            buf.position(info.offset)
+                            buf.get(chunk)
+                            out.write(chunk)
+                        }
+                        codec.releaseOutputBuffer(outIdx, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                    }
+                }
+            }
+            val raw = out.toByteArray()
+            if (raw.size < 2) error("декодер вернул пустой звук")
+            val shorts = ShortArray(raw.size / 2)
+            ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(shorts)
+            val mono = if (channels <= 1) shorts else ShortArray(shorts.size / channels) { i ->
+                var sum = 0
+                for (ch in 0 until channels) sum += shorts[i * channels + ch]
+                (sum / channels).toShort()
+            }
+            if (mono.isEmpty() || rate <= 0) error("декодер вернул тишину (samples=${mono.size}, rate=$rate)")
+            return Decoded(mono, rate)
+        } finally {
+            try { codec?.stop() } catch (_: Throwable) {}
+            try { codec?.release() } catch (_: Throwable) {}
+            try { extractor.release() } catch (_: Throwable) {}
+        }
+    }
+
     // ---- system voice fallback (android.speech.tts.TextToSpeech) -----------------------------------
 
     private val sysLock = Any()
@@ -612,7 +827,7 @@ object Tts {
         callbacks.forEach { try { it(engine != null, err) } catch (_: Throwable) {} }
     }
 
-    /** Sets ru-RU and a male voice when one is recognizable. Returns an error text or null. */
+    /** Sets ru-RU and a female voice when one is recognizable (to match Светлана). Returns an error text or null. */
     private fun configureSystemVoice(e: TextToSpeech): String? {
         e.setAudioAttributes(
             AudioAttributes.Builder()
@@ -631,8 +846,8 @@ object Tts {
         fun score(v: Voice): Int {
             val n = v.name.lowercase()
             var s = 0
-            if (maleMarkers.any { it in n }) s += 10
-            if (femaleMarkers.any { it in n }) s -= 10
+            if (femaleMarkers.any { it in n }) s += 10
+            if (maleMarkers.any { it in n }) s -= 10
             if (!v.isNetworkConnectionRequired) s += 3 // offline voice: no latency, works without network
             s += v.quality / 100
             return s
@@ -721,7 +936,7 @@ object Tts {
                 return@ensureSystemTts
             }
             if (job.gen != gen) { finish(job.counter); return@ensureSystemTts }
-            if (tts == null && !systemAnnounced) statusReadySystem("Работает системный голос")
+            if (!systemAnnounced) statusReadySystem("Работает системный голос")
             enqueueSystem(job)
         }
     }
@@ -832,9 +1047,9 @@ object Tts {
 
     /**
      * Queues a piece of text. Returns an id that tts_chunk will report when playback starts,
-     * or -1 for empty text. Never refuses just because Piper is not ready: if Piper is still
-     * downloading, failed, or was deleted, the sentence is spoken by the system voice instead
-     * of being silently dropped (the old -1 here was a direct cause of total silence).
+     * or -1 for empty text. Never refuses: Светлана (Edge) needs no local preparation, and
+     * if she or Piper is unavailable the sentence is spoken by the next fallback engine
+     * instead of being silently dropped (the old -1 here was a direct cause of total silence).
      */
     fun speak(c: Context, text: String, speed: Double): Int {
         appCtx = c.applicationContext
@@ -844,11 +1059,13 @@ object Tts {
         val cnt = counter
         cnt.incrementAndGet()
         val job = Job(gen, id, t, speed.toFloat().coerceIn(0.6f, 1.8f), cnt)
-        // Also stay on the system voice while it still has queued sentences (e.g. Piper became
-        // ready mid-answer): switching engines mid-queue would overlap/reorder the speech.
+        startThreads()
+        // Stay on the system voice while it still has queued sentences: switching
+        // engines mid-queue would overlap/reorder the speech. Otherwise the
+        // pipeline decides per sentence: Edge -> Piper -> system.
         val systemBusy = synchronized(sysLock) { sysJobs.isNotEmpty() }
-        if (tts == null || piperUnavailable || systemBusy) {
-            Log.w(TAG, "speak: id=$id -> system voice (piperReady=${tts != null}, piperUnavailable=$piperUnavailable, busy=$busy)")
+        if (systemBusy) {
+            Log.w(TAG, "speak: id=$id -> system voice (system queue busy)")
             fallbackSpeak(job)
         } else {
             genQ.put(job)
@@ -858,6 +1075,7 @@ object Tts {
 
     fun stop() {
         gen++
+        EdgeTts.cancel() // abort in-flight synthesis; the pipeline drops the sentence by gen
         counter = AtomicInteger(0)
         genQ.clear()
         playQ.clear()
@@ -892,8 +1110,9 @@ object Tts {
         tts = null
         piperUnavailable = false // next prepare() may download and try Piper again
         systemAnnounced = false
+        announcedEngine = null
         try { engine?.release() } catch (_: Throwable) {}
         root(c).deleteRecursively()
-        Log.i(TAG, "delete: Piper voice removed (system voice remains as fallback)")
+        Log.i(TAG, "delete: Piper voice removed (Светлана/system remain as fallback)")
     }
 }

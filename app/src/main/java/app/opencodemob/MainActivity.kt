@@ -101,65 +101,147 @@ class MainActivity : ComponentActivity() {
 
     // ---- suppressing the recognizer's own start beep -------------------------------------------
     // The Google recognizer plays a loud chime when listening starts; the UI plays its own soft
-    // cue instead. There is no API to disable the chime, so the streams it uses are muted just
-    // before startListening and restored as soon as the recognizer reports ready (the chime has
-    // already been emitted into the muted stream by then). STREAM_MUSIC is where the Google app
-    // plays it; some OEM recognizers use STREAM_NOTIFICATION. STREAM_SYSTEM is left alone: on
-    // modern Android it is aliased to notification/ring volume and muting it has wider effects.
-    // TTS is never speaking while the recognizer starts, and barge-in uses AudioRecord directly,
-    // so neither is affected by this short mute window.
+    // cue instead. There is no API to disable the chime, so every stream it could use is silenced
+    // for a short window around the start and then restored to exactly what it was.
+    //
+    // The previous version muted only STREAM_MUSIC/STREAM_NOTIFICATION with ADJUST_MUTE and
+    // restored the moment onReadyForSpeech arrived — and the chime was still audible on a
+    // Samsung S21. The likely reasons, all covered now:
+    //  * the chime starts at/after onReadyForSpeech (or is a long two-tone), so restoring on
+    //    "ready" unmuted its tail — the mute is now held ~800ms past ready;
+    //  * on One UI the beep may go through STREAM_SYSTEM / STREAM_RING / STREAM_ALARM, which
+    //    were left alone before — all five streams are silenced now;
+    //  * ADJUST_MUTE does not reliably silence system sounds on Samsung — audible streams are
+    //    set to volume 0 instead (STREAM_RING keeps ADJUST_MUTE: forcing its volume to 0 can
+    //    flip the ringer mode to vibrate/silent on some OEMs), with ADJUST_MUTE as fallback
+    //    when setStreamVolume is refused (e.g. DND without policy access);
+    //  * the mute now starts BEFORE createSpeechRecognizer, in case binding to the recognition
+    //    service already makes noise.
+    // Original volume/mute state of every stream is recorded and restored exactly; a stream the
+    // user had already muted or set to 0 is never touched. Restore is guaranteed on every path
+    // (ready+delay, results, error, cancel, destroy, onPause, activity destroy) plus a timeout
+    // failsafe, so the device is never left silent. TTS is never speaking while the recognizer
+    // starts, and barge-in uses AudioRecord directly, so neither is affected by the window.
+    // The same path serves the voice chat and composer dictation (both call beginHeadlessVoice).
+    private enum class RecMuteHow { NONE, VOLUME, MUTE }
+    private data class RecStreamState(val stream: Int, val volume: Int, val wasMuted: Boolean, val how: RecMuteHow)
+
     private val recMuteLock = Any()
-    private var recMutedStreams: List<Int> = emptyList() // streams WE muted (were audible before)
+    private var recMuteSaved: List<RecStreamState> = emptyList() // non-empty while WE hold the mute
+    private var recMuteStartedAt = 0L
     private val recMuteTimeout = Runnable { restoreRecognizerMute("timeout") }
+    private val recMuteReadyRestore = Runnable { restoreRecognizerMute("ready+800ms") }
+
+    private fun recStreamName(stream: Int): String = when (stream) {
+        AudioManager.STREAM_MUSIC -> "MUSIC"
+        AudioManager.STREAM_NOTIFICATION -> "NOTIFICATION"
+        AudioManager.STREAM_SYSTEM -> "SYSTEM"
+        AudioManager.STREAM_RING -> "RING"
+        AudioManager.STREAM_ALARM -> "ALARM"
+        else -> "stream$stream"
+    }
 
     private fun muteRecognizerBeep() {
         synchronized(recMuteLock) {
             // Idempotent: a repeated start while already muted must not overwrite the record of
-            // which streams were audible originally, or restore would unmute the user's own mute.
-            if (recMutedStreams.isNotEmpty()) {
+            // the original levels, or restore would "restore" our own silence.
+            if (recMuteSaved.isNotEmpty()) {
+                Log.i("OCM-VOICE", "recognizer mute already held, extending failsafe")
                 ui.removeCallbacks(recMuteTimeout)
-                ui.postDelayed(recMuteTimeout, 4000)
+                ui.postDelayed(recMuteTimeout, 3000)
                 return
             }
             val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-            val muted = mutableListOf<Int>()
-            for (stream in listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION)) {
+            val saved = mutableListOf<RecStreamState>()
+            for (stream in listOf(
+                AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION,
+                AudioManager.STREAM_SYSTEM, AudioManager.STREAM_RING, AudioManager.STREAM_ALARM
+            )) {
+                var volume = -1
+                var wasMuted = false
+                var how = RecMuteHow.NONE
                 try {
-                    // Only mute what is currently audible: if the user already muted the stream
-                    // (or its volume is 0) there is nothing to suppress and nothing to restore.
-                    if (!am.isStreamMute(stream) && am.getStreamVolume(stream) > 0) {
-                        am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
-                        muted.add(stream)
+                    volume = am.getStreamVolume(stream)
+                    wasMuted = am.isStreamMute(stream)
+                    if (!wasMuted && volume > 0) {
+                        how = if (stream == AudioManager.STREAM_RING) {
+                            am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+                            RecMuteHow.MUTE
+                        } else try {
+                            am.setStreamVolume(stream, 0, 0)
+                            RecMuteHow.VOLUME
+                        } catch (e: Exception) {
+                            // e.g. SecurityException under DND: fall back to ADJUST_MUTE
+                            Log.w("OCM-VOICE", "setStreamVolume(${recStreamName(stream)},0) refused (${e.message}), ADJUST_MUTE fallback")
+                            am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+                            RecMuteHow.MUTE
+                        }
                     }
                 } catch (e: Exception) {
-                    Log.w("OCM-VOICE", "mute stream $stream failed: ${e.message}")
+                    how = RecMuteHow.NONE
+                    Log.w("OCM-VOICE", "mute ${recStreamName(stream)} failed: ${e.message}")
                 }
+                saved.add(RecStreamState(stream, volume, wasMuted, how))
             }
-            recMutedStreams = muted
-            if (muted.isNotEmpty()) {
-                Log.i("OCM-VOICE", "muted streams $muted for recognizer start")
-                // Failsafe: if no callback ever arrives, never leave the device muted.
-                ui.removeCallbacks(recMuteTimeout)
-                ui.postDelayed(recMuteTimeout, 4000)
-            }
+            recMuteSaved = saved
+            recMuteStartedAt = System.currentTimeMillis()
+            Log.i("OCM-VOICE", "recognizer mute on: " + saved.joinToString(" ") {
+                "${recStreamName(it.stream)} vol=${it.volume} muted=${it.wasMuted} how=${it.how}"
+            })
+            // Failsafe: if no callback ever arrives, never leave the device muted.
+            ui.removeCallbacks(recMuteTimeout)
+            ui.postDelayed(recMuteTimeout, 3000)
+        }
+    }
+
+    /** Ready arrived: the chime may only be starting now, so hold the mute a little longer. */
+    private fun scheduleRecognizerMuteRestore() {
+        synchronized(recMuteLock) {
+            if (recMuteSaved.isEmpty()) return
+            Log.i("OCM-VOICE", "recognizer ready after ${System.currentTimeMillis() - recMuteStartedAt}ms, holding mute 800ms more")
+            ui.removeCallbacks(recMuteReadyRestore)
+            ui.postDelayed(recMuteReadyRestore, 800)
+            ui.removeCallbacks(recMuteTimeout)
+            ui.postDelayed(recMuteTimeout, 1600) // failsafe stays behind the scheduled restore
         }
     }
 
     private fun restoreRecognizerMute(reason: String) {
         synchronized(recMuteLock) {
-            if (recMutedStreams.isEmpty()) return
-            val streams = recMutedStreams
-            recMutedStreams = emptyList() // claim first: restore is idempotent, runs at most once
+            if (recMuteSaved.isEmpty()) return
+            val saved = recMuteSaved
+            recMuteSaved = emptyList() // claim first: restore is idempotent, runs at most once
             ui.removeCallbacks(recMuteTimeout)
-            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-            for (stream in streams) {
+            ui.removeCallbacks(recMuteReadyRestore)
+            val heldMs = System.currentTimeMillis() - recMuteStartedAt
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (am == null) {
+                Log.w("OCM-VOICE", "recognizer mute restore ($reason): no AudioManager")
+                return
+            }
+            for (st in saved) {
+                if (st.how == RecMuteHow.NONE) continue
                 try {
-                    if (am.isStreamMute(stream)) am.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
+                    when (st.how) {
+                        RecMuteHow.VOLUME ->
+                            // Restore exactly the saved level, unless the user changed the
+                            // volume during the window (then it is no longer 0: leave theirs).
+                            if (am.getStreamVolume(st.stream) == 0 && !am.isStreamMute(st.stream)) {
+                                am.setStreamVolume(st.stream, st.volume, 0)
+                            } else {
+                                Log.i("OCM-VOICE", "${recStreamName(st.stream)} changed during mute window (vol=${am.getStreamVolume(st.stream)} muted=${am.isStreamMute(st.stream)}), leaving as is")
+                            }
+                        RecMuteHow.MUTE ->
+                            if (am.isStreamMute(st.stream)) am.adjustStreamVolume(st.stream, AudioManager.ADJUST_UNMUTE, 0)
+                        RecMuteHow.NONE -> {}
+                    }
                 } catch (e: Exception) {
-                    Log.w("OCM-VOICE", "unmute stream $stream failed: ${e.message}")
+                    Log.w("OCM-VOICE", "restore ${recStreamName(st.stream)} failed: ${e.message}")
                 }
             }
-            Log.i("OCM-VOICE", "restored streams $streams ($reason)")
+            Log.i("OCM-VOICE", "recognizer mute restored ($reason, held ${heldMs}ms): " + saved.joinToString(" ") {
+                "${recStreamName(it.stream)} vol=${try { am.getStreamVolume(it.stream) } catch (_: Exception) { -1 }} muted=${try { am.isStreamMute(it.stream) } catch (_: Exception) { false }}"
+            })
         }
     }
 
@@ -193,33 +275,50 @@ class MainActivity : ComponentActivity() {
             return
         }
         destroySpeechRec()
+        // Silence first, then create: binding to the recognition service may
+        // already make noise on some OEM builds, before startListening.
+        muteRecognizerBeep()
         val rec = try {
             SpeechRecognizer.createSpeechRecognizer(this)
         } catch (e: Exception) {
             Log.e("OCM-VOICE", "createSpeechRecognizer failed", e)
+            restoreRecognizerMute("create-failed")
             emit("voice_error", JSONObject().put("message", e.message ?: "Распознавание речи недоступно"))
             return
         }
         speechRec = rec
         rec.setRecognitionListener(object : RecognitionListener {
+            // A superseded/destroyed session can still deliver late callbacks.
+            // They must not emit into the new session (stale partials, a phantom
+            // error that restarts listening) or touch its mute window.
+            private fun stale(what: String): Boolean {
+                if (speechRec === rec) return false
+                Log.i("OCM-VOICE", "dropping stale recognizer callback: $what")
+                return true
+            }
             override fun onReadyForSpeech(params: Bundle?) {
-                // The start chime has been emitted into the muted streams; give the volume back
-                // immediately so the UI's own cue and any later TTS are audible.
-                restoreRecognizerMute("ready")
+                if (stale("ready")) return
+                // Do NOT unmute yet: on the S21 the chime starts at/after ready
+                // and restoring here let its tail through. Hold ~800ms more.
+                scheduleRecognizerMuteRestore()
                 emit("voice_state", JSONObject().put("state", "ready"))
             }
             override fun onBeginningOfSpeech() {
+                if (stale("beginning")) return
                 emit("voice_state", JSONObject().put("state", "listening"))
             }
             override fun onRmsChanged(rmsdB: Float) {
+                if (speechRec !== rec) return
                 val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
                 emit("voice_rms", JSONObject().put("level", norm.toDouble()))
             }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {
+                if (stale("end")) return
                 emit("voice_state", JSONObject().put("state", "processing"))
             }
             override fun onError(error: Int) {
+                if (stale("error $error")) return
                 val msg = when (error) {
                     SpeechRecognizer.ERROR_AUDIO -> "Ошибка микрофона"
                     SpeechRecognizer.ERROR_NO_MATCH -> "Речь не распознана"
@@ -233,6 +332,7 @@ class MainActivity : ComponentActivity() {
                 finishSpeechRec(rec)
             }
             override fun onResults(results: Bundle?) {
+                if (stale("results")) return
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                 if (text.isNotEmpty()) {
                     emit("voice", JSONObject().put("text", text).put("final", true))
@@ -242,6 +342,7 @@ class MainActivity : ComponentActivity() {
                 finishSpeechRec(rec)
             }
             override fun onPartialResults(partialResults: Bundle?) {
+                if (speechRec !== rec) return
                 val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                 if (text.isNotEmpty()) {
                     emit("voice_partial", JSONObject().put("text", text))
@@ -257,7 +358,7 @@ class MainActivity : ComponentActivity() {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
         try {
-            muteRecognizerBeep()
+            Log.i("OCM-VOICE", "startListening lang=$lang (mute held ${System.currentTimeMillis() - recMuteStartedAt}ms)")
             rec.startListening(intent)
         } catch (e: Exception) {
             Log.e("OCM-VOICE", "startListening failed", e)
@@ -418,6 +519,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         unlockHighRefreshRate()
         emit("perms", JSONObject())
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // If the app is backgrounded inside the recognizer mute window, give
+        // the volume back now instead of relying on the timeout alone.
+        restoreRecognizerMute("pause")
     }
 
     private fun unlockHighRefreshRate() {

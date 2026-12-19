@@ -30,6 +30,7 @@ ASSETS = [
     ("helpers", "helpers.webp", "image/webp"),
     ("listening", "listening.webp", "image/webp"),
     ("speaking", "speaking.webp", "image/webp"),
+    ("thinking", "thinking.webp", "image/webp"),
 ]
 
 lines = [

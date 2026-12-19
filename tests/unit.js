@@ -172,7 +172,12 @@ ok('liry pickState: voice > error > activity > thinking > done > idle', () => {
   assert.strictEqual(search.state, 'search');
   assert.deepStrictEqual(search.media, { kind: 'art', name: 'search' });
   assert.strictEqual(L.pickState({ busy: true, busyHere: true }).state, 'thinking');
+  // thinking has its own still (voice + header before the first tool);
+  // working video stays for tool-less activity elsewhere / retry
+  assert.deepStrictEqual(L.pickState({ voice: 'thinking' }).media, { kind: 'art', name: 'thinking' });
+  assert.deepStrictEqual(L.pickState({ busy: true, busyHere: true }).media, { kind: 'art', name: 'thinking' });
   assert.strictEqual(L.pickState({ busy: true, busyHere: false }).state, 'working');
+  assert.deepStrictEqual(L.pickState({ busy: true, busyHere: false }).media, { kind: 'video', name: 'working' });
   assert.strictEqual(L.pickState({ done: true }).media.name, 'done');
   assert.strictEqual(L.pickState({}).state, 'idle');
   assert.deepStrictEqual(L.deriveStatus({ a: { type: 'busy' }, b: { type: 'idle' } }, 'a'),
@@ -202,6 +207,38 @@ ok('voiceText: speechText strips markdown, takeChunk cuts sentences', () => {
   assert.strictEqual(c1.text, 'Первое предложение готово.');
   assert.strictEqual(vt.takeChunk(t, c1.end, false, false), null);
   assert.strictEqual(vt.takeChunk(t, c1.end, true, false).text, 'Второе ещё пишется');
+});
+
+ok('voiceText: main button never shows a send arrow', () => {
+  const vt = window.OCM.voiceText;
+  assert.strictEqual(vt.mainIcon('listening'), 'mic');
+  assert.strictEqual(vt.mainIcon('recognizing'), 'mic');
+  assert.strictEqual(vt.mainIcon('idle'), 'mic');
+  assert.strictEqual(vt.mainIcon('paused'), 'mic');
+  assert.strictEqual(vt.mainIcon('loading'), 'mic');
+  assert.strictEqual(vt.mainIcon('thinking'), 'stop');
+  assert.strictEqual(vt.mainIcon('speaking'), 'stop');
+});
+ok('voiceText: chunking edges (empty, long unpunctuated, abbreviations)', () => {
+  const vt = window.OCM.voiceText;
+  assert.strictEqual(vt.takeChunk('', 0, true, true), null);
+  assert.strictEqual(vt.takeChunk('   ', 0, true, true), null);
+  const long = 'слово '.repeat(60).trim();
+  const c = vt.takeChunk(long, 0, false, false);
+  assert(c && c.text.length <= 170 && c.end < long.length, JSON.stringify(c));
+  const abbr = 'Это т.е. проверка связи. Дальше идёт вторая часть';
+  const a1 = vt.takeChunk(abbr, 0, false, true);
+  assert.strictEqual(a1.text, 'Это т.е. проверка связи.');
+  // first chunk may be short so speech starts fast; later ones merge
+  assert.strictEqual(vt.takeChunk('Да. Хорошо, продолжаю дальше', 0, false, true).text, 'Да.');
+  const merged = vt.takeChunk('Да. Хорошо, продолжаю дальше', 0, false, false);
+  assert(!merged || merged.text.length > 3);
+});
+ok('voiceText: speechText drops code, urls, emoji, tables', () => {
+  const vt = window.OCM.voiceText;
+  const out = vt.speechText('Смотри https://example.com/x и таблицу:\n| а | б |\nГотово \u{1F600}');
+  assert(!/example\.com|\||\u{1F600}/u.test(out), out);
+  assert(out.includes('ссылка') && out.includes('Готово'), out);
 });
 
 console.log(n + ' checks passed');
