@@ -195,7 +195,11 @@ object Tts {
         // готовы до первой настоящей фразы — первый ответ звучит быстрее.
         Thread({
             try { EdgeTts.synthesize("Да", 1.0f, 6_000); Log.i(TAG, "warmup: Edge ping ok") }
-            catch (e: Throwable) { Log.w(TAG, "warmup: Edge ping failed (${e.message ?: e})") }
+            catch (e: Throwable) {
+                Log.w(TAG, "warmup: Edge ping failed (${e.message ?: e})")
+                // No network right now: do not make the first real sentence wait out a timeout.
+                edgeDownUntil = maxOf(edgeDownUntil, System.currentTimeMillis() + 8_000)
+            }
         }, "tts-warmup").start()
         when {
             edgeAvailable() -> statusReadyEdge()
@@ -404,10 +408,18 @@ object Tts {
 
                 // 2) Offline Piper.
                 if (piperUnavailable) { waitPlayDrained(j.gen); fallbackSpeak(j); continue }
-                val engine = tts
+                var engine = tts
+                if (engine == null && busy) {
+                    // Piper (female) is still loading: give it a few seconds rather than switching
+                    // to the system voice, which on many phones is a different, male-sounding voice.
+                    var waited = 0
+                    while (tts == null && busy && waited < 6_000 && j.gen == gen) { Thread.sleep(150); waited += 150 }
+                    if (j.gen != gen) { finish(j.counter); continue }
+                    engine = tts
+                    if (engine == null && piperUnavailable) { waitPlayDrained(j.gen); fallbackSpeak(j); continue }
+                }
                 if (engine == null) {
-                    // Piper still downloading/loading (or never prepared): system voice
-                    // for this sentence instead of silence.
+                    // Piper never prepared: system voice for this sentence instead of silence.
                     Log.w(TAG, "generate: Piper not ready yet, sentence -> system voice")
                     waitPlayDrained(j.gen)
                     fallbackSpeak(j)
@@ -466,8 +478,8 @@ object Tts {
 
     /** Edge just failed: skip it for a cooldown and announce the honest fallback engine. */
     private fun edgeFailed(e: Throwable) {
-        edgeDownUntil = System.currentTimeMillis() + 15_000
-        Log.e(TAG, "Edge (Светлана) failed (${e.message ?: e}); cooldown 15s, falling back", e)
+        edgeDownUntil = System.currentTimeMillis() + 10_000
+        Log.e(TAG, "Edge (Светлана) failed (${e.message ?: e}); cooldown 10s, falling back", e)
         if (tts != null) statusReadyPiper("Светлана недоступна (нет сети?), работает офлайн-голос")
         // With no Piper, fallbackSpeak announces the system voice itself.
     }
@@ -874,7 +886,10 @@ object Tts {
                 val res = e.setVoice(best)
                 Log.i(TAG, "system voice: picked '${best.name}' (score=${score(best)}, of ${ruVoices.size} ru voices, setVoice=$res)")
             } else {
-                Log.w(TAG, "system voice: no ru voices listed, using engine default for ru-RU")
+                // The engine default is often a male voice and its name says nothing. A raised
+                // pitch keeps the timbre close to Светлана so the answer does not change speaker.
+                e.setPitch(1.22f)
+                Log.w(TAG, "system voice: no confidently female ru voice, default voice with raised pitch")
             }
         } catch (ex: Throwable) {
             Log.w(TAG, "system voice: voice selection failed, using default", ex)

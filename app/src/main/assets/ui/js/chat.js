@@ -1014,7 +1014,7 @@ async function onSend(opts){
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));bus.emit('msg',sid,m);scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:S.agent,model:S.model,variant:S.variant||undefined,system:(O.voiceChatActive&&O.voiceSystem)||undefined,parts},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:S.agent,model:S.model,variant:voiceVariant()||S.variant||undefined,system:(O.voiceChatActive&&O.voiceSystem)||undefined,parts},{timeout:30000});
     return true;
   }catch(e){
     const s=O.msgs(S.sid);s.list=s.list.filter(x=>x.info.id!==mid);s.idx.delete(mid);const el=msgEls.get(mid);if(el){el.remove();msgEls.delete(mid)}
@@ -1028,6 +1028,16 @@ async function onSend(opts){
     return false;
   }}
 function clear(){wdNudges=0;ta.value='';atts=[];pathAtts=[];mentions=[];renderAtts();autosize();hidePop();updateSend()}
+/* Voice answers are spoken: deep reasoning only adds seconds of silence. In voice mode pick the lightest
+   reasoning variant the model offers (none/minimal/low/...); models without variants are left untouched. */
+function voiceVariant(){
+  if(!O.voiceChatActive||!S.model)return null;
+  const mi=O.modelInfo(S.model.providerID,S.model.modelID);
+  const vs=mi&&mi.variants?Object.keys(mi.variants):[];
+  if(!vs.length)return null;
+  for(const k of ['none','minimal','off','low','instant','fast'])if(vs.includes(k))return k;
+  return null;
+}
 async function sendVoice(text){
   // The composer may hold a draft and attachments: a spoken phrase must
   // neither overwrite the draft nor drag the attachments along with it.

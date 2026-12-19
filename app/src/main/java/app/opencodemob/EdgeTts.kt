@@ -121,15 +121,21 @@ object EdgeTts {
      * Tries both endpoints; a 403 with a skewed device clock is retried once with the
      * skew learned from the server Date header.
      */
-    fun synthesize(text: String, speed: Float, timeoutMs: Long = 7_000): ByteArray {
+    fun synthesize(text: String, speed: Float, timeoutMs: Long = 5_000): ByteArray {
         val myCancelGen = cancelGen
         val body = ssml(text, speed)
         var lastError: EdgeException? = null
+        // One sentence must never hold the whole voice answer hostage: a hard overall
+        // deadline across both endpoints and retries (it used to add up to ~28 s of silence
+        // before the fallback voice started).
+        val deadline = System.currentTimeMillis() + timeoutMs + 1_500
         for (endpoint in ENDPOINTS) {
             for (attempt in 0..1) {
                 if (cancelGen != myCancelGen) throw EdgeException("синтез отменён")
+                val left = deadline - System.currentTimeMillis()
+                if (left < 800) throw lastError ?: EdgeException("Microsoft не ответил вовремя")
                 try {
-                    return requestOnce(endpoint, body, timeoutMs)
+                    return requestOnce(endpoint, body, minOf(timeoutMs, left))
                 } catch (e: EdgeException) {
                     if (cancelGen != myCancelGen) throw EdgeException("синтез отменён")
                     // Voice removed from read-aloud: the other endpoint will not help.
