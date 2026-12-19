@@ -944,3 +944,8 @@ html[data-theme="light"] .cbox:focus-within { border-color: rgba(0, 0, 0, 0.26);
 }
 #jump.hide { opacity: 0; transform: translateY(8px); pointer-events: none; display: grid !important; }
 #jump:active { transform: scale(0.92); }
+
+/* Sessions: spinner / dot / icon share one 22px lead column so titles align */
+.sess-main > .sess-spin { width: 15px; height: 15px; margin: 3px 3.5px 0; flex: none; }
+.sess-main > .sess-dot { width: 9px; height: 9px; margin: 6px 6.5px 0; flex: none; }
+.status-line { margin-top: 4px; }
