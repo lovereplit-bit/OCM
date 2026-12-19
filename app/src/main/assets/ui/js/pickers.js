@@ -17,7 +17,7 @@ O.openSessions=()=>{
     profAva,
     h('div',{class:'settings-row-text'},
       h('b',null,prof.name),
-      h('span',null,O.tr('Tap 5 times to open admin','5 нажатий — панель администратора'))));
+      h('span',null,O.tr('Profile','Профиль'))));
   if(O.attachAdminGesture)O.attachAdminGesture(profChip);
   bus.on('profile',drawAva);
   const nav=h('div',{style:{marginBottom:'12px',borderBottom:'1px solid var(--line)',paddingBottom:'8px'}},
