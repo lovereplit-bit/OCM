@@ -228,20 +228,48 @@ O.openVoiceChat = function () {
       }
       ctx.closePath();
     };
-    // two translucent layers behind the core give a liquid, layered depth
-    for (let i = 0; i < 2; i++) {
-      blob(R * (1.12 + i * 0.1), 2 + i * 2.1, 0.3 + i * 0.1);
-      ctx.fillStyle = 'rgba(' + k + ',' + (0.1 - i * 0.03) + ')'; ctx.fill();
+    // floor reflection under the orb
+    ctx.save(); ctx.translate(c, c + R * 1.62); ctx.scale(1, 0.22);
+    g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.15);
+    g.addColorStop(0, 'rgba(' + k + ',' + (0.16 + a * 0.16) + ')'); g.addColorStop(1, 'rgba(' + k + ',0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 1.15, 0, 7); ctx.fill(); ctx.restore();
+    // translucent outer layers give a liquid, layered depth
+    for (let i = 0; i < 3; i++) {
+      blob(R * (1.09 + i * 0.085), 2 + i * 1.7, 0.32 + i * 0.08);
+      ctx.fillStyle = 'rgba(' + k + ',' + (0.1 - i * 0.027) + ')'; ctx.fill();
     }
+    // glass core: diagonal body, light flowing inside, depth, fresnel edge
+    ctx.save();
     blob(R, 0, 0.2);
-    g = ctx.createRadialGradient(c - R * 0.36, c - R * 0.42, R * 0.05, c + R * 0.1, c + R * 0.12, R * 1.3);
-    g.addColorStop(0, 'rgba(' + hi + ',1)'); g.addColorStop(0.42, 'rgba(' + k + ',0.96)'); g.addColorStop(1, 'rgba(' + lo + ',0.95)');
-    ctx.fillStyle = g; ctx.fill();
-    // soft rim light and glass highlight
-    ctx.lineWidth = W / 300; ctx.strokeStyle = 'rgba(' + hi + ',0.28)'; ctx.stroke();
-    g = ctx.createRadialGradient(c - R * 0.4, c - R * 0.5, 0, c - R * 0.4, c - R * 0.5, R * 0.62);
-    g.addColorStop(0, 'rgba(255,255,255,' + (light ? 0.5 : 0.38) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, R * 1.05, 0, 7); ctx.fill();
+    g = ctx.createLinearGradient(c - R, c - R, c + R, c + R);
+    g.addColorStop(0, 'rgba(' + hi + ',1)'); g.addColorStop(0.5, 'rgba(' + k + ',0.97)'); g.addColorStop(1, 'rgba(' + lo + ',1)');
+    ctx.fillStyle = g; ctx.fill(); ctx.clip();
+    const sp = s === 'thinking' ? 2.3 : (s === 'speaking' || s === 'listening' ? 1.45 : 0.7);
+    for (let i = 0; i < 4; i++) {
+      const an = t / 2600 * sp * (i % 2 ? -1 : 1) + i * 2.1;
+      const x = c + Math.cos(an) * R * 0.46, y = c + Math.sin(an * 1.3) * R * 0.46;
+      const rr = R * (0.62 + 0.12 * Math.sin(t / 900 + i)) * (1 + a * 0.5);
+      g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+      g.addColorStop(0, 'rgba(255,255,255,' + ((light ? 0.34 : 0.26) + a * 0.25) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(c - R * 2, c - R * 2, R * 4, R * 4);
+    }
+    g = ctx.createRadialGradient(c + R * 0.45, c + R * 0.6, 0, c + R * 0.45, c + R * 0.6, R * 1.0);
+    g.addColorStop(0, 'rgba(' + lo + ',0.6)'); g.addColorStop(1, 'rgba(' + lo + ',0)');
+    ctx.fillStyle = g; ctx.fillRect(c - R * 2, c - R * 2, R * 4, R * 4);
+    g = ctx.createRadialGradient(c, c, R * 0.6, c, c, R * 1.06);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.82, 'rgba(' + hi + ',0.1)'); g.addColorStop(1, 'rgba(255,255,255,0.4)');
+    ctx.fillStyle = g; ctx.fillRect(c - R * 2, c - R * 2, R * 4, R * 4);
+    ctx.restore();
+    blob(R, 0, 0.2); ctx.lineWidth = W / 260; ctx.strokeStyle = 'rgba(' + hi + ',0.34)'; ctx.stroke();
+    // crisp specular highlight and a small glint on the opposite side
+    ctx.save(); ctx.translate(c - R * 0.38, c - R * 0.5); ctx.rotate(-0.6); ctx.scale(1, 0.5);
+    g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.44);
+    g.addColorStop(0, 'rgba(255,255,255,' + (light ? 0.8 : 0.7) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 0.44, 0, 7); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(c + R * 0.5, c + R * 0.62); ctx.rotate(-0.7); ctx.scale(1, 0.4);
+    g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.2);
+    g.addColorStop(0, 'rgba(255,255,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 0.2, 0, 7); ctx.fill(); ctx.restore();
   }
   raf = requestAnimationFrame(frame);
   const onResize = () => fit();
