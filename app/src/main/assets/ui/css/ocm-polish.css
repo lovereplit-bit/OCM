@@ -949,3 +949,96 @@ html[data-theme="light"] .cbox:focus-within { border-color: rgba(0, 0, 0, 0.26);
 .sess-main > .sess-spin { width: 15px; height: 15px; margin: 3px 3.5px 0; flex: none; }
 .sess-main > .sess-dot { width: 9px; height: 9px; margin: 6px 6.5px 0; flex: none; }
 .status-line { margin-top: 4px; }
+
+/* ==========================================================================
+   v7: soft bottom fade (like the top one) + terminal output card
+   ========================================================================== */
+#msgs { padding-bottom: 40px; }
+/* Always fade the bottom edge so messages dissolve instead of being cut off */
+#msgs.sel.sel.sel {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 44px), rgba(0,0,0,0.38) calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 44px), rgba(0,0,0,0.38) calc(100% - 16px), transparent 100%);
+}
+#msgs.sel.sel.scrolled {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0,0,0,0.32) 12px, #000 38px, #000 calc(100% - 44px), rgba(0,0,0,0.38) calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, rgba(0,0,0,0.32) 12px, #000 38px, #000 calc(100% - 44px), rgba(0,0,0,0.38) calc(100% - 16px), transparent 100%);
+}
+.chat-msgs-wrap::after { display: none !important; }
+.status-line { background: var(--card); position: relative; z-index: 6; margin-top: 2px; }
+
+/* ---- Terminal card (bash tool, expanded) ---- */
+.part.tool.open { background: var(--bg2); }
+.part.tool .tool-b { padding: 0 10px 10px; border-top: 0; }
+.term-box {
+  border-radius: 12px;
+  background: var(--code);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.term-cmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 8px 9px 12px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+}
+.term-prompt {
+  color: var(--mut);
+  font-family: ui-monospace, "JetBrains Mono", Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  flex: none;
+  user-select: none;
+}
+.term-cmdtxt {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, "JetBrains Mono", Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fg);
+  background: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.term-copy {
+  flex: none;
+  width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  color: var(--mut);
+  transition: background 0.14s, color 0.14s, transform 0.12s var(--spring-out);
+}
+.term-copy .ic { width: 14px; height: 14px; }
+.term-copy:active { background: var(--bg3); color: var(--fg); transform: scale(0.92); }
+.term-out {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 40vh;
+  overflow: auto;
+  font-family: ui-monospace, "JetBrains Mono", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fg);
+  opacity: 0.86;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: none;
+}
+.term-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 7px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--mut);
+  letter-spacing: 0.02em;
+}
+.term-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mut); opacity: 0.8; }
+.term-foot.bad { color: #f87171; }
+.term-foot.bad .term-dot { background: #f87171; opacity: 1; }
