@@ -380,7 +380,14 @@ function toolBody(p){const st=p.state||{},i=st.input||{},md=st.metadata||{};
   const out=O.stripAnsi(st.output!=null?st.output:(md.output||''));const b=h('div');
   const pre=(t,c)=>h('pre',{class:c||'term-pre'},t);
   switch(p.tool){
-  case'bash':b.append(pre('$ '+(i.command||'')+(out?'\n'+out:'')));if(md.exit!=null&&md.exit!==0)b.append(h('div',{class:'mut s'},'код '+md.exit));break;
+  case'bash':{
+    const bad=md.exit!=null&&md.exit!==0,run=st.status==='running'||st.status==='pending';
+    const box=h('div',{class:'term-box'},
+      h('div',{class:'term-cmd'},h('span',{class:'term-prompt'},'$'),h('code',{class:'term-cmdtxt'},i.command||''),
+        h('button',{class:'term-copy',title:O.tr('Copy','Копировать'),onclick:e=>{e.stopPropagation();try{O.native.copy(i.command||'');O.toast(O.tr('Copied','Скопировано'),1200)}catch(_){}}},O.icon('copy'))));
+    if(out)box.append(h('pre',{class:'term-out'},out.replace(/\s+$/,'')));
+    if(!run)box.append(h('div',{class:'term-foot'+(bad?' bad':'')},h('span',{class:'term-dot'}),bad?O.tr('Exit code ','Код выхода ')+md.exit:O.tr('Done','Готово')));
+    b.append(box);break}
   case'edit':if(typeof md.diff==='string'&&md.diff)b.append(O.unifiedEl(md.diff));else if(i.oldString!=null)b.append(O.diffEl(O.diffOps(String(i.oldString),String(i.newString||'')),2));break;
   case'write':b.append(pre(String(i.content||'').split('\n').slice(0,80).join('\n'),'code-pre'));break;
   case'read':b.append(pre(out.split('\n').slice(0,60).join('\n'),'code-pre'));break;
