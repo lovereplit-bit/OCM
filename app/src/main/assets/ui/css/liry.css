@@ -115,6 +115,59 @@ html[data-theme="light"] .liry-ring {
   to   { transform: scale(0.875) translateY(-1.4px) rotate(0.4deg); }
 }
 
+/* thinking: slower, deeper head-tilt sway than the generic art bob —
+   same still in the header circle and on the voice-chat screen */
+.liry[data-state="thinking"] .liry-art.on,
+.vc[data-liry="thinking"] .vc-liry-art.on {
+  animation: liryThink 2.6s ease-in-out infinite alternate;
+}
+@keyframes liryThink {
+  from { transform: scale(0.85) translateY(1px) rotate(-1.15deg); }
+  to   { transform: scale(0.87) translateY(-1.6px) rotate(0.9deg); }
+}
+.vc[data-liry="thinking"] .vc-liry-ring { animation: liryRingPulse 1.9s ease-in-out infinite; }
+
+/* floating "?" + gear glass discs around the circle, thinking only */
+.liry-think-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+.liry-think-q, .liry-think-gear {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #f4f4f5;
+  background: rgba(24, 24, 27, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.liry-think-q { left: -8px; top: -5px; width: 18px; height: 18px; }
+.liry-think-q svg { width: 11.5px; height: 11.5px; display: block; }
+.liry-think-gear { right: -9px; top: 7px; width: 15px; height: 15px; }
+.liry-think-gear svg { width: 10px; height: 10px; display: block; }
+.liry[data-state="thinking"] .liry-think-q,
+.liry[data-state="thinking"] .liry-think-gear,
+.vc[data-liry="thinking"] .liry-think-q,
+.vc[data-liry="thinking"] .liry-think-gear { opacity: 1; }
+.liry[data-state="thinking"] .liry-think-q,
+.vc[data-liry="thinking"] .liry-think-q { animation: liryThinkFloat 2.2s ease-in-out infinite alternate; }
+.liry[data-state="thinking"] .liry-think-gear,
+.vc[data-liry="thinking"] .liry-think-gear { animation: liryThinkFloat 2.2s ease-in-out -1.1s infinite alternate-reverse; }
+@keyframes liryThinkFloat {
+  from { transform: translateY(1.6px) rotate(-5deg); }
+  to   { transform: translateY(-2.4px) rotate(5deg); }
+}
+.liry[data-state="thinking"] .liry-think-gear svg,
+.vc[data-liry="thinking"] .liry-think-gear svg { animation: liryGearSpin 3.4s linear infinite; }
+@keyframes liryGearSpin { to { transform: rotate(360deg); } }
+
 /* activity badge: detailed SVG in a glass disc, bottom-right of the circle */
 .liry-badge {
   position: absolute;
@@ -145,6 +198,8 @@ html[data-theme="light"] .liry-ring {
 }
 .liry[data-state="idle"] .liry-badge svg { width: 7px; height: 7px; }
 .liry-badge.pop { animation: liryBadgePop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* thinking badge is a gear: turn it slowly while she thinks */
+.liry[data-state="thinking"] .liry-badge svg { animation: liryGearSpin 3.4s linear infinite; }
 @keyframes liryBadgePop {
   0% { transform: scale(0.4); }
   60% { transform: scale(1.18); }
@@ -237,6 +292,11 @@ html[data-theme="light"] .liry-ring {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .liry-art.on, .liry-ring, .liry-badge.pop, .liry-pill.pop { animation: none !important; }
-  .liry-art, .liry-video { transition: none; }
+  .liry-art.on, .liry-ring, .liry-badge.pop, .liry-pill.pop,
+  .liry[data-state="thinking"] .liry-art.on,
+  .vc[data-liry="thinking"] .vc-liry-art.on,
+  .vc[data-liry="thinking"] .vc-liry-ring,
+  .liry-think-q, .liry-think-gear, .liry-think-gear svg,
+  .liry[data-state="thinking"] .liry-badge svg { animation: none !important; }
+  .liry-art, .liry-video, .liry-think-q, .liry-think-gear { transition: none; }
 }

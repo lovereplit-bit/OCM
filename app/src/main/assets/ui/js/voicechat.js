@@ -48,7 +48,7 @@ function takeChunk(t, from, final, first) {
     }
     const piece = rest.slice(0, end).trim();
     if (!piece) { from += end; continue; }
-    if (piece.length < (first ? 4 : 14) && !final && tail.trim()) continue; // too short, merge with the next one
+    if (piece.length < (first ? 3 : 14) && !final && tail.trim()) continue; // too short, merge with the next one ("Да." as the very first piece still speaks at once)
     return { text: piece, end: from + end };
   }
   const limit = first ? 70 : 140;
@@ -64,7 +64,13 @@ function takeChunk(t, from, final, first) {
   if (final) return { text: rest.trim(), end: t.length };
   return null;
 }
-O.voiceText = { speechText, takeChunk };
+/* Central button icon per state: the phrase is sent by itself, so there is
+   never a "send" arrow. listening/recognizing = pulsing mic (tap finishes
+   the phrase early / cancels), thinking/speaking = stop, the rest = mic. */
+function mainIcon(state) {
+  return state === 'speaking' || state === 'thinking' ? 'stop' : 'mic';
+}
+O.voiceText = { speechText, takeChunk, mainIcon };
 
 /* ---------- speech engines ---------- */
 // Same small interface for both: speak(text) -> id, stop(); events are reported through `on`.
@@ -135,6 +141,9 @@ O.openVoiceChat = function () {
   if (!window.OC || !OC.startVoiceInput) { O.toast(O.tr('Voice mode works in the app only', 'Голосовой режим работает только в приложении')); return }
   if (!S.model) { O.toast(O.tr('Connect a model first', 'Сначала подключите модель')); if (O.openConnect) O.openConnect(); return }
   bindNativeEvents();
+  // Fresh screen, fresh engine choice: a web-voice fallback or a stuck
+  // "speaking" flag from a previous open must not leak into this one.
+  useWeb = false; ttsIdle = true;
   setNativeVoiceActive(true);
   if (O.playSfx) O.playSfx('voice-open');
 
@@ -144,7 +153,9 @@ O.openVoiceChat = function () {
 
   const st = {
     state: 'init', muted: false, you: '', partial: '', ai: '', note: '', retries: 0,
-    reply: null, chunks: new Map(), lvTarget: 0, lv: 0, dead: false
+    reply: null, chunks: new Map(), lvTarget: 0, lv: 0, dead: false,
+    listenTimer: null, pumpTimer: null, finishTimer: null, resizeTimer: null,
+    recActive: false, recActivityAt: 0, finishTap: false, submitSeq: 0, lastPumpAt: 0
   };
   const T = {
     listening: O.tr('Listening', 'Слушаю'),
@@ -221,8 +232,8 @@ O.openVoiceChat = function () {
 
   /* --- Liry reacts to the conversation ---
      listening: themed "cupped ear" art, leaning in; speaking: talking art
-     with an equalizer badge driven by the TTS level; thinking: the working
-     video; otherwise the idle video. Crossfade, quick debounce so fast
+     with an equalizer badge driven by the TTS level; thinking: the dedicated thinking art;
+     otherwise the idle video. Crossfade, quick debounce so fast
      state flips do not flicker but listening/speaking react at once. */
   const liryAsset = n => (window.OCM_LIRY_ASSETS || {})[n] || '';
   const liryReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -232,14 +243,14 @@ O.openVoiceChat = function () {
     if (mode === liryMode) return;
     liryMode = mode;
     root.dataset.liry = mode;
-    const art = mode === 'listening' || mode === 'speaking' ? mode : null;
+    const art = mode === 'listening' || mode === 'speaking' || mode === 'thinking' ? mode : null;
     if (art) {
       const src = liryAsset(art);
       if (liryArt.getAttribute('src') !== src) liryArt.src = src;
       liryArt.classList.add('on'); liryVideo.classList.remove('on');
       if (!liryVideo.paused) liryVideo.pause();
     } else {
-      const name = mode === 'thinking' ? 'working' : 'idle';
+      const name = 'idle';
       const src = liryAsset(name);
       if (liryVideo.getAttribute('src') !== src) liryVideo.src = src;
       liryVideo.classList.add('on'); liryArt.classList.remove('on');
@@ -275,28 +286,39 @@ O.openVoiceChat = function () {
      very soft ambient background glow (.vc-glow). Without WebGL a plain
      shaded 2D sphere is drawn on the 2D canvas instead. */
   const ctx = cv.getContext('2d');
-  let W = 0, H = 0, CX = 0, CY = 0, OR = 0, raf = 0, dpr = 1;
+  let CX = 0, CY = 0, OR = 0, raf = 0, dpr = 1, fitKey = '';
+  // Both canvases are only as big as the sphere plus its morph margin
+  // (radius = 0.72 of half-canvas), never full-screen: a full-screen
+  // transparent layer cleared/composited every frame was the main lag on
+  // device. DPR is capped at 1.5 — the sphere is soft-shaded, the extra
+  // pixels of DPR 2+ bought nothing visible.
   const fit = () => {
     const vw = window.innerWidth, vh = window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
-    W = cv.width; H = cv.height;
+    const key = vw + 'x' + vh;
+    if (key === fitKey) return;                    // resize storms must not realloc canvases
+    fitKey = key;
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     geom.cx = vw / 2;
     geom.cy = vh * (vh < 560 ? 0.38 : 0.37);
     geom.R = Math.min(Math.min(vw, vh) * 0.18, 104, vh < 560 ? vh * 0.17 : 104);
-    CX = geom.cx * dpr; CY = geom.cy * dpr; OR = geom.R * dpr;
-    const size = geom.R * 2 / 0.72;   // GL canvas: sphere radius = 0.72 of half-canvas
-    glcv.style.width = size + 'px'; glcv.style.height = size + 'px';
-    glcv.style.left = (geom.cx - size / 2) + 'px';
-    glcv.style.top = (geom.cy - size / 2) + 'px';
-    glcv.width = Math.round(size * dpr); glcv.height = Math.round(size * dpr);
+    const size = geom.R * 2 / 0.72;
+    for (const c of [cv, glcv]) {
+      c.style.width = size + 'px'; c.style.height = size + 'px';
+      c.style.left = (geom.cx - size / 2) + 'px';
+      c.style.top = (geom.cy - size / 2) + 'px';
+      c.width = Math.round(size * dpr); c.height = Math.round(size * dpr);
+    }
+    CX = cv.width / 2; CY = cv.height / 2; OR = geom.R * dpr;
     if (gl) gl.viewport(0, 0, glcv.width, glcv.height);
   };
   const cssv = (n, d) => (getComputedStyle(root).getPropertyValue(n).trim() || d);
   const rgb = (n, d) => cssv(n, d).split(',').map(v => Math.min(1, Math.max(0, parseFloat(v) / 255)));
   const colMid = rgb('--vc-orb', '226,226,231'), colHi = rgb('--vc-orb-hi', '252,252,254'), colLo = rgb('--vc-orb-lo', '104,104,114');
   const light = document.documentElement.getAttribute('data-theme') === 'light';
+  // cached once: getComputedStyle inside the frame loop forces style recalc
   const orbRGB = cssv('--vc-orb', '226,226,231');
+  const orbHiRGB = cssv('--vc-orb-hi', '252,252,254');
+  const orbLoRGB = cssv('--vc-orb-lo', '104,104,114');
 
   const VERT = `
     attribute vec3 aPos;
@@ -340,7 +362,8 @@ O.openVoiceChat = function () {
       return vec3(p.x, cx*p.y-sx*p.z, sx*p.y+cx*p.z);
     }
     void main(){
-      vec3 p=displace(aPos);
+      float d0=field(aPos);              // computed once, reused for vDisp
+      vec3 p=aPos*(1.0+uBreath+uAmp*d0);
       vec3 up=abs(aPos.y)>0.92?vec3(1.0,0.0,0.0):vec3(0.0,1.0,0.0);
       vec3 tan=normalize(cross(up,aPos)); vec3 bit=cross(aPos,tan);
       float e=0.16;
@@ -348,7 +371,7 @@ O.openVoiceChat = function () {
       vec3 p2=displace(normalize(aPos+bit*e));
       vec3 n=normalize(cross(p1-p,p2-p));
       if(dot(n,aPos)<0.0) n=-n;
-      vObj=aPos; vDisp=field(aPos); vN=rot(n);
+      vObj=aPos; vDisp=d0; vN=rot(n);
       vec3 rp=rot(p);
       gl_Position=vec4(rp.xy*0.72, rp.z*0.45, 1.0);
     }`;
@@ -369,10 +392,10 @@ O.openVoiceChat = function () {
       float wrap=clamp((dot(N,L)+0.65)/1.65,0.0,1.0);
       vec3 col=mix(uLo,uMid,pow(wrap,1.7));
       col=mix(col,uHi,pow(wrap,3.4)*0.42);
-      // light flowing inside the glass
+      // light flowing inside the glass (one noise octave: the second was
+      // 8 more sin-hashes per pixel for a barely visible shimmer)
       float flow=noise(vObj*2.6+vec3(uTime*0.14,-uTime*0.1,uTime*0.07));
-      float flow2=noise(vObj*5.2-vec3(uTime*0.09));
-      col+= (flow*0.07+flow2*0.035)*(0.55+uLevel*0.9)*(uLight>0.5?0.35:1.0);
+      col+= flow*0.095*(0.55+uLevel*0.9)*(uLight>0.5?0.35:1.0);
       col+= vDisp*0.05;
       // specular glint + fresnel rim
       vec3 Hv=normalize(L+V);
@@ -387,8 +410,10 @@ O.openVoiceChat = function () {
   let gl = null, glProg = null, glU = {}, glCount = 0;
   (function initGL() {
     try {
-      gl = glcv.getContext('webgl', { alpha: true, antialias: true, depth: true }) ||
-           glcv.getContext('experimental-webgl', { alpha: true, antialias: true, depth: true });
+      // No MSAA: the fragment alpha already softens the silhouette edge,
+      // and antialiasing a transparent canvas is pure GPU cost on device.
+      gl = glcv.getContext('webgl', { alpha: true, antialias: false, depth: true, stencil: false }) ||
+           glcv.getContext('experimental-webgl', { alpha: true, antialias: false, depth: true, stencil: false });
     } catch (_) { gl = null; }
     if (!gl) return;
     const sh = (type, src) => {
@@ -400,8 +425,9 @@ O.openVoiceChat = function () {
     glProg = gl.createProgram();
     gl.attachShader(glProg, vs); gl.attachShader(glProg, fs); gl.linkProgram(glProg);
     if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) { gl = null; return; }
-    // lat/long sphere, dense enough for smooth morphing silhouette
-    const LAT = 56, LON = 80, pos = [], idx = [];
+    // lat/long sphere: 40x56 keeps the silhouette sagitta well under a
+    // pixel at this radius while halving vertex-shader noise work vs 56x80
+    const LAT = 40, LON = 56, pos = [], idx = [];
     for (let i = 0; i <= LAT; i++) {
       const th = i / LAT * Math.PI;
       for (let j = 0; j <= LON; j++) {
@@ -440,10 +466,11 @@ O.openVoiceChat = function () {
     rotX = 0.32 + Math.sin(t / 3400) * 0.13;
     if (!gl) {
       // fallback: one plain shaded sphere, no layered blobs
+      ctx.clearRect(0, 0, cv.width, cv.height);
       const g = ctx.createRadialGradient(CX - OR * 0.38, CY - OR * 0.45, OR * 0.1, CX, CY, OR * 1.05);
-      g.addColorStop(0, 'rgba(' + cssv('--vc-orb-hi', '252,252,254') + ',1)');
+      g.addColorStop(0, 'rgba(' + orbHiRGB + ',1)');
       g.addColorStop(0.55, 'rgba(' + orbRGB + ',1)');
-      g.addColorStop(1, 'rgba(' + cssv('--vc-orb-lo', '104,104,114') + ',1)');
+      g.addColorStop(1, 'rgba(' + orbLoRGB + ',1)');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(CX, CY, OR * (1 + a * 0.05), 0, 7); ctx.fill();
       return;
@@ -465,28 +492,63 @@ O.openVoiceChat = function () {
     gl.drawElements(gl.TRIANGLES, glCount, gl.UNSIGNED_SHORT, 0);
   }
 
+  let lastFrameAt = 0, lastLvShown = -1;
   function frame(now) {
     if (st.dead) return;
     raf = requestAnimationFrame(frame);
     const t = now || performance.now();
+    // The orb moves slowly: cap drawing at ~60fps even on 120Hz screens,
+    // halving GPU work there for no visible difference.
+    if (t - lastFrameAt < 15) return;
+    lastFrameAt = t;
     st.lv += (st.lvTarget - st.lv) * 0.16;
     st.lvTarget *= 0.9;
     const a = st.lv, s = st.state;
-    root.style.setProperty('--vc-lv', a.toFixed(3));
-    ctx.clearRect(0, 0, W, H);   // only used by the no-WebGL fallback sphere
+    // --vc-lv only drives the speaking equalizer badge; writing a custom
+    // property every frame invalidates style for the whole subtree.
+    if (s === 'speaking') {
+      const q = Math.round(a * 40) / 40;
+      if (q !== lastLvShown) { lastLvShown = q; root.style.setProperty('--vc-lv', q.toFixed(3)); }
+    } else if (lastLvShown !== 0) { lastLvShown = 0; root.style.setProperty('--vc-lv', '0'); }
     drawSphere(t, a, s);
   }
   fit();
+  if (gl) cv.style.display = 'none';   // 2D canvas only exists for the no-WebGL fallback
   raf = requestAnimationFrame(frame);
-  const onResize = () => fit();
+  const onResize = () => {
+    clearTimeout(st.resizeTimer);
+    st.resizeTimer = setTimeout(() => { if (!st.dead) fit(); }, 120);
+  };
   window.addEventListener('resize', onResize);
+  // Backgrounded (app minimized / screen off): stop drawing and the Liry
+  // video instead of burning GPU behind the user's back; resume on return.
+  const onVisibility = () => {
+    if (st.dead) return;
+    if (document.hidden) {
+      cancelAnimationFrame(raf); raf = 0;
+      if (!liryVideo.paused) liryVideo.pause();
+    } else {
+      lastT = 0; lastFrameAt = 0;
+      if (!raf) raf = requestAnimationFrame(frame);
+      if (liryVideo.classList.contains('on') && !liryReduced) {
+        const p = liryVideo.play(); if (p && p.catch) p.catch(() => {});
+      }
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
 
   /* --- view --- */
+  let capNode = null, capText = null, capCls = null;
   function setCaption(text, cls) {
-    capEl.textContent = '';
-    if (!text) return;
-    capEl.append(h('div', { class: 'vc-line ' + (cls || '') }, text));
+    // Reuse the node: partial results arrive several times a second and
+    // rebuilding the line restarted its entry animation and layout each time.
+    if (!text) { capEl.textContent = ''; capNode = null; capText = null; capCls = null; return; }
+    const fullCls = 'vc-line ' + (cls || '');
+    if (!capNode) { capNode = h('div', { class: fullCls }); capEl.append(capNode); capCls = fullCls; }
+    else if (capCls !== fullCls) { capNode.className = fullCls; capCls = fullCls; }
+    if (capText !== text) { capNode.textContent = text; capText = text; }
   }
+  let shownMicIcon = '', shownMainIcon = '';
   function render() {
     root.dataset.state = st.state;
     hintEl.classList.toggle('show', st.state === 'speaking');
@@ -495,50 +557,97 @@ O.openVoiceChat = function () {
     subEl.textContent = st.note || '';
     subEl.classList.toggle('err', !!st.noteErr);
     micBtn.classList.toggle('off', st.muted);
-    micBtn.textContent = ''; micBtn.append(O.icon(st.muted ? 'micOff' : 'mic'));
-    const ic = st.state === 'speaking' || st.state === 'thinking' ? 'stop' : (st.state === 'listening' || st.state === 'recognizing' ? 'send' : 'mic');
-    mainBtn.textContent = ''; mainBtn.append(O.icon(ic));
-    mainBtn.classList.toggle('active', st.state === 'listening' || st.state === 'speaking');
+    const micIc = st.muted ? 'micOff' : 'mic';
+    if (micIc !== shownMicIcon) { shownMicIcon = micIc; micBtn.textContent = ''; micBtn.append(O.icon(micIc)); }
+    const ic = mainIcon(st.state);
+    if (ic !== shownMainIcon) { shownMainIcon = ic; mainBtn.textContent = ''; mainBtn.append(O.icon(ic)); }
+    mainBtn.classList.toggle('active', st.state === 'listening' || st.state === 'recognizing' || st.state === 'speaking');
     syncLiry();
-    mainBtn.title = st.state === 'speaking' || st.state === 'thinking' ? O.tr('Interrupt', 'Прервать') : (st.state === 'listening' ? O.tr('Done', 'Готово') : O.tr('Talk', 'Говорить'));
+    mainBtn.title =
+      st.state === 'speaking' || st.state === 'thinking' ? O.tr('Interrupt', 'Прервать') :
+      st.state === 'listening' ? O.tr('Finish the phrase', 'Закончить фразу') :
+      st.state === 'recognizing' ? O.tr('Cancel', 'Отменить') :
+      O.tr('Talk', 'Говорить');
+    mainBtn.setAttribute('aria-label', mainBtn.title);
   }
   function set(s, note) { st.state = s; st.note = note || ''; st.noteErr = false; render() }
 
   /* --- speech recognition --- */
+  // Exactly one pending listen() and one live recognizer session at a time:
+  // overlapping timers used to stack startVoiceInput calls, and each native
+  // restart is another chance to hear the recognizer's own chime.
   function listen(delay) {
     if (st.dead) return;
-    setTimeout(() => {
-      if (st.dead || st.reply) return;
+    clearTimeout(st.listenTimer);
+    st.listenTimer = setTimeout(() => {
+      st.listenTimer = null;
+      if (st.dead || st.reply || st.recActive) return;
       if (st.muted) { set('paused'); setCaption(''); return }
-      st.partial = ''; set('listening');
+      st.partial = ''; st.finishTap = false; set('listening');
       setCaption(st.you ? st.you : '', 'you dim');
-      try { OC.startVoiceInput(lang) } catch (e) { set('error', e.message) }
+      st.recActive = true; st.recActivityAt = Date.now();
+      try { OC.startVoiceInput(lang) } catch (e) { st.recActive = false; set('error', e.message) }
     }, delay == null ? 250 : delay);
   }
   st.micLevel = l => { const v = l < 0.08 ? 0 : Math.min(1, (l - 0.08) / 0.85); st.lvTarget = Math.max(st.lvTarget, v) };
-  st.onPartial = txt => { if (st.state !== 'listening' && st.state !== 'recognizing') return; st.partial = txt; setCaption(txt, 'you') };
+  st.onPartial = txt => {
+    if (st.state !== 'listening' && st.state !== 'recognizing') return;
+    st.partial = txt; st.recActivityAt = Date.now(); setCaption(txt, 'you');
+  };
   st.onVoiceState = s => { if (s === 'processing' && st.state === 'listening') set('recognizing') };
-  st.onFinal = txt => { if (st.state !== 'listening' && st.state !== 'recognizing') return; if (!txt) return listenAgainOrIdle(); st.retries = 0; submit(txt) };
+  st.onFinal = txt => {
+    if (st.state !== 'listening' && st.state !== 'recognizing') return;
+    st.recActive = false;
+    if (!txt) return listenAgainOrIdle();
+    st.retries = 0; st.finishTap = false; submit(txt);
+  };
   st.onVoiceError = d => {
     if (st.state !== 'listening' && st.state !== 'recognizing') return;
-    if (d.code === 7 || d.code === 6 || d.code === 5) return listenAgainOrIdle();      // nobody spoke
-    if (d.code === 8) return listen(600);                                                  // recognizer busy
+    st.recActive = false;
+    // 6 speech timeout, 7 no match, 5 client (often a cancel echo): nobody
+    // spoke. 8 recognizer busy: retry too, but through the same capped
+    // counter — it used to re-listen forever with no limit.
+    if (d.code === 7 || d.code === 6 || d.code === 5 || d.code === 8) return listenAgainOrIdle(d.code === 8 ? 600 : 150);
+    st.finishTap = false;
     set('idle', d.message || ''); setCaption('');
   };
-  function listenAgainOrIdle() {
-    if (++st.retries <= 2) { listen(150); return }
+  function listenAgainOrIdle(delay) {
+    // The user tapped "finish" and nothing was heard: go idle, do not
+    // silently start listening again behind their back.
+    if (st.finishTap) { st.finishTap = false; st.retries = 0; set('idle'); setCaption(''); return }
+    if (++st.retries <= 2) { listen(delay == null ? 150 : delay); return }
     st.retries = 0; set('idle'); setCaption('');
   }
 
   /* --- sending and speaking the answer --- */
-  const assistantIds = () => new Set(O.visibleMsgs(S.sid || '').filter(m => m.info.role === 'assistant').map(m => m.info.id));
+  const assistantIds = sid => new Set(O.visibleMsgs(sid || '').filter(m => m.info.role === 'assistant').map(m => m.info.id));
   async function submit(text) {
-    st.you = text; set('thinking'); setCaption(text, 'you dim');
-    st.reply = { base: assistantIds(), offsets: new Map(), done: false, sent: 0, started: 0, first: true, sawBusy: false, t0: Date.now(), queue: [], ttsTries: 0, ttsFailed: false };
+    const seq = ++st.submitSeq;
+    clearTimeout(st.listenTimer); st.listenTimer = null;
+    st.you = text; st.ai = ''; st.chunks.clear(); set('thinking'); setCaption(text, 'you dim');
+    // Pin the session for this reply: if S.sid changes mid-answer (new chat,
+    // session switch), events/pump/abort must still refer to this session,
+    // not silently follow the new one and hang forever.
+    let sid = S.sid;
+    if (!sid && O.chat.sess) { try { sid = await O.chat.sess() } catch (_) {} }
+    if (st.dead || seq !== st.submitSeq) return;   // interrupted/closed while resolving
+    const r = { sid: sid || S.sid, base: assistantIds(sid || S.sid), offsets: new Map(), done: false, doneAt: 0, sent: 0, started: 0, first: true, sawBusy: false, t0: Date.now(), queue: [], ttsTries: 0, ttsFailed: false, aborted: false, emptySpoken: false };
+    st.reply = r;
     O.voiceChatActive = true; O.voiceSystem = VOICE_HINT[lang];
-    try { await O.chat.sendVoice(text) } catch (e) { fail(e.message) }
+    try { await O.chat.sendVoice(text) } catch (e) { if (st.reply === r && !st.dead) fail(e.message); return }
+    // Interrupt raced the send: the abort may have fired before the prompt
+    // was registered, so abort once more now that it definitely exists.
+    if (r.aborted && r.sid) O.api('POST', '/session/' + r.sid + '/abort', {}).catch(() => {});
   }
-  function fail(msg) { clearTimeout(ttsRetryTimer); ttsRetryTimer = null; st.reply = null; engine().stop(); set('idle', msg || ''); setCaption('') }
+  function fail(msg) {
+    clearTimeout(ttsRetryTimer); ttsRetryTimer = null;
+    clearTimeout(st.pumpTimer); st.pumpTimer = null;
+    clearTimeout(st.finishTimer); st.finishTimer = null;
+    st.reply = null; st.chunks.clear(); st.finishTap = false;
+    engine().stop(); ttsIdle = true;
+    if (st.dead) return;
+    set('idle', msg || ''); setCaption('');
+  }
 
   // A refused chunk (speak() -> -1, engine not ready yet) is queued, never
   // dropped: pump() has already advanced the offset, so the queue is the only
@@ -585,9 +694,23 @@ O.openVoiceChat = function () {
     note(O.tr('Could not speak the answer', 'Не удалось озвучить ответ'), true);
     settle();
   }
-  function pump() {
+  // Streaming fires part events many times a second and each pump re-runs
+  // speechText over the whole answer so far. Coalesce to ~7/s, but never
+  // delay the first chunk: if the last pump was a while ago, run at once.
+  function pump(force) {
+    if (st.dead || !st.reply) return;
+    const now = Date.now();
+    if (!force && now - st.lastPumpAt < 140) {
+      if (!st.pumpTimer) st.pumpTimer = setTimeout(() => { st.pumpTimer = null; pump(true); }, 140 - (now - st.lastPumpAt));
+      return;
+    }
+    clearTimeout(st.pumpTimer); st.pumpTimer = null;
+    st.lastPumpAt = now;
+    pumpNow();
+  }
+  function pumpNow() {
     const r = st.reply; if (!r) return;
-    const list = O.visibleMsgs(S.sid).filter(m => m.info.role === 'assistant' && !r.base.has(m.info.id));
+    const list = O.visibleMsgs(r.sid || S.sid).filter(m => m.info.role === 'assistant' && !r.base.has(m.info.id));
     if (list.length) r.sawBusy = true;
     for (const m of list) {
       for (const p of m.parts) {
@@ -606,9 +729,16 @@ O.openVoiceChat = function () {
     }
   }
   function settle() {
-    const r = st.reply; if (!r || !r.done) return;
+    const r = st.reply; if (!r || !r.done || st.dead) return;
     if (r.queue.length || r.sent > r.started || !ttsIdle) return;
-    st.reply = null; O.voiceChatActive = true;
+    // Empty answer (tools only, no text): say so instead of silently
+    // reopening the mic as if nothing happened.
+    if (!r.sent && !r.ttsFailed && !r.emptySpoken) {
+      r.emptySpoken = true;
+      say(r, O.tr('Done.', 'Готово.'));
+      if (r.queue.length || r.sent > r.started) return;
+    }
+    st.reply = null; st.chunks.clear(); O.voiceChatActive = true;
     if (!r.sent && !r.ttsFailed) st.ai = '';
     setCaption(st.ai, 'ai dim');
     if (r.ttsFailed) {                                       // stay put so the error is actually seen
@@ -619,10 +749,14 @@ O.openVoiceChat = function () {
     listen(350);
   }
   on.start = id => {
-    if (!st.reply) return;
-    st.reply.started = Math.max(st.reply.started, st.reply.sent - Math.max(0, st.reply.sent - st.reply.started - 1));
-    st.reply.started++;
+    const r = st.reply; if (!r || st.dead) return;
+    // Only chunks of the current reply count: a late start event from a
+    // previous (interrupted) reply must not inflate `started` and let
+    // settle() reopen the mic over speech that has not played yet.
+    if (!st.chunks.has(id)) return;
     const txt = st.chunks.get(id);
+    st.chunks.delete(id);
+    r.started = Math.min(r.sent, r.started + 1);
     if (txt) { st.ai = txt; set('speaking'); setCaption(txt, 'ai') }
   };
   on.idle = () => { ttsIdle = true; settle() };
@@ -636,9 +770,10 @@ O.openVoiceChat = function () {
     else if (d.state === 'loading') { progEl.classList.add('hide'); if (!st.reply) set('loading', '') }
     else if (d.state === 'ready') {
       progEl.classList.add('hide');
+      if (window.OC && OC.ttsSpeak) useWeb = false;   // native is back: prefer it again
       if (st.reply && st.reply.queue.length) flushTts(st.reply);
       if (st.state === 'loading' || st.state === 'init') {
-        set('idle', /system/i.test(d.engine || '') ? O.tr('Using the system voice', 'Работает системный голос') : '');
+        set('idle', d.engine === 'edge' ? O.tr('Voice: Svetlana', 'Голос: Светлана') : d.engine === 'piper' ? O.tr('Offline voice', 'Офлайн-голос') : /system/i.test(d.engine || '') ? O.tr('Using the system voice', 'Работает системный голос') : '');
         listen(200);
       }
     }
@@ -650,7 +785,7 @@ O.openVoiceChat = function () {
     }
   };
 
-  const evSession = sid => ui === st && sid === S.sid;
+  const evSession = sid => ui === st && (st.reply ? sid === (st.reply.sid || S.sid) : sid === S.sid);
   const offs = [
     bus.on('part', sid => { if (evSession(sid)) pump() }),
     bus.on('msg', sid => { if (evSession(sid)) pump() }),
@@ -662,42 +797,86 @@ O.openVoiceChat = function () {
     }),
     bus.on('idle', sid => { if (evSession(sid) && st.reply) finishReply() }),
     bus.on('serror', p => {
-      if (!st.reply || !p || (p.sessionID && p.sessionID !== S.sid)) return;
+      if (!st.reply || !p || (p.sessionID && p.sessionID !== (st.reply.sid || S.sid))) return;
       const e = p.error; if (e && e.name === 'MessageAbortedError') return;
       fail(O.tr('The model returned an error', 'Модель вернула ошибку'));
     })
   ];
   function finishReply() {
-    const r = st.reply; if (!r) return;
-    r.done = true; pump();
-    setTimeout(() => { if (st.reply === r) { pump(); settle() } }, 450);   // late parts that arrive right after idle
+    const r = st.reply; if (!r || r.done) return;
+    r.done = true; r.doneAt = Date.now(); pump(true);
+    clearTimeout(st.finishTimer);
+    st.finishTimer = setTimeout(() => { st.finishTimer = null; if (st.reply === r && !st.dead) { pump(true); settle() } }, 450);   // late parts that arrive right after idle
     settle();
   }
+  let idlePolls = 0;
   const watchdog = setInterval(() => {
-    const r = st.reply;
-    if (r && !r.sawBusy && Date.now() - r.t0 > 45000) fail(O.tr('No answer from the model', 'Модель не ответила'));
+    if (st.dead) return;
+    const r = st.reply, now = Date.now();
+    // Recognizer died without any callback: do not sit in "listening" forever.
+    if ((st.state === 'listening' || st.state === 'recognizing') && st.recActive && now - st.recActivityAt > 35000) {
+      st.recActive = false;
+      try { OC.cancelVoiceInput() } catch (_) {}
+      listenAgainOrIdle(300);
+      return;
+    }
+    if (!r) { idlePolls = 0; return }
+    if (!r.sawBusy && now - r.t0 > 45000) { fail(O.tr('No answer from the model', 'Модель не ответила')); return }
+    // Missed idle event: the session is idle but the reply never finished.
+    if (!r.done && r.sawBusy) {
+      const s = S.status[r.sid || S.sid];
+      if (!s || s.type === 'idle') { if (++idlePolls >= 2) { idlePolls = 0; finishReply(); } }
+      else idlePolls = 0;
+      return;
+    }
+    // Lost chunk-start event: speech is over (ttsIdle) but `started` lags.
+    if (r.done && !r.queue.length && ttsIdle && r.sent > r.started && now - r.doneAt > 8000) {
+      r.started = r.sent; settle();
+    }
   }, 3000);
 
   /* --- controls --- */
-  // the user talked over the voice: native side already stopped playback
+  // The user talked over the voice: native side already stopped playback.
+  // Only while speech is actually playing (or queued): a barge signal in
+  // pure "thinking" is far more likely a cough/echo false positive, and
+  // aborting the model request for it loses the whole answer.
   st.barge = () => {
-    if (st.state !== 'speaking' && st.state !== 'thinking') return;
+    const r = st.reply;
+    if (st.state !== 'speaking' && !(st.state === 'thinking' && r && r.sent > 0)) return;
     st.lvTarget = 1; interrupt(true);
   };
   function interrupt(already) {
     clearTimeout(ttsRetryTimer); ttsRetryTimer = null;
+    clearTimeout(st.pumpTimer); st.pumpTimer = null;
+    clearTimeout(st.finishTimer); st.finishTimer = null;
+    st.submitSeq++;                                   // a submit still resolving must not send
     if (!already) engine().stop();
-    ttsIdle = true; st.chunks.clear();
+    ttsIdle = true; st.chunks.clear(); st.retries = 0; st.finishTap = false;
     const r = st.reply; st.reply = null;
-    if (r && !r.done || (S.status[S.sid] && S.status[S.sid].type !== 'idle')) { O.api('POST', '/session/' + S.sid + '/abort', {}).catch(() => {}) }
+    if (r) {
+      r.aborted = true; r.queue.length = 0;           // JS-side TTS queue dies with the reply
+      // Abort only this reply's unfinished request. (The old condition's
+      // operator precedence aborted whenever the session was busy at all,
+      // even for work started outside the voice chat.)
+      if (!r.done && r.sid) O.api('POST', '/session/' + r.sid + '/abort', {}).catch(() => {});
+    }
     listen(200);
   }
   function mainTap() {
     switch (st.state) {
       case 'speaking': case 'thinking': interrupt(); break;
-      case 'listening': case 'recognizing':
-        if (st.partial) { try { OC.stopVoiceInput() } catch (_) {} set('recognizing') }
-        else { try { OC.cancelVoiceInput() } catch (_) {} set('idle'); setCaption('') }
+      case 'listening':
+        // Tap = finish the phrase early. Always stop (never cancel), even
+        // with no partial yet: partials lag, cancel would throw the phrase
+        // away. If nothing was heard, finishTap sends us to idle, not retry.
+        st.finishTap = true; st.recActivityAt = Date.now();
+        try { OC.stopVoiceInput() } catch (_) {}
+        set('recognizing');
+        break;
+      case 'recognizing':
+        st.recActive = false; st.finishTap = false;
+        try { OC.cancelVoiceInput() } catch (_) {}
+        set('idle'); setCaption('');
         break;
       case 'loading': case 'init': break;
       default: st.muted = false; st.retries = 0; listen(0);
@@ -705,17 +884,32 @@ O.openVoiceChat = function () {
   }
   function toggleMute() {
     st.muted = !st.muted;
-    if (st.muted) { try { OC.cancelVoiceInput() } catch (_) {} if (st.state === 'listening' || st.state === 'recognizing' || st.state === 'idle') { set('paused'); setCaption('') } }
+    if (st.muted) {
+      clearTimeout(st.listenTimer); st.listenTimer = null;
+      st.recActive = false; st.finishTap = false;
+      try { OC.cancelVoiceInput() } catch (_) {}
+      if (st.state === 'listening' || st.state === 'recognizing' || st.state === 'idle') { set('paused'); setCaption('') }
+    }
     else if (st.state === 'paused' || st.state === 'idle') listen(0);
     render();
   }
   function close() {
     if (st.dead) return; st.dead = true;
+    st.submitSeq++;
     setNativeVoiceActive(false);
     restoreGate();
     clearTimeout(ttsRetryTimer); ttsRetryTimer = null;
+    clearTimeout(st.listenTimer); st.listenTimer = null;
+    clearTimeout(st.pumpTimer); st.pumpTimer = null;
+    clearTimeout(st.finishTimer); st.finishTimer = null;
+    clearTimeout(st.resizeTimer); st.resizeTimer = null;
+    // Drop the reply entirely: a late finish/settle after close used to
+    // flip O.voiceChatActive back on with the screen already gone.
+    st.reply = null; st.chunks.clear(); st.recActive = false; ttsIdle = true;
     engine().stop(); try { OC.cancelVoiceInput() } catch (_) {}
-    cancelAnimationFrame(raf); clearInterval(watchdog); clearTimeout(liryTimer); if (!liryVideo.paused) liryVideo.pause(); window.removeEventListener('resize', onResize);
+    cancelAnimationFrame(raf); clearInterval(watchdog); clearTimeout(liryTimer); if (!liryVideo.paused) liryVideo.pause();
+    window.removeEventListener('resize', onResize);
+    document.removeEventListener('visibilitychange', onVisibility);
     offs.forEach(f => { try { f && f() } catch (_) {} });
     O.voiceChatActive = false; O.voiceSystem = null;
     on.start = on.idle = on.level = on.status = () => {};
@@ -735,6 +929,6 @@ O.openVoiceChat = function () {
   try { status = JSON.parse(OC.ttsStatus ? OC.ttsStatus() : '{}') } catch (_) {}
   if (!OC.ttsPrepare) { useWeb = web.ok(); set('idle'); listen(200); return }
   if (status.ready) { ttsState = { state: 'ready' }; set('idle'); listen(200) }
-  else { set('loading', status.downloaded ? '' : O.tr('One-time download, about 60 MB', 'Разовая загрузка, около 60 МБ')); try { OC.ttsPrepare() } catch (e) { on.status({ state: 'error', message: e.message }) } }
+  else { set('loading', status.engine === 'edge' || status.downloaded ? '' : O.tr('One-time download, about 60 MB', 'Разовая загрузка, около 60 МБ')); try { OC.ttsPrepare() } catch (e) { on.status({ state: 'error', message: e.message }) } }
 };
 })();
