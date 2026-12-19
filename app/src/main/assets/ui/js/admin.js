@@ -1,0 +1,139 @@
+// Админка: 5 быстрых нажатий по карточке своего профиля открывают панель
+// администратора. В панели: ник и аватар профиля, настройки голоса Лир,
+// сервисные функции (лог сервера, ошибки) и выход из режима админа.
+// Флаг администратора хранится локально (localStorage, ключ ocm.admin).
+(function(){
+const O=window.OCM,h=O.h;
+let taps=0,lastTap=0;
+
+function ripple(x,y){
+  const r=h('span',{class:'tap-ripple'});
+  r.style.left=x+'px';r.style.top=y+'px';
+  document.body.append(r);
+  setTimeout(()=>r.remove(),600);
+}
+
+// Жест: 5 нажатий в пределах 2.5 с на элементе профиля.
+O.attachAdminGesture=(el)=>{
+  el.classList.add('profile-row');
+  el.addEventListener('pointerdown',e=>{
+    const now=Date.now();
+    if(now-lastTap>2500)taps=0;
+    lastTap=now;
+    taps++;
+    ripple(e.clientX||0,e.clientY||0);
+    if(taps>=5){
+      taps=0;
+      if(!O.isAdmin()){
+        O.store.set('admin',true);
+        if(O.bus&&O.bus.emit)O.bus.emit('profile');
+        O.playSfx('unlock');
+        O.toast(O.tr('Admin mode enabled','Режим администратора включён'),2200);
+        setTimeout(()=>O.openAdminPanel(),350);
+      }else{
+        O.playSfx('unlock');
+        O.openAdminPanel();
+      }
+    }else if(taps>=3){
+      O.toast(O.tr((5-taps)+' more taps…','Ещё нажатий: '+(5-taps)+'…'),900);
+    }
+  });
+};
+
+function pickAvatar(){
+  const file=h('input',{type:'file',accept:'image/*',class:'hide'});
+  file.onchange=async()=>{
+    const f=file.files&&file.files[0];if(!f)return;
+    try{
+      const p=O.store.get('profile',{})||{};
+      p.avatar=await O.compressImage(f,256,0.85);
+      O.store.set('profile',p);
+      O.toast(O.tr('Avatar updated','Аватарка обновлена'),1800);
+      O.bus&&O.bus.emit('profile');
+    }catch(e){O.toast(O.tr('Could not read the image','Не удалось прочитать изображение'))}
+  };
+  file.click();
+}
+
+function editName(){
+  const p=O.store.get('profile',{})||{};
+  O.ask(O.tr('Nickname','Никнейм'),O.tr('Shown in the feed and drawer','Отображается в ленте и меню'),p.name||'',false).then(v=>{
+    if(v==null)return;
+    const name=v.trim();
+    if(!name){O.toast(O.tr('Nickname cannot be empty','Никнейм не может быть пустым'));return}
+    p.name=name;
+    O.store.set('profile',p);
+    O.toast(O.tr('Nickname updated','Никнейм обновлён'),1800);
+    O.bus&&O.bus.emit('profile');
+  });
+}
+
+O.openVoiceSettings=()=>{
+  const speed=O.store.get('ttsSpeed',1);
+  const val=h('span',{class:'mut'},'×'+Number(speed).toFixed(2));
+  const inp=h('input',{type:'range',min:'0.7',max:'1.5',step:'0.05',value:String(speed),style:{width:'100%'}});
+  inp.oninput=()=>{val.textContent='×'+Number(inp.value).toFixed(2)};
+  inp.onchange=()=>{O.store.set('ttsSpeed',Number(inp.value))};
+  const card=h('div',{class:'settings-card'},
+    h('div',{class:'settings-row'},
+      h('div',{class:'settings-row-icon'},O.icon('wave')),
+      h('div',{class:'settings-row-text'},
+        h('b',null,O.tr('Voice of Lira','Голос Лир')),
+        h('span',null,O.tr('Svetlana, Russian neural voice','Светлана, русский нейроголос')))),
+    h('div',{class:'settings-row',style:{flexDirection:'column',alignItems:'stretch',gap:'6px'}},
+      h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
+        h('b',null,O.tr('Speech rate','Скорость речи')),val),
+      inp),
+    h('div',{class:'settings-row'},
+      h('div',{class:'settings-row-icon'},O.icon('play')),
+      h('div',{class:'settings-row-text'},h('b',null,O.tr('Test','Проверить'))),
+      h('button',{class:'btn sm',onclick:()=>{try{OC.ttsSpeak('Привет! Я Лира, твой голосовой ассистент.',O.store.get('ttsSpeed',1))}catch(e){}}},O.icon('play'))));
+  O.sheet(O.tr('Voice','Голос'),card);
+};
+
+function openServerLog(){
+  let text='';
+  try{text=(window.OC&&OC.readLog?OC.readLog():'')||''}catch(e){}
+  O.sheet(O.tr('Server log','Лог сервера'),h('pre',{class:'mono',style:{fontSize:'11px',whiteSpace:'pre-wrap',userSelect:'text',WebkitUserSelect:'text',maxHeight:'60vh',overflow:'auto'}},text||'—'));
+}
+
+function openErrLog(){
+  const rep=(O.errLog&&O.errLog.length)?O.errReport():'—';
+  O.sheet(O.tr('App errors','Ошибки приложения'),h('pre',{class:'mono',style:{fontSize:'11px',whiteSpace:'pre-wrap',userSelect:'text',WebkitUserSelect:'text',maxHeight:'60vh',overflow:'auto'}},rep));
+}
+
+O.openAdminPanel=()=>{
+  const p=O.store.get('profile',{})||{};
+  const prof=O.profile();
+  const ava=h('span',{class:'ava-circle lg'});
+  if(prof.avatar)ava.append(h('img',{src:prof.avatar,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}));
+  else ava.append(O.icon('user'));
+
+  const card=h('div',{class:'settings-card'},
+    h('div',{class:'settings-row profile-row'},
+      ava,
+      h('div',{class:'settings-row-text'},
+        h('b',null,prof.name),
+        h('span',null,O.tr('Administrator profile','Профиль администратора')),
+        h('span',{class:'admin-badge'},O.icon('shield'),O.tr('Admin','Админ')))),
+    O.listRow('pen',O.tr('Change nickname','Сменить никнейм'),p.name||O.tr('Not set','Не задан'),O.icon('chevR'),editName),
+    O.listRow('image',O.tr('Change avatar','Сменить аватарку'),O.tr('Photo from the gallery, compressed','Фото из галереи, сжимается автоматически'),O.icon('chevR'),pickAvatar));
+
+  const voiceCard=h('div',{class:'settings-card'},
+    O.listRow('wave',O.tr('Voice of Lira','Голос Лир'),O.tr('Voice, rate, test','Голос, скорость, проверка'),O.icon('chevR'),()=>O.openVoiceSettings()));
+
+  const sysCard=h('div',{class:'settings-card'},
+    O.listRow('refresh',O.tr('Restart the server','Перезапустить сервер'),O.tr('If the agent stopped responding','Если агент перестал отвечать'),null,()=>{try{OC.restartServer();O.toast(O.tr('Restarting…','Перезапускаю…'),2000)}catch(e){}}),
+    O.listRow('doc',O.tr('Server log','Лог сервера'),O.tr('For troubleshooting','Для разбора проблем'),O.icon('chevR'),openServerLog),
+    O.listRow('bug',O.tr('App errors','Ошибки приложения'),O.tr('Copy or review the report','Посмотреть отчёт'),O.icon('chevR'),openErrLog),
+    O.listRow('out',O.tr('Leave admin mode','Выйти из режима администратора'),O.tr('The plus sign in the feed will hide','Плюс в ленте снова скроется'),null,()=>{
+      O.confirm(O.tr('Leave admin mode?','Выйти из режима администратора?'),O.tr('You can return with 5 taps on your profile.','Вернуться можно: 5 нажатий по своему профилю.'),O.tr('Leave','Выйти'),true).then(ok=>{
+        if(ok){O.store.set('admin',false);s.close();O.toast(O.tr('Admin mode disabled','Режим администратора выключен'),2000)}
+      })}));
+
+  const title=h('div',{class:'admin-sheet-title'},O.icon('shield'),O.tr('Admin panel','Админ-панель'));
+  const s=O.sheet(title,h('div',null,
+    h('div',{class:'admin-hint'},O.tr('Posts in the feed are published from the plus sign on the Feed tab.','Публикации в ленте создаются через плюсик на вкладке «Лента».')),
+    card,voiceCard,sysCard),{full:false});
+};
+})();

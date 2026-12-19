@@ -121,7 +121,7 @@ object EdgeTts {
      * Tries both endpoints; a 403 with a skewed device clock is retried once with the
      * skew learned from the server Date header.
      */
-    fun synthesize(text: String, speed: Float, timeoutMs: Long = 12_000): ByteArray {
+    fun synthesize(text: String, speed: Float, timeoutMs: Long = 7_000): ByteArray {
         val myCancelGen = cancelGen
         val body = ssml(text, speed)
         var lastError: EdgeException? = null

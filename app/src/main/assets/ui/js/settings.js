@@ -87,15 +87,28 @@ O.openSettings=()=>{
   // 1. Profile & Account
   body.append(h('div',{class:'settings-section-title'},O.tr('Profile & Account','Профиль и аккаунт')));
   const profCard=h('div',{class:'settings-card'});
+  const prof=O.profile?O.profile():{name:st.name||'Гость',avatar:''};
+  const avaEl=h('span',{class:'ava-circle'});
+  if(prof.avatar)avaEl.append(h('img',{src:prof.avatar,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}));
+  else avaEl.append(O.icon('user'));
+  const profNameEl=h('b',null,prof.name||st.name||'Гость');
   const profRow=h('div',{class:'settings-row'},
-    h('div',{class:'settings-row-icon'},O.icon('user')),
+    avaEl,
     h('div',{class:'settings-row-text'},
-      h('b',null,st.name||'Гость'),
+      profNameEl,
       h('span',null,st.guest?('Гостевой профиль · ник создан случайно'):(st.user?('Профиль: '+st.user):'Профиль не выбран')),
+      O.isAdmin&&O.isAdmin()?h('span',{class:'admin-badge'},O.icon('shield'),O.tr('Admin','Админ')):null,
       st.guest&&st.pw?h('div',{class:'mut s',style:{display:'flex',alignItems:'center',gap:'6px',marginTop:'4px'}},
         h('span',{class:'mono'},'Пароль: '+st.pw),
         h('button',{class:'ibtn s',onclick:()=>O.native.copy(st.pw)},O.icon('copy'))):null),
     h('button',{class:'btn sm',onclick:async()=>{if(await O.confirm(O.tr('Change profile?','Сменить профиль?'),O.tr('Chats and local files will be preserved.','Чаты и файлы останутся на телефоне и будут доступны при повторном входе.'),O.tr('Change','Сменить')))OC.signOut()}},O.icon('out'),O.tr('Change','Сменить')));
+  // 5 нажатий по своему профилю открывают админку (или включают её впервые).
+  if(O.attachAdminGesture)O.attachAdminGesture(profRow);
+  bus.on('profile',()=>{const p2=O.profile?O.profile():null;if(!p2)return;
+    profNameEl.textContent=p2.name||st.name||'Гость';
+    avaEl.textContent='';
+    if(p2.avatar)avaEl.append(h('img',{src:p2.avatar,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}));
+    else avaEl.append(O.icon('user'));});
   
   const accRow=O.listRow('cloud',O.tr('OpenCode Zen Account','Аккаунт opencode'),'проверяем...',O.icon('chevR'),()=>O.openAccount());
   const accSub=()=>{const sp=accRow.querySelector('.settings-row-text span');if(!sp)return;
@@ -165,6 +178,7 @@ O.openSettings=()=>{
       h('div',{class:'grow'},O.toggleRow('bell',t,d,fl[k]!==false,v=>OC.setFlag(k,v))),
       h('button',{class:'ibtn',style:{marginRight:'12px'},onclick:()=>OC.testSound(kind)},O.icon('play'))));
   });
+  sndCard.append(O.listRow('wave',O.tr('Voice of Lira','Голос Лир'),O.tr('Voice, rate, test','Голос, скорость, проверка'),O.icon('chevR'),()=>O.openVoiceSettings&&O.openVoiceSettings()));
   body.append(sndCard);
 
   // 5. Agents, MCP & Plugins
@@ -192,8 +206,14 @@ O.openSettings=()=>{
   const sysCard=h('div',{class:'settings-card'});
   sysCard.append(
     O.listRow('down',O.tr('Updates','Обновления'),O.tr('OpenCode Mobile & Core Runtime','Приложение и ядро OpenCode (1.x)'),O.icon('chevR'),()=>openUpdates()),
-    O.listRow('shield',O.tr('Permissions','Разрешения'),O.tr('Storage, notifications, background execution','Файлы, уведомления, фон'),O.icon('chevR'),()=>openPerms()),
-    O.listRow('bat',O.tr('Logs & Diagnostics','Совместимость и логи'),O.tr('Safe mode, core runtime restart','Безопасный режим, перезапуск сервера'),O.icon('chevR'),()=>openCompat()),
+    O.listRow('shield',O.tr('Permissions','Разрешения'),O.tr('Storage, notifications, background execution','Файлы, уведомления, фон'),O.icon('chevR'),()=>openPerms()));
+  // Технические утилиты (логи, ошибки, безопасный режим) — только для админа,
+  // чтобы не показывать пользователю отладочный мусор.
+  if(O.isAdmin&&O.isAdmin()){
+    sysCard.append(
+      O.listRow('bat',O.tr('Logs & Diagnostics','Совместимость и логи'),O.tr('Safe mode, core runtime restart','Безопасный режим, перезапуск сервера'),O.icon('chevR'),()=>openCompat()));
+  }
+  sysCard.append(
     O.listRow('info',O.tr('About OpenCode Mobile','О приложении'),'',O.icon('chevR'),()=>openAbout()),
     O.listRow('tg',O.tr('Community & Telegram','Сообщество Telegram'),'t.me/OpenCodeMob',O.icon('chevR'),()=>O.openUrl('https://t.me/OpenCodeMob'))
   );

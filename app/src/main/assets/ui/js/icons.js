@@ -59,7 +59,11 @@ smartphone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01
 monitor:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
 wifiOff:'<path d="M2 2l20 20M8.5 16.5a5 5 0 017 0M5 13a10 10 0 015.2-2.8M19 13a10 10 0 00-2.5-1.8M2 9a15 15 0 015.3-3.1M22 9a15 15 0 00-7.7-3.8M12 20h.01"/>',
 download:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',maximize:'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',sparkles:'<path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3zM5 17l.8 2.2L8 20l-2.2.8L5 23l-.8-2.2L2 20l2.2-.8L5 17z"/>',
-zap:'<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',logo:'<path d="M5 3h14v18H5zM9 7h6v10H9z" fill="currentColor" fill-rule="evenodd" stroke="none"/>'
+zap:'<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',logo:'<path d="M5 3h14v18H5zM9 7h6v10H9z" fill="currentColor" fill-rule="evenodd" stroke="none"/>',
+news:'<path d="M4 5.5A1.5 1.5 0 015.5 4h13A1.5 1.5 0 0120 5.5v13a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18.5z"/><path d="M7.5 8h6M7.5 11.5h9M7.5 15h9" opacity=".85"/><path d="M16 8h.5" opacity=".85"/>',
+phone:'<path d="M5.5 3.5h3l1.7 4.2-2 1.5a12.6 12.6 0 006.6 6.6l1.5-2 4.2 1.7v3a2 2 0 01-2.1 2A16.5 16.5 0 013.5 5.6a2 2 0 012-2.1z"/>',
+lock:'<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/>',
+wave:'<path d="M4 10v4M8 7v10M12 4.5v15M16 7v10M20 10v4"/>'
 };
 O.icon=(n,c)=>{const s=document.createElement('span');s.className='ic'+(c?' '+c:'');
   s.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(I[n]||I.file)+'</svg>';return s};

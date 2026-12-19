@@ -11,6 +11,7 @@
 'use strict';
 var hasDom = typeof window !== 'undefined' && typeof document !== 'undefined';
 var O = hasDom ? (window.OCM = window.OCM || {}) : {};
+var h = hasDom ? O.h : null;   // DOM-конструктор из util.js (уже загружен)
 
 // ---------- pure: tool name -> activity ----------
 var SERVICES = {
@@ -188,6 +189,11 @@ function iconSvg(name) {
 
 var root = null, artEl = null, badgeEl = null, pillEl = null, statusEl = null;
 var videos = [], activeVideo = 0, currentMedia = '', currentState = '', currentLabel = '';
+var ACTLOG = [];               // журнал действий: что Лира делала и когда
+var LOG_ICON = { search: 'search', code: 'code', terminal: 'terminal', files: 'folder',
+  connector: 'plug', helpers: 'helpers', plan: 'list', skill: 'bulb', question: 'help',
+  working: 'wrench', thinking: 'think', speaking: 'wave', listening: 'mic',
+  done: 'check', error: 'alert', retry: 'refresh', loading: 'refresh', idle: 'dot' };
 var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
 var inView = true, covered = false;
 var shownActivity = null, activitySince = 0, activityRawGoneAt = 0;
@@ -207,11 +213,59 @@ function makeThinkFx() {
   return fx;
 }
 
+// Тап по Лире: подробности — что делает сейчас, какие задачи и что уже сделала.
+function openDetails() {
+  if (!O.sheet) return;
+  var S2 = O.S || {};
+  var todos = (S2.sid && S2.todos && S2.todos[S2.sid]) || [];
+  var doneCount = todos.filter(function (x) { return x.status === 'completed'; }).length;
+  var now = Date.now();
+
+  var hero = h('div', { class: 'settings-row', style: { padding: '14px 6px 6px' } },
+    O.icon(LOG_ICON[currentState] || 'dot'),
+    h('div', { class: 'settings-row-text' },
+      h('b', null, 'Лира'),
+      h('span', null, currentLabel || 'На связи')));
+
+  var cards = [h('div', { class: 'settings-card' }, hero)];
+
+  if (todos.length) {
+    var rows = todos.slice(0, 8).map(function (x) {
+      return h('div', { class: 'todo-i' + (x.status === 'completed' ? ' done' : '') },
+        O.icon(x.status === 'completed' ? 'check' : 'chevR'), x.content || x.title || '');
+    });
+    cards.push(h('div', { class: 'settings-card' },
+      h('div', { class: 'settings-row' }, O.icon('list'),
+        h('div', { class: 'settings-row-text' }, h('b', null, 'Задачи ' + doneCount + '/' + todos.length),
+          h('span', null, 'План текущего запроса'))),
+      h('div', { style: { padding: '2px 8px 8px' } }, rows)));
+  }
+
+  if (ACTLOG.length > 1) {
+    var logRows = ACTLOG.slice(1, 12).map(function (x) {
+      return h('div', { class: 'settings-row', style: { padding: '9px 8px' } },
+        O.icon(LOG_ICON[x.state] || 'dot'),
+        h('div', { class: 'settings-row-text' }, h('b', null, x.label),
+          h('span', null, O.ago ? O.ago(x.ts) : '')));
+    });
+    cards.push(h('div', { class: 'settings-card' },
+      h('div', { class: 'settings-row' }, O.icon('list'),
+        h('div', { class: 'settings-row-text' }, h('b', null, 'Что она делала'),
+          h('span', null, 'Последние действия агента'))),
+      h('div', { style: { padding: '2px 8px 8px' } }, logRows)));
+  }
+
+  cards.push(h('p', { class: 'admin-hint' }, 'Лира видит, какие инструменты запускает агент, и показывает это здесь в реальном времени.'));
+  O.sheet('Лира', h('div', null, cards));
+}
+if (typeof O !== 'undefined') O.liryOpenDetails = openDetails;
+
 function build() {
   root = el('div', 'liry');
   root.dataset.state = 'idle';
   root.setAttribute('role', 'img');
   root.setAttribute('aria-label', 'Liry');
+  root.addEventListener('click', function () { openDetails(); });
   var ring = el('div', 'liry-ring');
   var inner = el('div', 'liry-inner');
   var poster = el('img', 'liry-layer liry-poster');
@@ -328,6 +382,8 @@ function applyState(st) {
     currentLabel = label;
     statusEl.textContent = label;
     root.setAttribute('aria-label', 'Liry: ' + label);
+    ACTLOG.unshift({ label: label, state: st.state, ts: Date.now() });
+    if (ACTLOG.length > 40) ACTLOG.pop();
     pillEl.classList.remove('pop'); void pillEl.offsetWidth; pillEl.classList.add('pop');
   }
   showMedia(st.media);
@@ -428,8 +484,12 @@ function mount(top) {
   if (root && root.isConnected) return;
   if (!root) build();
   top.classList.add('liry-top');
-  var statusBtn = top.querySelector('.top-status-btn');
-  if (statusBtn) top.insertBefore(root, statusBtn); else top.appendChild(root);
+  var slot = top.querySelector('.liry-slot');
+  if (slot) slot.appendChild(root);
+  else {
+    var statusBtn = top.querySelector('.top-status-btn');
+    if (statusBtn) top.insertBefore(root, statusBtn); else top.appendChild(root);
+  }
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(function (es) {
       inView = es[0].isIntersecting;

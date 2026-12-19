@@ -83,7 +83,7 @@ object Tts {
 
     // Offline fallback voices in order of preference (female first, to match Светлана);
     // the first one that can be downloaded wins. An already-downloaded voice stays in use.
-    private val VOICES = listOf("vits-piper-ru_RU-irina-medium", "vits-piper-ru_RU-dmitri-medium", "vits-piper-ru_RU-ruslan-medium")
+    private val VOICES = listOf("vits-piper-ru_RU-irina-medium")
     private fun url(m: String) = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$m.tar.bz2"
 
     private class Job(val gen: Int, val id: Int, val text: String, val speed: Float, val counter: AtomicInteger)
@@ -191,6 +191,12 @@ object Tts {
         emitFn = emitter
         appCtx = c.applicationContext
         startThreads()
+        // Прогрев: тихо синтезируем короткое слово, чтобы DNS/TLS/токен были
+        // готовы до первой настоящей фразы — первый ответ звучит быстрее.
+        Thread({
+            try { EdgeTts.synthesize("Да", 1.0f, 6_000); Log.i(TAG, "warmup: Edge ping ok") }
+            catch (e: Throwable) { Log.w(TAG, "warmup: Edge ping failed (${e.message ?: e})") }
+        }, "tts-warmup").start()
         when {
             edgeAvailable() -> statusReadyEdge()
             tts != null -> statusReadyPiper()
@@ -202,6 +208,13 @@ object Tts {
         busy = true
         Thread({
             try {
+                // Миграция: старая установка могла скачать мужской голос
+                // (dmitri/ruslan). Стираем и качаем женский — тембр не «прыгает».
+                val vname = try { voiceFile(c).takeIf { it.exists() }?.readText()?.trim() ?: "" } catch (_: Throwable) { "" }
+                if (vname.contains("dmitri") || vname.contains("ruslan")) {
+                    Log.i(TAG, "prepare: male voice '$vname' found, replacing with the female one")
+                    root(c).deleteRecursively()
+                }
                 if (!isDownloaded(c)) download(c, quiet = true)
                 val d = voiceDir(c) ?: error("Голос не скачан")
                 val problems = voiceProblems(d)
@@ -453,8 +466,8 @@ object Tts {
 
     /** Edge just failed: skip it for a cooldown and announce the honest fallback engine. */
     private fun edgeFailed(e: Throwable) {
-        edgeDownUntil = System.currentTimeMillis() + 90_000
-        Log.e(TAG, "Edge (Светлана) failed (${e.message ?: e}); cooldown 90s, falling back", e)
+        edgeDownUntil = System.currentTimeMillis() + 15_000
+        Log.e(TAG, "Edge (Светлана) failed (${e.message ?: e}); cooldown 15s, falling back", e)
         if (tts != null) statusReadyPiper("Светлана недоступна (нет сети?), работает офлайн-голос")
         // With no Piper, fallbackSpeak announces the system voice itself.
     }
@@ -855,7 +868,9 @@ object Tts {
         try {
             val ruVoices = e.voices?.filter { it.locale?.language == "ru" } ?: emptyList()
             val best = ruVoices.maxByOrNull { score(it) }
-            if (best != null) {
+            // Явно назначаем голос только если он уверенно женский: иначе остаётся
+            // дефолт движка — назначенный «лучший» может оказаться мужским.
+            if (best != null && score(best) > 0) {
                 val res = e.setVoice(best)
                 Log.i(TAG, "system voice: picked '${best.name}' (score=${score(best)}, of ${ruVoices.size} ru voices, setVoice=$res)")
             } else {

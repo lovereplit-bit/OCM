@@ -5,24 +5,35 @@ const wide=()=>innerWidth>=820;
 
 O.tr=(en,ru)=>(O.store.get('lang','ru')==='en'?en:ru);
 
+// Стеклянная навигация: 5 вкладок как в эталоне — Чат, Лента, Файлы, Терминал, Меню.
+const NAV=[
+  ['chat','chat',()=>O.tr('Chat','Чат')],
+  ['news','news',()=>O.tr('Feed','Лента')],
+  ['files','folder',()=>O.tr('Files','Файлы')],
+  ['term','terminal',()=>O.tr('Terminal','Терминал')],
+  ['menu','menu',()=>O.tr('Menu','Меню')]
+];
+
 function build(){
   if(built)return;built=true;
   const app=O.$('#app');
 
-  // Minimal Top Header matching Screenshot 1: Hamburger on left, Tokens badge right next to it, Ghost mascot on right
-  T.menu=h('button',{class:'top-menu-btn',onclick:()=>O.openSessions()},O.icon('menu'));
-  const BOLT_SVG='<svg viewBox="0 0 24 24" width="13" height="13" fill="#71717a" style="display:inline-block;vertical-align:middle;margin-right:3px;"><path d="M13 2L3 14h7v8l11-13h-8l1-7z"/></svg>';
-  T.tokensVal=h('span',{class:'top-tokens-val'},'0 tok');
-  T.tokens=h('button',{class:'top-tokens-btn',style:{display:'none'},title:O.tr('Session Tokens / Context','Токены сессии / Контекст'),onclick:()=>O.openTokensModal()},h('span',{class:'tok-bolt',html:BOLT_SVG}),T.tokensVal);
-  const topLeft=h('div',{class:'top-left-box'},T.menu,T.tokens);
-  T.status=h('button',{class:'top-status-btn',title:O.tr('Server & MCP Status','Статус сервера и MCP'),onclick:()=>O.openStatus()},O.icon('sliders'));
-  const top=h('div',{id:'top'},topLeft,T.status);
+  // Шапка: стеклянные капсулы — меню слева, Лира по центру (liry.js), голос+ещё справа.
+  T.menu=h('button',{class:'top-menu-btn','aria-label':O.tr('Menu','Меню'),onclick:()=>O.openSessions()},O.icon('menu'));
+  const topLeft=h('div',{class:'top-left-box'},T.menu);
+  // скрытый слот для совместимости: liry.js ищет .top-status-btn
+  T.status=h('span',{class:'top-status-btn',style:{display:'none'},'aria-hidden':'true'});
+  T.voice=h('button',{class:'pill-ibtn','aria-label':O.tr('Voice mode','Голосовой режим'),title:O.tr('Voice mode','Голосовой режим'),onclick:()=>O.openVoiceChat&&O.openVoiceChat()},O.icon('wave'));
+  T.more=h('button',{class:'pill-ibtn','aria-label':O.tr('More','Ещё'),title:O.tr('More','Ещё'),onclick:openMore},O.icon('dots'));
+  const topRight=h('div',{class:'top-right-pill'},T.voice,h('span',{class:'pill-sep'}),T.more);
+  const top=h('div',{id:'top',class:'liry-top'},topLeft,h('div',{class:'liry-slot','aria-hidden':'true'}),topRight);
 
   T.banner=h('div',{id:'banner',class:'hide'});
 
-  // Panes
+  // Панели: файлы, чат, лента новостей, боковая (терминал/изменения).
   P.files=h('div',{id:'pane-files',class:'pane'});
   P.chat=h('div',{id:'pane-chat',class:'pane'});
+  P.news=h('div',{id:'pane-news',class:'pane'});
   P.side=h('div',{id:'pane-side',class:'pane'});
 
   SP.term=h('div',{class:'side-pane'});
@@ -31,27 +42,24 @@ function build(){
   SB.changes=h('button',{onclick:()=>O.setTab('changes')},O.tr('Changes','Изменения'));
   P.side.append(h('div',{id:'side-tabs'},SB.term,SB.changes),SP.term,SP.changes);
 
-  const main=h('div',{id:'main'},P.files,P.chat,P.side);
+  const main=h('div',{id:'main'},P.files,P.chat,P.news,P.side);
 
-  // Bottom Pill Bar matching Screenshot 1: Centered [Chat] and [Memory on]
-  let memOn=O.store.get('memory',true);
-  const memLabel=()=>memOn?(O.tr('Memory on','Память вкл')):(O.tr('Memory off','Память выкл'));
-  B.chat=h('button',{class:'bottom-pill active',onclick:()=>O.setTab('chat')},O.icon('chat'),h('span',null,O.tr('Chat','Чат')));
-  B.memTxt=h('span',null,memLabel());
-  B.memory=h('button',{class:'bottom-pill'+(memOn?' active':''),onclick:()=>{
-    memOn=!memOn;
-    O.store.set('memory',memOn);
-    B.memTxt.textContent=memLabel();
-    B.memory.classList.toggle('active',memOn);
-    O.toast(memOn?(O.tr('Memory active: persistent project rules enabled','Память активна: правила и контекст включены')):(O.tr('Memory disabled','Память отключена')),2000);
-  }},O.icon('memory'),B.memTxt);
-
-  const bottomBar=h('div',{id:'bottom-bar'},B.chat,B.memory);
+  // Нижняя стеклянная панель-навигация (LiquidGlass: капля следует за активной вкладкой).
+  B.tabs={};
+  const glassTabs=h('div',{class:'glass-tabs'});
+  glassTabs.setAttribute('data-glass','tabs');
+  NAV.forEach(([id,ic,label])=>{
+    const b=h('button',{class:'glass-tab','aria-label':label(),title:label(),onclick:()=>openTab(id)},
+      O.icon(ic),h('span',{class:'tab-dot'}),h('span',{class:'tab-badge'}));
+    B.tabs[id]=b;glassTabs.append(b);
+  });
+  const bottomBar=h('div',{id:'bottom-bar'},glassTabs);
 
   app.append(top,T.banner,main,bottomBar);
 
   O.filesInit(P.files);
   O.chatInit(P.chat);
+  O.newsInit(P.news);
   O.termInit(SP.term);
   O.changesInit(SP.changes);
 
@@ -63,29 +71,60 @@ function build(){
   updateTop();
 }
 
+function openTab(id){
+  if(id==='menu'){O.playSfx('tab');O.openSessions();return}
+  if(O.getTab()===id)return;
+  O.playSfx('tab');
+  O.setTab(id);
+}
+
+function openMore(){
+  O.playSfx('tab');
+  const items=[];
+  items.push({icon:'server',label:O.tr('Server & MCP status','Статус сервера и MCP'),sub:O.tr('Core, providers, MCP servers','Ядро, провайдеры, MCP-серверы'),fn:()=>O.openStatus()});
+  items.push({icon:'cpu',label:O.tr('Session tokens','Токены сессии'),sub:O.tr('Context usage of this chat','Заполненность контекста чата'),fn:()=>O.openTokensModal()});
+  if(O.openConnectors)items.push({icon:'plug',label:O.tr('Connectors','Коннекторы'),sub:O.tr('GitHub, Magnific, Meshy and more','GitHub, Magnific, Meshy и другие сервисы'),fn:()=>O.openConnectors()});
+  if(O.openThemes)items.push({icon:'palette',label:O.tr('Appearance','Оформление'),sub:O.tr('Theme and accent','Тема и акцент'),fn:()=>O.openThemes()});
+  items.push({icon:'branch',label:O.tr('Changes','Изменения'),sub:O.tr('Session diff and git status','Диффы сессии и статус git'),fn:()=>O.setTab('changes')});
+  items.push({icon:'sliders',label:O.tr('Settings','Настройки'),fn:()=>O.openSettings()});
+  O.actions(O.tr('More','Ещё'),items);
+}
+
+function syncTabs(){
+  if(!B.tabs)return;
+  NAV.forEach(([id])=>{
+    const on=(id===tab)&&id!=='menu';
+    B.tabs[id].classList.toggle('active',on);
+  });
+}
+
 function layout(){
   const app=O.$('#app');
   const w=wide();
   app.dataset.mode=w?'wide':'narrow';
   P.files.classList.toggle('show',!w&&tab==='files');
   P.chat.classList.toggle('show',!w&&tab==='chat');
+  P.news.classList.toggle('show',!w&&tab==='news');
   P.side.classList.toggle('show',!w&&(tab==='term'||tab==='changes'));
   SP.term.classList.toggle('show',sideTab==='term');
   SP.changes.classList.toggle('show',sideTab==='changes');
   SB.term.classList.toggle('on',sideTab==='term');
   SB.changes.classList.toggle('on',sideTab==='changes');
-  if(B.chat)B.chat.classList.toggle('active',tab==='chat');
+  if(B.tabs)B.tabs.chat.classList.toggle('active',tab==='chat');
+  syncTabs();
   if(O.termShown)O.termShown();
 }
 
 O.getTab=()=>tab;
 O.setTab=t=>{
+  if(t!=='news'&&t!=='chat'&&t!=='files'&&t!=='term'&&t!=='changes')return;
   tab=t;
   if(t==='term'||t==='changes')sideTab=t;
   layout();
   if(t==='chat'&&S.sid&&O.markSessionRead)O.markSessionRead(S.sid);
   if(t==='files')O.refreshFiles(false);
   if(t==='changes')O.refreshChanges();
+  if(t==='news'&&O.refreshNews)O.refreshNews();
 };
 
 O.calcSessionTokens=sid=>{
@@ -138,24 +177,21 @@ O.openTokensModal=()=>{
 
 function updateTop(){
   if(!built)return;
-  if(T.tokensVal){
-    const msgs=S.sid?O.visibleMsgs(S.sid):[];
-    const hasStartedChat=!!(S.sid&&msgs.length>0);
-    if(T.tokens)T.tokens.style.display=hasStartedChat?'inline-flex':'none';
-    const tok=O.calcSessionTokens(S.sid);
-    const txt=tok.total>0?(O.fmtK(tok.total)+' tok'):'0 tok';
-    const pct=tok.pct!=null?(' · '+tok.pct+'%'):'';
-    T.tokensVal.textContent=txt+pct;
-  }
-  // Status icon dot/indicator if MCP needs attention
+  // Статус MCP: подсветка кнопки «ещё», если что-то требует внимания.
   const v=Object.values(S.mcp||{});
   const hasErr=v.some(x=>x.status==='failed'||x.status==='needs_auth');
-  if(T.status)T.status.classList.toggle('active',hasErr);
+  if(T.more)T.more.classList.toggle('active',hasErr);
   if(T.menu){
     const anyBusy=(S.sessions||[]).some(x=>O.isSessionBusy&&O.isSessionBusy(x.id));
     const anyUnread=(S.sessions||[]).some(x=>O.hasUnreadMessages&&O.hasUnreadMessages(x.id)>0);
     T.menu.classList.toggle('has-busy',anyBusy);
     T.menu.classList.toggle('has-unread',!anyBusy&&anyUnread);
+  }
+  // Бейдж на вкладке «Чат», когда в другой сессии есть непрочитанное.
+  if(B.tabs&&B.tabs.chat){
+    const unreadHere=S.sid?((O.hasUnreadMessages&&O.hasUnreadMessages(S.sid))>0):false;
+    const badge=B.tabs.chat.querySelector('.tab-badge');
+    if(badge)badge.classList.toggle('show',unreadHere);
   }
 }
 
@@ -227,9 +263,8 @@ O.back=()=>{
 };
 
 
-// Soft two-note chimes (sine + a quiet octave harmonic, slow attack, long
-// exponential decay) instead of a single sliding beep. Quiet on purpose:
-// these play next to the microphone, the native side mutes Google's own cue.
+// Мягкие двухнотные чимы (синус + тихая октава): рядом с микрофоном играем
+// тихо. Родные звуки Google-распознавателя глушатся на нативной стороне.
 O.playSfx=kind=>{
   try{
     const AC=window.AudioContext||window.webkitAudioContext;
@@ -244,7 +279,10 @@ O.playSfx=kind=>{
       'voice-start':[[587.33,0,0.22,0.038],[880.00,0.07,0.32,0.034]],   // D5 -> A5, short rising
       'voice-stop': [[587.33,0,0.20,0.034],[392.00,0.07,0.34,0.032]],   // D5 -> G4, short falling
       'send':       [[523.25,0,0.20,0.030],[783.99,0.06,0.32,0.027]],   // C5 -> G5
-      'error':      [[392.00,0,0.28,0.036],[311.13,0.10,0.46,0.034]]    // G4 -> Eb4
+      'error':      [[392.00,0,0.28,0.036],[311.13,0.10,0.46,0.034]],   // G4 -> Eb4
+      'tab':        [[1244.51,0,0.07,0.016]],                           // короткий тик D#6
+      'post':       [[659.25,0,0.16,0.034],[880.00,0.07,0.20,0.030],[1318.51,0.14,0.34,0.028]], // E5-A5-E6: публикация
+      'unlock':     [[880.00,0,0.14,0.032],[1108.73,0.09,0.18,0.030],[1318.51,0.18,0.42,0.030]] // A5-C#6-E6: админка
     };
     const notes=NOTES[kind];
     if(!notes)return;
