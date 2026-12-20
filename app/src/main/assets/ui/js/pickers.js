@@ -716,8 +716,9 @@ O.openCustomProvider=(parentSheet,editPid)=>{
 // ---- appearance / help ----
 O.openThemes=()=>{
   const th=[
-    ['opencode','Тёмная','#0d0d0f','#a1a1aa'],
-    ['light','Светлая','#f8f8fa','#52525b']
+    ['auto','Авто','#f8f8fa','#131316'],
+    ['light','Светлая','#f8f8fa','#52525b'],
+    ['opencode','Тёмная','#0d0d0f','#a1a1aa']
   ];
   const accents=[
     ['auto','Авто','#a1a1aa'],
@@ -736,11 +737,20 @@ O.openThemes=()=>{
     th.forEach(t=>themeCard.append(O.listRow(
       h('span',{style:{width:'22px',height:'22px',borderRadius:'7px',background:t[2],border:'2.5px solid '+t[3],flex:'none'}}),
       t[1],
-      t[0]==='opencode'?O.tr('Graphite dark palette','Тёмная графитовая палитра'):O.tr('Light neutral palette','Светлая нейтральная палитра'),
+      t[0]==='auto'?O.tr('Light by day, dark at night','Светлая днём, тёмная ночью'):(t[0]==='opencode'?O.tr('Graphite dark palette','Тёмная графитовая палитра'):O.tr('Light neutral palette','Светлая нейтральная палитра')),
       S.opts.theme===t[0]?O.icon('check','ok'):null,
       ()=>{S.opts.theme=t[0];O.saveOpts();draw()}
     )));
     box.append(themeCard);
+
+    box.append(h('div',{class:'grp'},O.tr('Effects','Эффекты')));
+    const fx=h('div',{class:'group-card'});
+    [['glass','star',O.tr('Liquid glass','Жидкое стекло'),O.tr('Blur and highlights on panels','Размытие и блики на панелях')],
+     ['anim','wave',O.tr('Window animations','Анимации окон'),O.tr('Opening, closing, transitions','Открытие, закрытие, переходы')],
+     ['reveal','edit',O.tr('Text reveal','Появление текста'),O.tr('Words fade in as the answer streams','Слова проявляются по мере ответа')],
+     ['aura','cpu',O.tr('Live background','Живой фон'),O.tr('Soft gray shape while the agent works','Серая масса, пока агент работает')]
+    ].forEach(([k,ic,t,sub])=>fx.append(O.toggleRow(ic,t,sub,S.opts[k]!==false,v=>{S.opts[k]=v;O.saveOpts()})));
+    box.append(fx);
 
     box.append(h('div',{class:'grp'},O.tr('Accent Color','Акцентный цвет')));
     const accRow=h('div',{class:'accent-swatches'});

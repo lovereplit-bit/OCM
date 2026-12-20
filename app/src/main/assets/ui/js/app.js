@@ -55,7 +55,9 @@ function build(){
   });
   const bottomBar=h('div',{id:'bottom-bar'},glassTabs);
 
-  app.append(top,T.banner,main,bottomBar);
+  // Живой фон: серая матовая масса в правом нижнем углу, видна только пока агент работает (html[data-busy=1])
+  const aur=h('div',{class:'aur','aria-hidden':'true'},h('i'),h('i'),h('i')),mat=h('div',{class:'mat','aria-hidden':'true'});
+  app.append(aur,mat,top,T.banner,main,bottomBar);
 
   O.filesInit(P.files);
   O.chatInit(P.chat);

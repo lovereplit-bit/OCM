@@ -1,0 +1,295 @@
+/* Liry Code · дизайн-система. Грузится последней и задаёт весь внешний вид приложения.
+   Палитра серо-бело-чёрная; зелёный и красный только там, где несут смысл (строки +/−, статусы).
+   По умолчанию светлая тема, ночью (21:00–07:00) включается тёмная: store.js ставит html[data-theme]. */
+
+/* ---------- шрифты: Onest (кириллица+латиница) и JetBrains Mono, лежат в приложении ---------- */
+@font-face{font-family:'Onest';font-weight:100 900;font-display:swap;src:url(../fonts/onest-cyrillic-wght-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:'Onest';font-weight:100 900;font-display:swap;src:url(../fonts/onest-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'JetBrains Mono';font-weight:500;font-display:swap;src:url(../fonts/jetbrains-mono-cyrillic-500-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:'JetBrains Mono';font-weight:500;font-display:swap;src:url(../fonts/jetbrains-mono-latin-500-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+2212}
+@font-face{font-family:'JetBrains Mono';font-weight:600;font-display:swap;src:url(../fonts/jetbrains-mono-cyrillic-600-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:'JetBrains Mono';font-weight:600;font-display:swap;src:url(../fonts/jetbrains-mono-latin-600-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+2212}
+
+/* ---------- токены ---------- */
+:root{
+  --lc-font:'Onest',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --lc-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --lc-ease:cubic-bezier(.2,.8,.25,1);
+  --lc-spring:cubic-bezier(.2,.9,.25,1.04);
+  --mono:var(--lc-mono);
+}
+html[data-theme="light"]{
+  --lc-t:#131316;--lc-m:#5E5E68;--lc-g:rgba(255,255,255,.62);--lc-gb:rgba(255,255,255,.92);
+  --lc-gs:0 10px 28px rgba(20,20,30,.10);--lc-ch:rgba(19,19,22,.07);--lc-ln:rgba(19,19,22,.1);
+  --lc-pr:#131316;--lc-op:#fff;--lc-ok:#1B8F46;--lc-no:#C42B2B;--lc-sh:rgba(255,255,255,.95);
+  --lc-av:#fff;--lc-scrim:rgba(20,20,30,.22);--lc-panel:rgba(250,250,252,.9);--lc-cd:rgba(255,255,255,.55);
+  --lc-mass:#8C8C96;--lc-user:rgba(19,19,22,.10);
+  --lc-bg:radial-gradient(120% 50% at 12% 0%,#fff 0%,rgba(255,255,255,0) 62%),radial-gradient(90% 40% at 100% 42%,#E7E7EC 0%,rgba(231,231,236,0) 70%),linear-gradient(180deg,#F2F2F5 0%,#DEDEE4 100%);
+  /* старые токены приложения */
+  --bg:#F2F2F5;--bg2:rgba(19,19,22,.05);--bg3:rgba(19,19,22,.08);--card:rgba(255,255,255,.7);--bg-card:rgba(255,255,255,.7);
+  --card-hover:rgba(255,255,255,.9);--sheet:#F7F7F9;--dock-bg:rgba(255,255,255,.75);--toast-bg:#131316;--sw-off:rgba(19,19,22,.18);
+  --pill-bg:rgba(19,19,22,.07);--pill-fg:#131316;--btn-pri-bg:#131316;--btn-pri-fg:#fff;
+  --line:rgba(19,19,22,.09);--line2:rgba(19,19,22,.16);--fg:#131316;--mut:#5E5E68;
+  --ok:#1B8F46;--err:#C42B2B;--add:rgba(27,143,70,.14);--del:rgba(196,43,43,.13);--code:rgba(255,255,255,.55);
+  --gl-bg:#F2F2F5;--gl-bg2:#E9E9EE;--gl-surface:rgba(255,255,255,.62);--gl-surface-2:rgba(255,255,255,.8);--gl-solid:#fff;
+  --gl-fg:#131316;--gl-mut:#5E5E68;--gl-line:rgba(19,19,22,.08);--gl-line2:rgba(19,19,22,.14);
+  --gl-btn-dark:#131316;--gl-btn-dark-fg:#fff;--gl-user-bubble:rgba(19,19,22,.10);--gl-user-bubble-fg:#131316;--gl-assist-bubble:transparent;
+  --gl-blob-1:transparent;--gl-blob-2:transparent;--gl-blob-3:transparent;--gl-danger:#C42B2B;
+}
+html[data-theme="opencode"]{
+  --lc-t:#F2F2F5;--lc-m:#A3A3AE;--lc-g:rgba(46,46,56,.55);--lc-gb:rgba(255,255,255,.14);
+  --lc-gs:0 10px 28px rgba(0,0,0,.45);--lc-ch:rgba(255,255,255,.08);--lc-ln:rgba(255,255,255,.12);
+  --lc-pr:#F2F2F5;--lc-op:#131316;--lc-ok:#4ADE80;--lc-no:#FF7A7A;--lc-sh:rgba(255,255,255,.18);
+  --lc-av:#2C2C34;--lc-scrim:rgba(0,0,0,.45);--lc-panel:rgba(26,26,32,.92);--lc-cd:rgba(0,0,0,.28);
+  --lc-mass:#62626E;--lc-user:rgba(255,255,255,.14);
+  --lc-bg:radial-gradient(120% 50% at 12% 0%,#2B2B33 0%,rgba(43,43,51,0) 62%),radial-gradient(90% 40% at 100% 45%,#1E1E25 0%,rgba(30,30,37,0) 70%),linear-gradient(180deg,#15151A 0%,#0B0B0E 100%);
+  --bg:#0F0F13;--bg2:rgba(255,255,255,.06);--bg3:rgba(255,255,255,.09);--card:rgba(46,46,56,.5);--bg-card:rgba(46,46,56,.5);
+  --card-hover:rgba(60,60,72,.6);--sheet:#1A1A20;--dock-bg:rgba(36,36,44,.75);--toast-bg:#2C2C34;--sw-off:rgba(255,255,255,.18);
+  --pill-bg:rgba(255,255,255,.09);--pill-fg:#F2F2F5;--btn-pri-bg:#F2F2F5;--btn-pri-fg:#131316;
+  --line:rgba(255,255,255,.1);--line2:rgba(255,255,255,.18);--fg:#F2F2F5;--mut:#A3A3AE;
+  --ok:#4ADE80;--err:#FF7A7A;--add:rgba(74,222,128,.14);--del:rgba(255,122,122,.14);--code:rgba(0,0,0,.28);
+  --gl-bg:#0F0F13;--gl-bg2:#15151A;--gl-surface:rgba(46,46,56,.55);--gl-surface-2:rgba(46,46,56,.72);--gl-solid:#1E1E25;
+  --gl-fg:#F2F2F5;--gl-mut:#A3A3AE;--gl-line:rgba(255,255,255,.1);--gl-line2:rgba(255,255,255,.18);
+  --gl-btn-dark:#F2F2F5;--gl-btn-dark-fg:#131316;--gl-user-bubble:rgba(255,255,255,.14);--gl-user-bubble-fg:#F2F2F5;--gl-assist-bubble:transparent;
+  --gl-blob-1:transparent;--gl-blob-2:transparent;--gl-blob-3:transparent;--gl-danger:#FF7A7A;
+}
+
+html,body{font-family:var(--lc-font);color:var(--lc-t);-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font-family:inherit}
+code,pre,kbd,samp,.mono{font-family:var(--lc-mono)}
+#app{background:var(--lc-bg) !important;background-attachment:fixed !important;isolation:isolate}
+body{background:var(--bg)}
+
+/* ---------- стекло ---------- */
+.lc-gl,.top-menu-btn,.top-right-pill,.glass-tabs,.cbox,.go-card,.news-card,.glass-card{
+  background:var(--lc-g) !important;border:1px solid var(--lc-gb) !important;
+  box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh) !important;
+  -webkit-backdrop-filter:blur(22px) saturate(1.5) !important;backdrop-filter:blur(22px) saturate(1.5) !important}
+html[data-lcg="off"] .lc-gl,html[data-lcg="off"] .top-menu-btn,html[data-lcg="off"] .top-right-pill,html[data-lcg="off"] .glass-tabs,html[data-lcg="off"] .cbox{
+  -webkit-backdrop-filter:none !important;backdrop-filter:none !important;background:var(--lc-panel) !important}
+
+/* ---------- живой фон: серая масса в правом нижнем углу, пока агент работает ---------- */
+.aur,.mat{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0;opacity:0;visibility:hidden;transition:opacity .9s ease,visibility 0s .9s}
+html[data-busy="1"][data-aura="on"] .aur,html[data-busy="1"][data-aura="on"] .mat{opacity:1;visibility:visible;transition:opacity .9s ease}
+.aur i{position:absolute;display:block;background:var(--lc-mass);filter:blur(48px);will-change:transform}
+.aur i:nth-child(1){right:-130px;bottom:-140px;width:400px;height:380px;opacity:.85;border-radius:42% 58% 63% 37%/45% 35% 65% 55%;animation:lcM1 9s ease-in-out infinite alternate}
+.aur i:nth-child(2){left:-30px;bottom:-170px;width:260px;height:220px;opacity:.55;border-radius:58% 42% 40% 60%/55% 60% 40% 45%;animation:lcM2 12s ease-in-out infinite alternate}
+.aur i:nth-child(3){right:10px;bottom:20px;width:200px;height:240px;opacity:.6;border-radius:50% 50% 38% 62%/40% 55% 45% 60%;animation:lcM3 7.5s ease-in-out infinite alternate}
+html[data-theme="opencode"] .aur:before{content:'';position:absolute;left:-90px;top:-70px;width:380px;height:320px;border-radius:50%;background:#3A3A45;opacity:.5;filter:blur(72px);animation:lcM4 15s ease-in-out infinite alternate}
+.mat{background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(26px) saturate(1.1);backdrop-filter:blur(26px) saturate(1.1)}
+html[data-theme="opencode"] .mat{background:rgba(255,255,255,.03);-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px)}
+@keyframes lcM1{0%{transform:translate(0,0) scale(1);border-radius:42% 58% 63% 37%/45% 35% 65% 55%}50%{transform:translate(-70px,-34px) scale(1.12,.94);border-radius:60% 40% 38% 62%/62% 48% 52% 38%}100%{transform:translate(-120px,-12px) scale(.96,1.1);border-radius:36% 64% 52% 48%/40% 62% 38% 60%}}
+@keyframes lcM2{0%{transform:translate(0,0) scale(.9)}50%{transform:translate(70px,-34px) scale(1.15,.9)}100%{transform:translate(150px,-8px) scale(1,1.1)}}
+@keyframes lcM3{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-26px,-50px) scale(1.15,.92)}100%{transform:translate(16px,-14px) scale(.9,1.12)}}
+@keyframes lcM4{to{transform:translate(70px,60px) scale(1.15)}}
+#top,#main,#bottom-bar,#banner{position:relative;z-index:1}
+
+/* ---------- шапка: круглая кнопка меню, Лири по центру, стеклянная пилюля справа ---------- */
+#top.liry-top{min-height:120px;padding:14px 16px 0;align-items:flex-start;background:transparent !important}
+.top-menu-btn{width:46px;height:46px;border-radius:50% !important;display:grid;place-items:center;padding:0;color:var(--lc-t)}
+.top-right-pill{height:46px;border-radius:999px !important;padding:0 6px;display:flex;align-items:center}
+.top-right-pill .pill-ibtn{width:40px;height:40px;border-radius:50% !important;background:transparent !important;color:var(--lc-t);box-shadow:none !important}
+.top-right-pill .pill-sep{width:1px;height:20px;background:var(--lc-ln)}
+.liry-slot{position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:3}
+.liry{display:flex;flex-direction:column;align-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.liry-ring{width:68px;height:68px;border-radius:50%;padding:0;border:3px solid var(--lc-av) !important;background:var(--lc-av);box-shadow:0 8px 22px rgba(20,20,30,.2) !important;animation:none !important;position:relative;overflow:hidden}
+.liry-ring::before,.liry-ring::after{display:none !important}
+.liry-inner{width:100%;height:100%;border-radius:50%;overflow:hidden}
+.liry-badge,.liry-think-fx{display:none !important}
+.liry-pill{margin-top:-13px !important;padding:5px 13px !important;border-radius:999px !important;font:600 12.5px var(--lc-font) !important;white-space:nowrap;display:flex;gap:7px;align-items:center;color:var(--lc-t) !important;
+  background:var(--lc-g) !important;border:1px solid var(--lc-gb) !important;box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh) !important;-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);position:relative;z-index:2}
+.liry-pill::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--lc-ok);flex:none}
+.liry[data-state="error"] .liry-pill::before{background:var(--lc-no)}
+.liry[data-state="idle"] .liry-pill::before{background:var(--lc-ok)}
+.liry-sep{display:none}
+.liry-name{font-weight:650}
+.liry-status{color:var(--lc-m);font-weight:500;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.liry:active .liry-ring{transform:scale(.96)}
+.liry-ring{transition:transform .25s var(--lc-spring)}
+
+/* ---------- нижняя навигация: активная вкладка — тёмный круг ---------- */
+#bottom-bar{padding:0 16px calc(env(safe-area-inset-bottom,0px) + 18px) !important}
+.glass-tabs{height:68px;border-radius:999px !important;padding:0 8px !important;align-items:center;justify-content:space-around;max-width:none}
+.glass-tab{flex:0 0 56px !important;width:56px;height:52px !important;border-radius:999px !important;color:var(--lc-m) !important;transition:background .3s var(--lc-ease),color .3s,transform .3s var(--lc-spring) !important}
+.glass-tab.active{background:var(--lc-pr) !important;color:var(--lc-op) !important;box-shadow:0 6px 16px rgba(20,20,30,.22);transform:scale(1.04)}
+.glass-tab.active::before,.glass-tab .tab-dot{display:none !important}
+.glass-tab .tab-badge{border-color:var(--lc-op)}
+
+/* ---------- чат: сообщения как в мессенджере ---------- */
+#msgs{padding:34px 16px 24px !important}
+.msg{margin:0 0 12px !important}
+.msg.user .m-body{max-width:80%;background:var(--lc-user) !important;color:var(--lc-t) !important;border:0 !important;box-shadow:none !important;
+  border-radius:22px !important;padding:12px 16px !important;font-size:15px;line-height:1.4}
+.msg.assistant .m-body{background:transparent !important;border:0 !important;box-shadow:none !important;padding:2px 6px 0 !important;max-width:100%}
+.msg.assistant .p-text{font-size:16.5px;line-height:1.6;letter-spacing:-.005em;color:var(--lc-t)}
+.msg.assistant .p-text p{margin:0 0 10px}
+.msg.assistant .p-text b,.msg.assistant .p-text strong{font-weight:650}
+.p-text pre,.codeblock{border-radius:18px !important;background:var(--lc-cd) !important;border:1px solid var(--lc-ln) !important;overflow:hidden}
+.p-text pre code,.codeblock code{font:13px/1.55 var(--lc-mono)}
+.part.tool-hidden{display:none !important}
+.tool-media-box{display:flex;flex-direction:column;gap:8px;margin:6px 0}
+.m-meta{color:var(--lc-m)}
+
+/* слова проявляются по очереди */
+.w{display:inline-block;opacity:0;filter:blur(7px);transform:translateY(6px);animation:lcWord .55s var(--lc-ease) forwards;animation-delay:calc(var(--i,0)*42ms)}
+@keyframes lcWord{to{opacity:1;filter:none;transform:none}}
+html[data-anim="off"] .w{animation:none;opacity:1;filter:none;transform:none}
+
+/* серая строка статуса под ответом */
+.st-line{align-self:flex-start;display:flex;align-items:center;gap:8px;margin:6px 0 0 0;font-size:13px;color:var(--lc-m);cursor:pointer;-webkit-tap-highlight-color:transparent;min-height:22px}
+.st-dot{width:6px;height:6px;border-radius:50%;background:var(--lc-m);display:block;flex:none}
+.st-t{font-weight:500}
+.st-d{font-family:var(--lc-mono);font-size:12px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-line[data-kind="ok"] .st-dot{background:var(--lc-ok)}
+.st-line[data-kind="err"] .st-dot{background:var(--lc-no)}
+.st-line[data-kind="err"] .st-t{color:var(--lc-no)}
+.st-line.live .st-t{animation:lcPulse 2.2s ease-in-out infinite}
+.st-line.live .st-dot{animation:lcPulse 1.1s ease-in-out infinite;background:var(--lc-m)}
+.st-line.swap .st-t,.st-line.swap .st-d{animation:lcSwap .5s var(--lc-ease)}
+.st-c{display:inline-flex;gap:7px;margin-left:2px}
+.st-c .diff-stat-val{font:600 12.5px var(--lc-mono)}
+.diff-stat-val.add{color:var(--lc-ok)}
+.diff-stat-val.del{color:var(--lc-no)}
+@keyframes lcPulse{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes lcSwap{0%{opacity:0;transform:translateY(5px);filter:blur(3px)}100%{opacity:1;transform:none;filter:none}}
+
+/* ---------- хаб ---------- */
+.hub-title{font:700 34px var(--lc-font);letter-spacing:-.02em;color:var(--lc-t);text-align:center}
+.watermark-box{display:flex;align-items:center;justify-content:center;opacity:1}
+
+/* ---------- композер в два ряда ---------- */
+#composer{padding:0 16px 8px !important}
+.cbox{border-radius:30px !important;padding:14px 14px 12px 18px !important;transform:none !important}
+.cbox textarea{font-size:15.5px !important;color:var(--lc-t);padding:2px 0 12px !important}
+.cbox textarea::placeholder{color:var(--lc-m)}
+.cbar-row{display:flex !important;flex-wrap:wrap;align-items:center;gap:8px !important}
+.cbar-left,.cbar-right{display:contents !important}
+.cbar-row::before{content:'';order:3;flex:0 0 100%;height:0}
+.cbar-row .agent-pill{order:1;flex:0 0 auto;max-width:42%}
+.cbar-row .model-pill{order:2;flex:1 1 0;min-width:0;justify-content:space-between}
+.cbar-row .agent-pill span,.cbar-row .model-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:none !important}
+.cbar-row .attach-btn{order:4}.cbar-row .mic-btn{order:5;margin-left:auto}.cbar-row .vc-entry{order:6}.cbar-row #send{order:7}
+.hud-pill{height:36px !important;border-radius:999px !important;padding:0 12px !important;background:var(--lc-ch) !important;border:0 !important;color:var(--lc-t) !important;font:600 13px var(--lc-font) !important}
+.attach-btn,.hud-icon-btn,.mic-btn,.vc-entry{width:42px !important;height:42px !important;border-radius:50% !important;background:var(--lc-ch) !important;color:var(--lc-t) !important;border:0 !important;transition:transform .25s var(--lc-spring),background .2s !important}
+#send{width:42px !important;height:42px !important;border-radius:50% !important;background:var(--lc-pr) !important;color:var(--lc-op) !important;border:0 !important;transition:transform .25s var(--lc-spring)}
+.attach-btn:active,.hud-icon-btn:active,.mic-btn:active,.vc-entry:active,#send:active{transform:scale(.88)}
+.status-line{color:var(--lc-m)}
+
+/* ---------- окна и меню: стеклянные панели, открываются как окна ---------- */
+.sh-back{background:var(--lc-scrim) !important;transition:opacity .3s ease !important}
+.sheet{background:var(--lc-panel) !important;-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);
+  border:1px solid var(--lc-gb) !important;border-radius:36px !important;box-shadow:0 30px 80px rgba(0,0,0,.28) !important;
+  left:10px !important;right:10px !important;bottom:10px !important;width:auto !important;max-width:none}
+.sheet.full{top:10px !important}
+.sheet.drawer{left:10px !important;top:10px !important;bottom:10px !important;right:auto !important;width:min(322px,calc(100vw - 48px)) !important;transform:translateX(-112%)}
+.sh-root.on .sheet{animation:lcWin .46s var(--lc-spring) both;transform-origin:50% 100%}
+.sh-root.on .sheet.drawer{animation:lcDrawer .5s var(--lc-spring) both;transform-origin:0 50%}
+@keyframes lcWin{from{opacity:0;transform:scale(.9) translateY(18px);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
+@keyframes lcDrawer{from{opacity:0;transform:translateX(-40px) scale(.94);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+html[data-anim="off"] .sh-root.on .sheet{animation:none}
+.sheet .sh-h{border-bottom:0 !important}
+.sheet .sh-h b,.sheet h2,.sheet h3{letter-spacing:-.01em}
+.grab,.sh-grab{background:var(--lc-ln) !important}
+
+/* строки и карточки настроек */
+.settings-card,.settings-group{background:var(--lc-cd) !important;border:1px solid var(--lc-ln) !important;border-radius:24px !important;box-shadow:none !important}
+.settings-row{border-color:var(--lc-ln) !important}
+.settings-row .ic,.settings-row>svg{color:var(--lc-t)}
+.btn,.btn.pri{border-radius:999px !important;font:600 15px var(--lc-font) !important}
+.btn.pri{background:var(--lc-pr) !important;color:var(--lc-op) !important;border:0 !important}
+.btn:not(.pri):not(.danger){background:var(--lc-ch);color:var(--lc-t);border:0}
+input[type=text],input[type=email],input[type=password],input[type=url],input:not([type]),select,textarea.inp{
+  background:var(--lc-ch);border:1px solid transparent;border-radius:16px;color:var(--lc-t)}
+input:focus,select:focus{border-color:var(--lc-ln);outline:none}
+.switch,.sw{--on:var(--lc-pr)}
+.toast{border-radius:999px !important;background:var(--lc-pr) !important;color:var(--lc-op) !important;font-weight:600}
+
+/* ---------- «Что делает Лири»: окно вытекает сверху из пилюли ---------- */
+.lc-drop-root{position:fixed;inset:0;z-index:1500}
+.lc-scrim{position:absolute;inset:0;background:var(--lc-scrim);animation:lcFade .3s ease both}
+.lc-drop-root.out .lc-scrim{animation:lcFadeOut .3s ease both}
+.lc-sheet{position:absolute;left:10px;right:10px;top:10px;max-height:calc(100% - 20px);overflow:auto;padding:10px 20px 20px;border-radius:36px;color:var(--lc-t);
+  background:var(--lc-panel);-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);border:1px solid var(--lc-gb);box-shadow:0 30px 80px rgba(0,0,0,.28)}
+.lc-drop{transform-origin:50% 0;animation:lcDrop .95s cubic-bezier(.22,.9,.28,1) both;overflow:hidden}
+.lc-drop::after{content:'';position:absolute;left:-20%;right:-20%;top:0;height:46%;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0));transform:translateY(-120%);animation:lcGlint 1.1s .25s ease-out both;border-radius:50%}
+html[data-theme="opencode"] .lc-drop::after{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0))}
+.lc-drop>*{animation:lcRise .55s .42s var(--lc-ease) both}
+.lc-drop-root.out .lc-drop{animation:lcDropOut .32s ease-in both}
+.lc-drop-root.out .lc-drop>*{animation:none}
+.lc-grab{width:42px;height:5px;border-radius:3px;background:var(--lc-ln);margin:0 auto 14px}
+.lc-dhead{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.lc-dava{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--lc-av);background:var(--lc-av)}
+.lc-dht{flex:1;min-width:0}
+.lc-dcap{font-size:13px;font-weight:600;color:var(--lc-m)}
+.lc-dnow{font-size:24px;font-weight:700;line-height:1.15;letter-spacing:-.01em}
+.shim{background:linear-gradient(90deg,var(--lc-m) 0%,var(--lc-t) 45%,var(--lc-m) 90%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lcShim 2.4s linear infinite}
+.lc-dx{width:38px;height:38px;border-radius:50%;border:0;background:var(--lc-ch);color:var(--lc-t);display:grid;place-items:center;padding:0}
+.lc-dx svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.lc-seg{display:flex;gap:5px;margin:14px 0 4px}
+.lc-seg i{flex:1;height:5px;border-radius:3px;background:var(--lc-ln)}
+.lc-seg i.d{background:var(--lc-pr)}
+.lc-seg i.n{background:linear-gradient(90deg,var(--lc-pr) 50%,var(--lc-ln) 50%);background-size:200% 100%;animation:lcFill 2.4s ease-in-out infinite alternate}
+.lc-dmeta{font-size:12.5px;color:var(--lc-m);margin-bottom:8px}
+.lc-tl{position:relative;padding-left:36px;margin-top:4px}
+.lc-tl::before{content:'';position:absolute;left:11px;top:16px;bottom:16px;width:2px;border-radius:1px;background:var(--lc-ln)}
+.lc-step{position:relative;padding:11px 0;animation:lcRise .5s var(--lc-ease) both;animation-delay:calc(.55s + var(--k,0)*.07s)}
+.lc-step.todo{opacity:.6}
+.lc-nd{position:absolute;left:-36px;top:12px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box}
+.lc-nd.done{background:var(--lc-pr);color:var(--lc-op)}
+.lc-nd svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.lc-nd.now{border:2px solid var(--lc-pr);background:var(--lc-panel)}
+.lc-nd.now::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--lc-pr);animation:lcPing 1.6s ease-in-out infinite}
+.lc-nd.todo{border:2px solid var(--lc-ln);background:var(--lc-panel)}
+.lc-sttl{font-size:16px;font-weight:600}
+.lc-ssub{font:500 12.5px var(--lc-mono);color:var(--lc-m);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lc-dfoot{display:flex;gap:10px;margin-top:14px;position:sticky;bottom:0}
+.lc-btn{flex:1;height:52px;border-radius:999px;border:0;font:600 16px var(--lc-font);background:var(--lc-pr);color:var(--lc-op);cursor:pointer}
+.lc-btn.s{background:var(--lc-ch);color:var(--lc-t)}
+@keyframes lcDrop{
+ 0%{opacity:0;transform:translateY(-4px) scale(.2,.06);border-radius:999px;filter:blur(10px)}
+ 18%{opacity:1;transform:translateY(0) scale(.3,.085);border-radius:999px;filter:blur(4px)}
+ 46%{transform:translateY(0) scale(.82,.62);border-radius:60px;filter:blur(2px)}
+ 64%{transform:scale(.97,1.05);border-radius:42px;filter:blur(.6px)}
+ 82%{transform:scale(1.012,.99);filter:none}
+ 100%{transform:none;border-radius:36px;filter:none}}
+@keyframes lcDropOut{to{opacity:0;transform:translateY(-14px) scale(.94,.9);filter:blur(8px)}}
+@keyframes lcGlint{from{transform:translateY(-120%)}to{transform:translateY(260%)}}
+@keyframes lcRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes lcFade{from{opacity:0}to{opacity:1}}
+@keyframes lcFadeOut{to{opacity:0}}
+@keyframes lcShim{from{background-position:120% 0}to{background-position:-100% 0}}
+@keyframes lcFill{from{background-position:100% 0}to{background-position:0 0}}
+@keyframes lcPing{0%,100%{transform:scale(.7);opacity:.6}50%{transform:scale(1);opacity:1}}
+
+@media (prefers-reduced-motion:reduce){
+  .aur i,.aur:before,.st-line.live .st-t,.st-line.live .st-dot,.lc-drop,.lc-drop::after,.lc-drop>*,.lc-step,.lc-nd.now::after,.shim,.lc-seg i.n,.w{animation:none !important}
+  .w{opacity:1;filter:none;transform:none}.shim{color:var(--lc-t);background:none}
+}
+
+/* ---------- ответ агента без рамок и карточек ---------- */
+.msg.assistant .m-body > .part.p-text,
+.msg.assistant .m-body > .part.think,
+.msg.assistant .m-body > .part:not(.p-text):not(.think){
+  background:transparent !important;border:0 !important;box-shadow:none !important;border-radius:0 !important;
+  -webkit-backdrop-filter:none !important;backdrop-filter:none !important;padding:0 6px !important}
+.msg.assistant .m-body > .part.think{padding:0 !important}
+.part.think details{background:var(--lc-ch) !important;border:0 !important;border-radius:16px !important}
+.part.think summary{color:var(--lc-m) !important;font-size:13px;padding:9px 12px}
+.msg{animation:lcMsgIn .4s var(--lc-ease) both !important}
+html[data-anim="off"] .msg{animation:none !important}
+@keyframes lcMsgIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+.msg.user .m-body{box-shadow:none !important}
+.empty{padding-top:24px}
+
+/* как на макете: под ответом только серая строка статуса; служебная строка (копировать, ответвить…) открывается тапом по сообщению */
+.m-meta{display:none !important}
+.msg.meta-open .m-meta{display:flex !important;animation:lcRise .3s var(--lc-ease) both}
+.msg.assistant .m-body > .part.think{display:none !important}
+.st-line[data-kind="idle"] .st-dot{background:var(--lc-m);opacity:.5}
+.aur i:nth-child(1){opacity:1;width:460px;height:430px}
+.aur i:nth-child(2){opacity:.7}.aur i:nth-child(3){opacity:.8}
+
+/* ход мыслей показывается только в окне «Что делает Лири» */
+.lc-think{margin:12px 0 2px;padding:12px 14px;border-radius:18px;background:var(--lc-ch);font-size:13.5px;line-height:1.5;color:var(--lc-m);max-height:132px;overflow:hidden;position:relative;
+  -webkit-mask-image:linear-gradient(180deg,#000 62%,transparent);mask-image:linear-gradient(180deg,#000 62%,transparent)}
+.lc-think b{display:block;font-size:11.5px;letter-spacing:.09em;font-weight:700;margin-bottom:4px;color:var(--lc-t);opacity:.7}
