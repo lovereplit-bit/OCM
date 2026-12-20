@@ -11,7 +11,7 @@ const NAV=[
   ['news','news',()=>O.tr('Feed','Лента')],
   ['files','folder',()=>O.tr('Files','Файлы')],
   ['term','terminal',()=>O.tr('Terminal','Терминал')],
-  ['menu','menu',()=>O.tr('Menu','Меню')]
+  ['changes','branch',()=>O.tr('Changes','Изменения')]
 ];
 
 function build(){
@@ -95,7 +95,7 @@ function openMore(){
 function syncTabs(){
   if(!B.tabs)return;
   NAV.forEach(([id])=>{
-    const on=(id===tab)&&id!=='menu';
+    const on=(id===tab);
     B.tabs[id].classList.toggle('active',on);
   });
 }

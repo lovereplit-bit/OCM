@@ -73,10 +73,10 @@ try:
     chk('feed title rendered',pg.query_selector('#pane-news .news-title') is not None)
     chk('plus hidden for non-admin',pg.eval_on_selector('.news-plus','el=>getComputedStyle(el).display==="none"'))
 
-    # 4. Admin: 5 taps on the profile row in settings unlock the panel
-    pg.evaluate("OCM.openSettings()")
-    pg.wait_for_selector('.sh-root.on .profile-row',timeout=4000)
-    row=pg.query_selector('.sh-root.on .profile-row')
+    # 4. Admin: 5 taps on the profile card in the drawer unlock the panel
+    pg.evaluate("OCM.openSessions()")
+    pg.wait_for_selector('.sh-root.on .lcd-prof',timeout=4000)
+    row=pg.query_selector('.sh-root.on .lcd-prof')
     for _ in range(5):
         pg.evaluate("el=>el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))",row)
         pg.wait_for_timeout(70)
@@ -101,10 +101,10 @@ try:
     # 6. Drawer: profile chip and feed item
     close_sheets(pg)
     pg.evaluate("OCM.openSessions()")
-    pg.wait_for_selector('.sh-root.on .drawer-nav-item',timeout=4000)
-    drawer=pg.inner_text('.sh-root.on .sheet')
-    chk('drawer has feed item','Лента' in drawer or 'Feed' in drawer)
-    chk('drawer has profile chip',pg.query_selector('.sh-root .profile-row') is not None)
+    pg.wait_for_selector('.sh-root.on .lcd-it',timeout=4000)
+    chk('drawer lists chats grouped by day',pg.locator('.sh-root.on .lcd-dl').count()>=1)
+    chk('drawer has search and new-chat button',pg.query_selector('.sh-root.on .lcd-q') is not None and pg.query_selector('.sh-root.on .lcd-plus') is not None)
+    chk('drawer has profile chip',pg.query_selector('.sh-root .lcd-prof') is not None)
     close_sheets(pg)
 
     # 7. Voice screen opens over the app

@@ -56,7 +56,7 @@ O.sheet=(title,body,opts)=>{opts=opts||{};
   const api={};
   api.close=()=>{if(!api.root.isConnected)return;api.root.classList.remove('on');setTimeout(()=>{if(api.root.isConnected)api.root.remove()},260);const i=stack.indexOf(api);if(i>=0)stack.splice(i,1);opts.onClose&&opts.onClose()};
   
-  const handle=(!opts.drawer&&!opts.full)?h('div',{class:'sh-drag-handle'}):null;
+  const handle=(!opts.drawer&&!opts.full&&!opts.bare)?h('div',{class:'sh-drag-handle'}):null;
   const header=opts.hud
     ?h('div',{class:'sh-header-row'},
         h('button',{class:'sh-close-btn',onclick:api.close},O.icon('x')),
@@ -67,8 +67,8 @@ O.sheet=(title,body,opts)=>{opts=opts||{};
         h('b',{class:'grow'},title),
         opts.actions||null);
 
-  const box=h('div',{class:'sheet'+(opts.full?' full':'')+(opts.drawer?' drawer':'')},
-    handle,header,h('div',{class:'sh-b'},body));
+  const box=h('div',{class:'sheet'+(opts.full?' full':'')+(opts.drawer?' drawer':'')+(opts.bare?' bare':'')+(opts.page?' page':'')},
+    handle,opts.bare?null:header,h('div',{class:'sh-b'},body));
   api.root=h('div',{class:'sh-root'},h('div',{class:'sh-back',onclick:api.close}),box);
   api.box=box;api.body=box.querySelector('.sh-b');
   // scrolled content fades into the sheet color under the header instead of being cut by a hard line
