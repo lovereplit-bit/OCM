@@ -205,7 +205,7 @@ O.openSettings=()=>{
   body.append(h('div',{class:'settings-section-title'},O.tr('System & Application','Система и приложение')));
   const sysCard=h('div',{class:'settings-card'});
   sysCard.append(
-    O.listRow('down',O.tr('Updates','Обновления'),O.tr('OpenCode Mobile & Core Runtime','Приложение и ядро OpenCode (1.x)'),O.icon('chevR'),()=>openUpdates()),
+    O.listRow('down',O.tr('Updates','Обновления'),O.tr('Liry Code & Core Runtime','Приложение и ядро OpenCode (1.x)'),O.icon('chevR'),()=>openUpdates()),
     O.listRow('shield',O.tr('Permissions','Разрешения'),O.tr('Storage, notifications, background execution','Файлы, уведомления, фон'),O.icon('chevR'),()=>openPerms()));
   // Технические утилиты (логи, ошибки, безопасный режим) — только для админа,
   // чтобы не показывать пользователю отладочный мусор.
@@ -214,7 +214,7 @@ O.openSettings=()=>{
       O.listRow('bat',O.tr('Logs & Diagnostics','Совместимость и логи'),O.tr('Safe mode, core runtime restart','Безопасный режим, перезапуск сервера'),O.icon('chevR'),()=>openCompat()));
   }
   sysCard.append(
-    O.listRow('info',O.tr('About OpenCode Mobile','О приложении'),'',O.icon('chevR'),()=>openAbout()),
+    O.listRow('info',O.tr('About Liry Code','О приложении'),'',O.icon('chevR'),()=>openAbout()),
     O.listRow('tg',O.tr('Community & Telegram','Сообщество Telegram'),'t.me/OpenCodeMob',O.icon('chevR'),()=>O.openUrl('https://t.me/OpenCodeMob'))
   );
   body.append(sysCard);
@@ -456,7 +456,7 @@ function openCompat(){const fl=O.native.state().flags||{};
         h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{O.native.copy(t||'');O.toast('Отчёт скопирован',1200)}},O.icon('copy'),'Скопировать отчёт')))}},O.icon('bug'),'Ошибки приложения')))}
 function openAbout(){const st=O.native.state();
   sub('О приложении',h('div',null,h('div',{class:'center',style:{minHeight:0,padding:'16px 0'}},O.logo(40),h('b',{style:{fontSize:'20px'}},'OpenCode'),h('div',{class:'mut'},'Версия '+st.version),h('div',{class:'mut s'},'Ядро '+(st.core||'неизвестно')+' (1.x)')),
-    h('div',{class:'note'},'OpenCode Mobile упаковывает CLI OpenCode 1.x (лицензия MIT) в Android-приложение. Оно создано не командой OpenCode и никак с ней не связано.'),
+    h('div',{class:'note'},'Liry Code упаковывает CLI OpenCode 1.x (лицензия MIT) в Android-приложение. Оно создано не командой OpenCode и никак с ней не связано.'),
     h('button',{class:'btn wide',style:{marginTop:'12px'},onclick:()=>O.openUrl('https://t.me/OpenCodeMob')},O.icon('tg'),'t.me/OpenCodeMob')))}
 O.on('signedout',()=>location.reload());
 
@@ -757,9 +757,9 @@ O.getActiveJailbreak=()=>{
   return jbs[0]||null;
 };
 
-const BASE_SYSTEM_INSTRUCTIONS = `# OpenCode Mobile Environment & Instructions (v2.3.1)
+const BASE_SYSTEM_INSTRUCTIONS = `# Liry Code Environment & Instructions (v2.3.1)
 
-You are running inside **OpenCode Mobile** directly on native Android (ARM64 / aarch64 architecture).
+You are running inside **Liry Code** directly on native Android (ARM64 / aarch64 architecture).
 You have full access to a complete Linux userspace environment, terminal tools, and native Android integrations.
 
 ## 1. Environment & Architecture
@@ -777,7 +777,7 @@ Whenever the user asks you to open, launch, or switch to an app:
    \`<button data-action="open_app" data-target="<app_name>">Открыть <app_name></button>\`
 
 ## 3. Core Skill: In-App Web Project Preview
-You have the built-in skill to preview web projects directly inside OpenCode Mobile:
+You have the built-in skill to preview web projects directly inside Liry Code:
 - To launch the in-app preview from shell, execute: \`openpreview <path>\`
 - Or include an interactive artifact button in your response:
   \`<button data-action="preview" data-path="index.html">Открыть сайт</button>\`

@@ -245,6 +245,9 @@ O.loadMeta=async()=>{
   const [cp,ag,cm,cf,pr,br]=await Promise.allSettled([api('GET','/config/providers'),api('GET','/agent'),api('GET','/command'),api('GET','/config'),api('GET','/project',null,{dir:false}),api('GET','/vcs')]);
   if(cp.status==='fulfilled'){S.providers=cp.value.providers||[];S.defaults=cp.value.default||{};O.kv.set('providers',cp.value)}
   else{const c=await O.kv.get('providers');if(c){S.providers=c.providers||[];S.defaults=c.default||{}}}
+  // Платные модели Go лежат в каталоге /provider, но не в /config/providers, пока подписка не подключена.
+  api('GET','/provider').then(pv=>{S.catalog=(pv.all||[]).filter(p=>p.id==='opencode-go');O.kv.set('catalog',S.catalog);bus.emit('meta')})
+    .catch(async()=>{S.catalog=(await O.kv.get('catalog'))||[]});
   if(ag.status==='fulfilled'){S.agents=ag.value;O.kv.set('agents',ag.value)}else S.agents=(await O.kv.get('agents'))||[];
   if(cm.status==='fulfilled'){S.commands=cm.value;O.kv.set('commands',cm.value)}else S.commands=(await O.kv.get('commands'))||[];
   if(cf.status==='fulfilled'){S.cfg=cf.value;O.kv.set('cfg',cf.value)}else S.cfg=(await O.kv.get('cfg'))||{};
@@ -357,6 +360,11 @@ O.allModels=()=>{
     const isCustom=(customIds.has(p.id)||p.source==='config')&&p.id!=='opencode';
     return Object.entries(p.models||{}).map(([k,m])=>({pid:p.id,pname:p.name||p.id,mid:(m&&m.id)||k,name:(m&&(m.name||m.id))||k,isCustom,m}));
   });
+};
+O.lockedModels=()=>{
+  const have=new Set(S.providers.map(p=>p.id));
+  return (S.catalog||[]).filter(p=>!have.has(p.id)).flatMap(p=>Object.entries(p.models||{}).map(([k,m])=>
+    ({pid:p.id,pname:'OpenCode Go',mid:(m&&m.id)||k,name:(m&&(m.name||m.id))||k,locked:true,m})));
 };
 O.pickDefaults=()=>{
   const prim=O.primaryAgents();if(!prim.some(a=>a.name===S.agent))S.agent=(prim[0]&&prim[0].name)||'build';

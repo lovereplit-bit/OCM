@@ -62,7 +62,7 @@ object Notifier {
 
     fun runtime(c: Context, text: String): Notification =
         NotificationCompat.Builder(c, "runtime")
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_liry)
             .setContentTitle("OpenCode")
             .setContentText(text)
             .setOngoing(true)
@@ -80,7 +80,7 @@ object Notifier {
         if (!Prefs.flag(c, "snd_$kind")) return
         beep(kind)
         val n = NotificationCompat.Builder(c, kind)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_liry)
             .setContentTitle(title)
             .setContentText(text)
             .setAutoCancel(true)

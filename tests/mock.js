@@ -22,7 +22,7 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
   return{providers:base,default:{opencode:'big-pickle'}};
  }
  if(p==='/experimental/console/orgs')return window.__orgs!==undefined?window.__orgs:{orgs:[{accountEmail:'dev@example.com',orgName:'Org',active:true}]};
- if(p==='/provider')return{all:[{id:'opencode',name:'OpenCode'},{id:'anthropic',name:'Anthropic'}],connected:['opencode'],default:{}};
+ if(p==='/provider')return{all:[{id:'opencode',name:'OpenCode'},{id:'opencode-go',name:'OpenCode Go',models:{'glm-5':{id:'glm-5',name:'GLM 5',cost:{input:1}},'kimi-k3':{id:'kimi-k3',name:'Kimi K3',cost:{input:1}}}},{id:'anthropic',name:'Anthropic'}],connected:['opencode'],default:{}};
  if(p==='/provider/auth')return{anthropic:[{type:'oauth',label:'Claude Pro/Max'},{type:'api',label:'API key'}]};
  if(p==='/agent')return[{name:'build',mode:'primary',description:'Default agent'},{name:'plan',mode:'primary',description:'Read-only'},{name:'general',mode:'subagent',description:'Search'}];
  if(p==='/command')return[{name:'review',description:'Review changes'}];
