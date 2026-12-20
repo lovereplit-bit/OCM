@@ -1,7 +1,7 @@
 <p align="center">
-  <img src="docs/logo.svg" alt="OpenCode Mobile logo" width="96">
+  <img src="docs/icon.png" alt="Liry Code" width="96">
 </p>
-<p align="center">AI coding agent for Android.</p>
+<p align="center">Liry Code, AI coding agent for Android. Built on the OpenCode CLI (MIT).</p>
 <p align="center">
   <a href="https://github.com/lovereplit-bit/OCM/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/lovereplit-bit/OCM?style=flat-square" /></a>
   <a href="https://github.com/lovereplit-bit/OCM/actions/workflows/build.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/lovereplit-bit/OCM/build.yml?style=flat-square&branch=main" /></a>

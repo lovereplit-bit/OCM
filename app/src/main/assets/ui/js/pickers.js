@@ -164,6 +164,8 @@ O.openModels=()=>{
     let items=all;
     if(onlyFree){
       items=items.filter(x=>O.isModelFree(x)||x.isCustom);
+    }else{
+      items=items.concat(O.lockedModels());
     }
     if(filterText){
       const f=filterText.toLowerCase();
@@ -183,6 +185,7 @@ O.openModels=()=>{
       const aOn=(a.pid+'/'+a.mid)===activeKey;
       const bOn=(b.pid+'/'+b.mid)===activeKey;
       if(aOn!==bOn)return aOn?-1:1;
+      if(Boolean(a.locked)!==Boolean(b.locked))return a.locked?1:-1;
       if(Boolean(a.isCustom)!==Boolean(b.isCustom))return a.isCustom?-1:1;
       return (a.name||a.mid).localeCompare(b.name||b.mid);
     });
@@ -192,9 +195,10 @@ O.openModels=()=>{
       const isSel=activeKey===(x.pid+'/'+x.mid);
       const isFree=O.isModelFree(x);
       const isCust=Boolean(x.isCustom);
-      const badgeCls=isCust?'badge-custom':(isFree?'badge-free':'badge-paid');
-      const badgeTxt=isCust?'API':(isFree?O.tr('Free','Бесплатно'):O.tr('Paid','Платная'));
-      const badge=h('span',{class:'badge-model '+badgeCls},badgeTxt);
+      const isLock=Boolean(x.locked);
+      const badgeCls=isLock?'badge-go':(isCust?'badge-custom':(isFree?'badge-free':'badge-paid'));
+      const badgeTxt=isLock?'Go':(isCust?'API':(isFree?O.tr('Free','Бесплатно'):O.tr('Paid','Платная')));
+      const badge=h('span',{class:'badge-model '+badgeCls},isLock?O.icon('lock'):null,badgeTxt);
 
       const ctx=x.m&&x.m.limit&&x.m.limit.context,parts=[];
       parts.push(x.pname||x.pid);
@@ -207,7 +211,8 @@ O.openModels=()=>{
       }
       const sub=parts.join(' · ');
 
-      const row=h('button',{class:'model-row'+(isSel?' on':'')+(isCust?' model-row-custom':''),onclick:()=>{
+      const row=h('button',{class:'model-row'+(isSel?' on':'')+(isCust?' model-row-custom':'')+(isLock?' model-row-locked':''),onclick:()=>{
+        if(isLock){O.openGoUpsell(x);return}
         O.setModel(x.pid,x.mid);
         s.close();
         O.toast(O.tr('Selected: ','Выбрана: ')+(x.name||x.mid),1500);
@@ -224,12 +229,39 @@ O.openModels=()=>{
       groupCard.append(row);
     });
     listEl.append(groupCard);
+    if(O.lockedModels().length){
+      listEl.append(h('button',{class:'go-card',onclick:()=>O.openGoUpsell()},
+        h('span',{class:'go-k'},'OPENCODE GO'),
+        h('span',{class:'go-t'},O.tr('More models with a subscription','Больше моделей по подписке')),
+        h('span',{class:'go-s'},O.tr(O.lockedModels().length+' models are locked until you connect Go',O.lockedModels().length+' моделей откроются после подключения Go')),
+        h('span',{class:'go-b'},O.tr('Learn more','Подробнее'),O.icon('chevR'))));
+    }
   }
   draw();
   bus.on('meta',()=>{if(s.root.isConnected)draw()});
 };
 
 O.openAllModelsCatalog=()=>O.openModels();
+
+// Окно подписки OpenCode Go: что даёт, как оформить, как подключить уже оплаченную.
+O.openGoUpsell=(x)=>{
+  const n=O.lockedModels().length;
+  const body=h('div',{class:'go-sheet'},
+    h('div',{class:'go-hero'},
+      h('span',{class:'go-k'},'OPENCODE GO'),
+      h('div',{class:'go-t2'},x?(x.name||x.mid):O.tr('Paid models in one subscription','Платные модели по одной подписке')),
+      h('div',{class:'go-s2'},x
+        ?O.tr('This model is part of OpenCode Go. Subscribe and connect your account to use it.','Эта модель входит в подписку OpenCode Go. Оформите её и подключите аккаунт, чтобы пользоваться.')
+        :O.tr('Open coding models with monthly usage limits. After the limit you can keep using free models.','Открытые модели для кода с месячными лимитами. Когда лимит кончится, останутся бесплатные модели.'))),
+    h('div',{class:'go-facts'},
+      h('div',null,h('b',null,String(n||'40+')),h('span',null,O.tr('models','моделей'))),
+      h('div',null,h('b',null,O.tr('from $10','от $10')),h('span',null,O.tr('per month','в месяц'))),
+      h('div',null,h('b',null,'5 ч'),h('span',null,O.tr('limit window','окно лимита')))),
+    h('button',{class:'btn pri wide',onclick:()=>O.openUrl('https://opencode.ai/go')},O.tr('Get Go','Оформить Go')),
+    h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{s.close();O.openConnect()}},O.icon('key'),O.tr('I already have a subscription','У меня уже есть подписка')),
+    h('div',{class:'mut s',style:{marginTop:'10px',textAlign:'center'}},O.tr('Plans and limits are set by OpenCode and may change.','Тарифы и лимиты задаёт OpenCode, они могут меняться.')));
+  const s=O.sheet('OpenCode Go',body);
+};
 
 O.openAgents=()=>{const ags=O.primaryAgents();
   const card=h('div',{class:'group-card'},ags.map(a=>h('button',{class:'model-row',onclick:()=>{O.setAgent(a.name);s.close()}},
@@ -443,7 +475,7 @@ O.openCustomProvider=(parentSheet,editPid)=>{
     }
     if(url.includes('openrouter.ai')||idInp.value.trim()==='openrouter'){
       hd['HTTP-Referer']='https://opencode.mobile';
-      hd['X-Title']='OpenCode Mobile';
+      hd['X-Title']='Liry Code';
     }
     return hd;
   };
@@ -623,7 +655,7 @@ O.openCustomProvider=(parentSheet,editPid)=>{
 
     const provOpts={baseURL:url,apiKey:key||(pid.includes('ollama')?'ollama':'sk-local')};
     if(pid==='openrouter'||url.includes('openrouter.ai')){
-      provOpts.headers={'HTTP-Referer':'https://opencode.mobile','X-Title':'OpenCode Mobile'};
+      provOpts.headers={'HTTP-Referer':'https://opencode.mobile','X-Title':'Liry Code'};
     }
     const provDef={name:pname,npm:curProto,options:provOpts,models:mo};
 

@@ -630,12 +630,12 @@ object Runtime {
             val skillPrevContent = """
                 ---
                 name: web-preview
-                description: Preview HTML, CSS, JavaScript, and web projects in OpenCode Mobile's built-in web previewer.
+                description: Preview HTML, CSS, JavaScript, and web projects in Liry Code's built-in web previewer.
                 ---
 
                 # Web Preview Skill
 
-                Use this skill to view web projects and HTML files inside OpenCode Mobile.
+                Use this skill to view web projects and HTML files inside Liry Code.
 
                 ## Execution
                 Run the shell command:
@@ -725,9 +725,9 @@ object Runtime {
 
             // Global System Prompt (AGENTS.md)
             val promptText = """
-# OpenCode Mobile Environment & Instructions (v2.3.1)
+# Liry Code Environment & Instructions (v2.3.1)
 
-You are running inside **OpenCode Mobile** directly on native Android (ARM64 / aarch64 architecture).
+You are running inside **Liry Code** directly on native Android (ARM64 / aarch64 architecture).
 You have full access to a complete Linux userspace environment, terminal tools, and native Android integrations.
 
 ## 1. Environment & Architecture
@@ -746,7 +746,7 @@ Whenever the user asks you to open, launch, or switch to an app (using ANY phras
    `<button data-action="open_app" data-target="<app_name>">Открыть <app_name></button>`
 
 ## 3. Core Skill: In-App Web Project Preview
-You have the built-in skill to preview web projects (HTML, CSS, JavaScript, images) directly inside the OpenCode Mobile in-app previewer:
+You have the built-in skill to preview web projects (HTML, CSS, JavaScript, images) directly inside the Liry Code in-app previewer:
 - To launch the in-app preview from shell, execute: `openpreview <path>` (e.g. `openpreview .`, `openpreview index.html` or `openpreview site/index.html`)
 - Or include an interactive artifact button in your response:
   `<button data-action="preview" data-path="index.html">Открыть сайт</button>` (or `Открыть игру` for games)
@@ -785,7 +785,7 @@ For example:
             val readme = File(home, "README.md")
             if (!readme.exists() || !readme.readText().contains("v2.3.1")) {
                 readme.writeText("""
-# OpenCode Mobile v2.3.1
+# Liry Code v2.3.1
 
 Мобильная среда разработки на Android (ARM64).
 

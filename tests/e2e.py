@@ -143,6 +143,13 @@ try:
     pg.evaluate("OCM.setTab('chat');OCM.openModels()")
     pg.wait_for_timeout(900)
     chk('model list','Big Pickle' in pg.inner_text('.sh-root'))
+    # 10b. Paid Go models are visible (locked) once the free-only filter is off, and tapping one opens the Go sheet
+    pg.evaluate("OCM.store.set('onlyFreeModels',false)")
+    close_sheets(pg); pg.evaluate("OCM.openModels()"); pg.wait_for_timeout(900)
+    chk('locked Go models listed',pg.locator('.model-row-locked').count()>=2)
+    pg.locator('.model-row-locked').first.click(); pg.wait_for_timeout(600)
+    chk('Go upsell sheet opens','Оформить Go' in pg.locator('.sh-root').last.inner_text())
+    pg.evaluate("OCM.store.set('onlyFreeModels',true)")
     close_sheets(pg)
 
     # 11. LiquidGlass library initialized the bottom nav
