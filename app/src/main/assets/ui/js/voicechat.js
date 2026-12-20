@@ -186,8 +186,13 @@ O.openVoiceChat = function () {
   const fmt = v => v.toFixed(2).replace(/0$/, '').replace(/\.0$/, '.0') + '×';
   const speedBtn = h('button', { class: 'vc-chip', title: O.tr('Speech speed', 'Скорость речи'), onclick: () => { speedIdx = (speedIdx + 1) % SPEEDS.length; O.store.set('ttsSpeed', sp()); speedBtn.textContent = fmt(sp()); } }, fmt(sp()));
   const micBtn = h('button', { class: 'vc-btn', title: O.tr('Microphone', 'Микрофон'), onclick: () => toggleMute() }, O.icon('mic'));
-  const mainBtn = h('button', { class: 'vc-main', onclick: () => mainTap() });
+  let mainHold = 0, mainLong = false;
+  const mainBtn = h('button', { class: 'vc-main',
+    onpointerdown: () => { mainLong = false; mainHold = setTimeout(() => { mainLong = true; toggleMute(); }, 650); },
+    onpointerup: () => clearTimeout(mainHold), onpointerleave: () => clearTimeout(mainHold), onpointercancel: () => clearTimeout(mainHold),
+    onclick: () => { if (mainLong) { mainLong = false; return; } mainTap(); } });
   const endBtn = h('button', { class: 'vc-btn vc-end', title: O.tr('End', 'Завершить'), onclick: () => close() }, O.icon('x'));
+  const chatBtn = h('button', { class: 'vc-btn', title: O.tr('Open text chat', 'Открыть текстовый чат'), onclick: () => { close(); if (O.setTab) O.setTab('chat'); } }, O.icon('chat'));
   // Only the sphere itself moves: no rings, shadow or orbiting dots around
   // it. Top/texts/dock float above it; tapping near the sphere is the main
   // action, the canvases never block the buttons.
@@ -202,12 +207,12 @@ O.openVoiceChat = function () {
     h('div', { class: 'vc-top' },
       h('button', { class: 'vc-btn sm', title: O.tr('Minimize', 'Свернуть'), onclick: () => close() }, O.icon('chevD')),
       h('div', { class: 'vc-liry' },
-        h('div', { class: 'vc-liry-ring' }, liryVideo, liryArt, liryBadge),
-        h('div', { class: 'vc-liry-pill' }, h('b', null, 'Liry'), h('span', null, '·'), liryStatus)),
+        h('div', { class: 'vc-liry-ring' }, liryVideo, liryArt),
+        h('div', { class: 'vc-liry-pill' }, h('b', null, 'Liry'), liryStatus)),
       speedBtn),
     h('div', { class: 'vc-stage' },
       h('div', { class: 'vc-texts' }, statusEl, subEl, progEl, capEl)),
-    h('div', { class: 'vc-bottom' }, hintEl, h('div', { class: 'vc-dock' }, micBtn, mainBtn, endBtn)));
+    h('div', { class: 'vc-bottom' }, hintEl, h('div', { class: 'vc-dock' }, chatBtn, mainBtn, endBtn)));
   document.body.append(root);
 
   // Nothing pops over the voice screen: toasts are held (only the last one)
@@ -285,211 +290,128 @@ O.openVoiceChat = function () {
      rings, shadow or orbiting dots: only the sphere itself moves, over a
      very soft ambient background glow (.vc-glow). Without WebGL a plain
      shaded 2D sphere is drawn on the 2D canvas instead. */
-  const ctx = cv.getContext('2d');
   let CX = 0, CY = 0, OR = 0, raf = 0, dpr = 1, fitKey = '';
   // Both canvases are only as big as the sphere plus its morph margin
   // (radius = 0.72 of half-canvas), never full-screen: a full-screen
   // transparent layer cleared/composited every frame was the main lag on
   // device. DPR is capped at 1.5 — the sphere is soft-shaded, the extra
   // pixels of DPR 2+ bought nothing visible.
+  const dotCv = h('canvas', { class: 'vc-dots', 'aria-hidden': 'true' });
+  root.insertBefore(dotCv, root.firstChild);
+  const dctx = dotCv.getContext('2d');
+  const darkTheme = () => document.documentElement.getAttribute('data-theme') === 'opencode';
+  let dark = darkTheme(), VW = 0, VH = 0;
   const fit = () => {
     const vw = window.innerWidth, vh = window.innerHeight;
     const key = vw + 'x' + vh;
     if (key === fitKey) return;                    // resize storms must not realloc canvases
-    fitKey = key;
-    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    fitKey = key; VW = vw; VH = vh; dark = darkTheme();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const size = Math.round(Math.min(vw * 0.57, vh * 0.28, 250));
     geom.cx = vw / 2;
-    geom.cy = vh * (vh < 560 ? 0.38 : 0.37);
-    geom.R = Math.min(Math.min(vw, vh) * 0.18, 104, vh < 560 ? vh * 0.17 : 104);
-    const size = geom.R * 2 / 0.72;
-    for (const c of [cv, glcv]) {
-      c.style.width = size + 'px'; c.style.height = size + 'px';
-      c.style.left = (geom.cx - size / 2) + 'px';
-      c.style.top = (geom.cy - size / 2) + 'px';
-      c.width = Math.round(size * dpr); c.height = Math.round(size * dpr);
-    }
-    CX = cv.width / 2; CY = cv.height / 2; OR = geom.R * dpr;
+    geom.cy = vh * (vh < 560 ? 0.4 : 0.411);
+    geom.R = size * 0.37;                           // видимый радиус шара
+    glcv.style.width = size + 'px'; glcv.style.height = size + 'px';
+    glcv.style.left = (geom.cx - size / 2) + 'px'; glcv.style.top = (geom.cy - size / 2) + 'px';
+    glcv.width = Math.round(size * dpr * glScale); glcv.height = glcv.width;
+    cv.style.width = size + 'px'; cv.style.height = size + 'px';
+    cv.style.left = glcv.style.left; cv.style.top = glcv.style.top;
+    cv.width = glcv.width; cv.height = glcv.height;
+    CX = cv.width / 2; CY = cv.height / 2; OR = cv.width * 0.37;
+    dotCv.style.width = vw + 'px'; dotCv.style.height = vh + 'px';
+    dotCv.width = vw; dotCv.height = vh;            // точки мелкие, достаточно 1x
     if (gl) gl.viewport(0, 0, glcv.width, glcv.height);
   };
-  const cssv = (n, d) => (getComputedStyle(root).getPropertyValue(n).trim() || d);
-  const rgb = (n, d) => cssv(n, d).split(',').map(v => Math.min(1, Math.max(0, parseFloat(v) / 255)));
-  const colMid = rgb('--vc-orb', '226,226,231'), colHi = rgb('--vc-orb-hi', '252,252,254'), colLo = rgb('--vc-orb-lo', '104,104,114');
-  const light = document.documentElement.getAttribute('data-theme') === 'light';
-  // cached once: getComputedStyle inside the frame loop forces style recalc
-  const orbRGB = cssv('--vc-orb', '226,226,231');
-  const orbHiRGB = cssv('--vc-orb-hi', '252,252,254');
-  const orbLoRGB = cssv('--vc-orb-lo', '104,104,114');
+  const ctx = cv.getContext('2d');
 
-  const VERT = `
-    attribute vec3 aPos;
-    uniform float uTime, uAmp, uFreq, uBreath;
-    uniform vec2 uRot;
-    varying vec3 vN; varying vec3 vObj; varying float vDisp;
-    vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
-    vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
-    vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
-    vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
-    float snoise(vec3 v){
-      const vec2 C=vec2(1.0/6.0,1.0/3.0); const vec4 D=vec4(0.0,0.5,1.0,2.0);
-      vec3 i=floor(v+dot(v,C.yyy)); vec3 x0=v-i+dot(i,C.xxx);
-      vec3 g=step(x0.yzx,x0.xyz); vec3 l=1.0-g; vec3 i1=min(g.xyz,l.zxy); vec3 i2=max(g.xyz,l.zxy);
-      vec3 x1=x0-i1+C.xxx; vec3 x2=x0-i2+C.yyy; vec3 x3=x0-D.yyy;
-      i=mod289(i);
-      vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
-      float n_=0.142857142857; vec3 ns=n_*D.wyz-D.xzx;
-      vec4 j=p-49.0*floor(p*ns.z*ns.z);
-      vec4 x_=floor(j*ns.z); vec4 y_=floor(j-7.0*x_);
-      vec4 x=x_*ns.x+ns.yyyy; vec4 y=y_*ns.x+ns.yyyy; vec4 h=1.0-abs(x)-abs(y);
-      vec4 b0=vec4(x.xy,y.xy); vec4 b1=vec4(x.zw,y.zw);
-      vec4 s0=floor(b0)*2.0+1.0; vec4 s1=floor(b1)*2.0+1.0; vec4 sh=-step(h,vec4(0.0));
-      vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy; vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
-      vec3 p0=vec3(a0.xy,h.x); vec3 p1=vec3(a0.zw,h.y); vec3 p2=vec3(a1.xy,h.z); vec3 p3=vec3(a1.zw,h.w);
-      vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
-      p0*=norm.x; p1*=norm.y; p2*=norm.z; p3*=norm.w;
-      vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0); m=m*m;
-      return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
-    }
-    float field(vec3 p){
-      return snoise(p*uFreq+vec3(0.0,0.0,uTime*0.32))*0.75
-           + snoise(p*uFreq*2.35-vec3(uTime*0.21))*0.35;
-    }
-    vec3 displace(vec3 p){
-      return p*(1.0+uBreath+uAmp*field(p));
-    }
-    vec3 rot(vec3 p){
-      float cy=cos(uRot.x), sy=sin(uRot.x), cx=cos(uRot.y), sx=sin(uRot.y);
-      p=vec3(cy*p.x+sy*p.z, p.y, -sy*p.x+cy*p.z);
-      return vec3(p.x, cx*p.y-sx*p.z, sx*p.y+cx*p.z);
-    }
-    void main(){
-      float d0=field(aPos);              // computed once, reused for vDisp
-      vec3 p=aPos*(1.0+uBreath+uAmp*d0);
-      vec3 up=abs(aPos.y)>0.92?vec3(1.0,0.0,0.0):vec3(0.0,1.0,0.0);
-      vec3 tan=normalize(cross(up,aPos)); vec3 bit=cross(aPos,tan);
-      float e=0.16;
-      vec3 p1=displace(normalize(aPos+tan*e));
-      vec3 p2=displace(normalize(aPos+bit*e));
-      vec3 n=normalize(cross(p1-p,p2-p));
-      if(dot(n,aPos)<0.0) n=-n;
-      vObj=aPos; vDisp=d0; vN=rot(n);
-      vec3 rp=rot(p);
-      gl_Position=vec4(rp.xy*0.72, rp.z*0.45, 1.0);
-    }`;
-  const FRAG = `
-    precision highp float;
-    uniform float uTime, uLevel, uLight;
-    uniform vec3 uHi, uMid, uLo;
-    varying vec3 vN; varying vec3 vObj; varying float vDisp;
-    float hash(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
-    float noise(vec3 p){
-      vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-      return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
-                 mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
-    }
-    void main(){
-      vec3 N=normalize(vN); vec3 V=vec3(0.0,0.0,1.0);
-      vec3 L=normalize(vec3(-0.55,0.75,0.65));
-      float wrap=clamp((dot(N,L)+0.65)/1.65,0.0,1.0);
-      vec3 col=mix(uLo,uMid,pow(wrap,1.7));
-      col=mix(col,uHi,pow(wrap,3.4)*0.42);
-      // light flowing inside the glass (one noise octave: the second was
-      // 8 more sin-hashes per pixel for a barely visible shimmer)
-      float flow=noise(vObj*2.6+vec3(uTime*0.14,-uTime*0.1,uTime*0.07));
-      col+= flow*0.095*(0.55+uLevel*0.9)*(uLight>0.5?0.35:1.0);
-      col+= vDisp*0.05;
-      // specular glint + fresnel rim
-      vec3 Hv=normalize(L+V);
-      col+= pow(max(dot(N,Hv),0.0),90.0)*(uLight>0.5?0.3:0.55);
-      float fres=pow(1.0-max(dot(N,V),0.0),3.0);
-      col+= fres*(uLight>0.5?0.16:0.3);
-      col*= uLight>0.5?1.0:0.84;
-      float alpha=smoothstep(-0.03,0.24,N.z);
-      gl_FragColor=vec4(col,alpha);
-    }`;
-
-  let gl = null, glProg = null, glU = {}, glCount = 0;
+  /* Шар: один полноэкранный квад с фрагментным шейдером. Силуэт аналитический круг с шумовой
+     модуляцией радиуса, рельеф возмущает нормаль. Нет граней и швов, нагрузка постоянная и малая;
+     при просадке кадров разрешение рендера снижается само (glScale). */
+  const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+  const FS = `precision highp float;
+uniform vec2 uRes;uniform float uT,uL,uDark;
+float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float dsp(vec3 d){return n3(d*1.7+vec3(0.,uT*.32,uT*.21))*.65+n3(d*3.6-vec3(uT*.5,0.,uT*.3))*.35;}
+void main(){
+ float sz=min(uRes.x,uRes.y);
+ vec2 p=(gl_FragCoord.xy*2.-uRes)/sz;
+ float r=length(p),an=atan(p.y,p.x);
+ float R=.74+(dsp(vec3(cos(an),sin(an),0.)*1.3)-.5)*.20*uL+uL*.05;
+ float aa=2.2/sz;
+ float m=1.-smoothstep(R-aa,R+aa,r);
+ if(m<=0.){gl_FragColor=vec4(0.);return;}
+ vec2 q=p/R;float z=sqrt(max(1.-dot(q,q),0.));vec3 n=normalize(vec3(q,z));
+ float e=.07,d0=dsp(n);
+ vec3 g=vec3(dsp(n+vec3(e,0,0))-d0,dsp(n+vec3(0,e,0))-d0,dsp(n+vec3(0,0,e))-d0)/e;
+ n=normalize(n-(.07+.26*uL)*(g-dot(g,n)*n));
+ vec3 L=normalize(vec3(-.5,.62,.6)),V=vec3(0,0,1);
+ float df=max(dot(n,L),0.),fr=pow(1.-max(dot(n,V),0.),3.);
+ float sp=pow(max(dot(reflect(-L,n),V),0.),52.);
+ vec3 rv=reflect(-V,n);float env=smoothstep(-.4,.9,rv.y);
+ vec3 base=mix(vec3(.80,.80,.84),vec3(.13,.13,.16),uDark);
+ vec3 lit=mix(vec3(.96,.96,.98),vec3(.55,.55,.62),uDark);
+ vec3 col=mix(base,lit,.25+.55*df)*(.72+.28*env);
+ col+=sp*mix(.9,.7,uDark)+fr*mix(.30,.42,uDark)+(d0-.5)*.05;
+ col*=1.-.22*(1.-smoothstep(-.9,.5,n.y))*(1.-uDark*.4);
+ gl_FragColor=vec4(clamp(col,0.,1.)*m,m);
+}`;
+  let gl = null, glU = {}, glScale = 1, slowFrames = 0;
   (function initGL() {
     try {
-      // No MSAA: the fragment alpha already softens the silhouette edge,
-      // and antialiasing a transparent canvas is pure GPU cost on device.
-      gl = glcv.getContext('webgl', { alpha: true, antialias: false, depth: true, stencil: false }) ||
-           glcv.getContext('experimental-webgl', { alpha: true, antialias: false, depth: true, stencil: false });
+      gl = glcv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' });
+      if (!gl) return;
+      const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error('shader'); return o; };
+      const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link');
+      gl.useProgram(prog);
+      const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const a = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+      ['uRes', 'uT', 'uL', 'uDark'].forEach(k => { glU[k] = gl.getUniformLocation(prog, k); });
+      gl.clearColor(0, 0, 0, 0);
     } catch (_) { gl = null; }
-    if (!gl) return;
-    const sh = (type, src) => {
-      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-      return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
-    };
-    const vs = sh(gl.VERTEX_SHADER, VERT), fs = sh(gl.FRAGMENT_SHADER, FRAG);
-    if (!vs || !fs) { gl = null; return; }
-    glProg = gl.createProgram();
-    gl.attachShader(glProg, vs); gl.attachShader(glProg, fs); gl.linkProgram(glProg);
-    if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) { gl = null; return; }
-    // lat/long sphere: 40x56 keeps the silhouette sagitta well under a
-    // pixel at this radius while halving vertex-shader noise work vs 56x80
-    const LAT = 40, LON = 56, pos = [], idx = [];
-    for (let i = 0; i <= LAT; i++) {
-      const th = i / LAT * Math.PI;
-      for (let j = 0; j <= LON; j++) {
-        const ph = j / LON * Math.PI * 2;
-        pos.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
-      }
-    }
-    for (let i = 0; i < LAT; i++) for (let j = 0; j < LON; j++) {
-      const a = i * (LON + 1) + j, b = a + LON + 1;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
-    }
-    glCount = idx.length;
-    const pb = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, pb);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
-    const ib = gl.createBuffer();
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
-    gl.useProgram(glProg);
-    const loc = gl.getAttribLocation(glProg, 'aPos');
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
-    ['uTime', 'uAmp', 'uFreq', 'uBreath', 'uRot', 'uLevel', 'uLight', 'uHi', 'uMid', 'uLo']
-      .forEach(n => { glU[n] = gl.getUniformLocation(glProg, n); });
-    gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.clearColor(0, 0, 0, 0);
   })();
 
-  let rotY = 0, rotX = 0.32, lastT = 0;
+  const DOT_GAP = 15;
+  let lastDots = 0;
+  function drawDots(t, a) {
+    if (t - lastDots < 32) return;                  // точки: 30 кадров/с
+    const dt = t - lastDots; lastDots = t;
+    if (dt > 48) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1);
+    if (slowFrames > 20 && glScale > 0.55) { glScale -= 0.15; slowFrames = 0; fitKey = ''; fit(); }
+    const sec = t / 1000, rgbs = dark ? '138,146,164' : '132,138,152';
+    const clear = geom.R * 1.68;                    // вокруг шара чистая зона, точки плавно проявляются
+    dctx.clearRect(0, 0, VW, VH);
+    const r1 = clear + (sec * 70) % 340, r2 = clear + (sec * 70 + 170) % 340;
+    const lv = a;
+    for (let y = DOT_GAP / 2; y < VH; y += DOT_GAP) for (let x = DOT_GAP / 2; x < VW; x += DOT_GAP) {
+      const d = Math.hypot(x - geom.cx, y - geom.cy);
+      if (d < clear) continue;
+      const w1 = Math.exp(-Math.pow((d - r1) / 30, 2)), w2 = Math.exp(-Math.pow((d - r2) / 30, 2));
+      const tw = .5 + .5 * Math.sin(x * 12.9898 + y * 78.233 + sec * 1.4);
+      let k = .16 + (w1 + w2) * (.26 + .55 * lv) + tw * .06;
+      k *= Math.max(.25, 1 - d / 560);
+      const m = Math.min(1, Math.max(0, (d - clear) / 56)); k *= m * m * (3 - 2 * m);
+      dctx.fillStyle = 'rgba(' + rgbs + ',' + Math.min(k, .8).toFixed(3) + ')';
+      dctx.beginPath(); dctx.arc(x, y, .9 + 1.5 * Math.min(k * 1.4, 1), 0, 6.2832); dctx.fill();
+    }
+  }
   function drawSphere(t, a, s) {
-    const speed = s === 'thinking' ? 0.55 : (s === 'speaking' || s === 'listening' ? 0.34 : 0.16);
-    const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016); lastT = t;
-    rotY += dt * speed;
-    rotX = 0.32 + Math.sin(t / 3400) * 0.13;
+    const lvl = s === 'thinking' ? 0.3 + Math.sin(t / 420) * 0.08 : a;
     if (!gl) {
-      // fallback: one plain shaded sphere, no layered blobs
       ctx.clearRect(0, 0, cv.width, cv.height);
       const g = ctx.createRadialGradient(CX - OR * 0.38, CY - OR * 0.45, OR * 0.1, CX, CY, OR * 1.05);
-      g.addColorStop(0, 'rgba(' + orbHiRGB + ',1)');
-      g.addColorStop(0.55, 'rgba(' + orbRGB + ',1)');
-      g.addColorStop(1, 'rgba(' + orbLoRGB + ',1)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(CX, CY, OR * (1 + a * 0.05), 0, 7); ctx.fill();
+      g.addColorStop(0, dark ? '#6E6E7A' : '#fff'); g.addColorStop(0.5, dark ? '#33333C' : '#E6E6EB'); g.addColorStop(1, dark ? '#14141A' : '#8C8C98');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX, CY, OR * (1 + lvl * 0.06), 0, 7); ctx.fill();
       return;
     }
-    // morphing carries the state on its own now that there are no rings:
-    // a bit more expressive with the voice, still a clean sphere
-    const amp = s === 'thinking' ? 0.06 + Math.sin(t / 420) * 0.018
-      : (s === 'speaking' || s === 'listening' || s === 'recognizing') ? 0.035 + a * 0.095
-      : 0.022;
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.uniform1f(glU.uTime, t / 1000);
-    gl.uniform1f(glU.uAmp, amp);
-    gl.uniform1f(glU.uFreq, 1.25);
-    gl.uniform1f(glU.uBreath, Math.sin(t / 1500) * 0.024 + a * 0.055);
-    gl.uniform2f(glU.uRot, rotY, rotX);
-    gl.uniform1f(glU.uLevel, a);
-    gl.uniform1f(glU.uLight, light ? 1 : 0);
-    gl.uniform3fv(glU.uHi, colHi); gl.uniform3fv(glU.uMid, colMid); gl.uniform3fv(glU.uLo, colLo);
-    gl.drawElements(gl.TRIANGLES, glCount, gl.UNSIGNED_SHORT, 0);
+    gl.viewport(0, 0, glcv.width, glcv.height); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(glU.uRes, glcv.width, glcv.height); gl.uniform1f(glU.uT, t / 1000);
+    gl.uniform1f(glU.uL, Math.min(1, lvl)); gl.uniform1f(glU.uDark, dark ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   let lastFrameAt = 0, lastLvShown = -1;
@@ -511,6 +433,7 @@ O.openVoiceChat = function () {
       if (q !== lastLvShown) { lastLvShown = q; root.style.setProperty('--vc-lv', q.toFixed(3)); }
     } else if (lastLvShown !== 0) { lastLvShown = 0; root.style.setProperty('--vc-lv', '0'); }
     drawSphere(t, a, s);
+    drawDots(t, a);
   }
   fit();
   if (gl) cv.style.display = 'none';   // 2D canvas only exists for the no-WebGL fallback
@@ -559,7 +482,7 @@ O.openVoiceChat = function () {
     micBtn.classList.toggle('off', st.muted);
     const micIc = st.muted ? 'micOff' : 'mic';
     if (micIc !== shownMicIcon) { shownMicIcon = micIc; micBtn.textContent = ''; micBtn.append(O.icon(micIc)); }
-    const ic = mainIcon(st.state);
+    const ic = st.muted ? 'micOff' : mainIcon(st.state);
     if (ic !== shownMainIcon) { shownMainIcon = ic; mainBtn.textContent = ''; mainBtn.append(O.icon(ic)); }
     mainBtn.classList.toggle('active', st.state === 'listening' || st.state === 'recognizing' || st.state === 'speaking');
     syncLiry();

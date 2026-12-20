@@ -4,81 +4,48 @@ const search=(ph,fn)=>h('input',{placeholder:ph,oninput:e=>fn(e.target.value.toL
 
 // ---- sessions drawer ----
 O.openSessions=()=>{
-  const list=h('div'),summary=h('div',{class:'sess-summary-bar'}),q=search(O.tr('Search sessions...','Поиск по сессиям...'),()=>draw());
-  const navItem=(ic,label,fn)=>h('button',{class:'drawer-nav-item',onclick:()=>{s.close();fn();}},O.icon(ic),h('span',null,label));
-  // Карточка своего профиля: 5 нажатий — админка (жест из admin.js).
-  const prof=O.profile?O.profile():{name:O.tr('Guest','Гость'),avatar:''};
-  const profAva=h('span',{class:'ava-circle'});
-  const drawAva=()=>{profAva.textContent='';const p2=O.profile?O.profile():null;
-    if(p2&&p2.avatar)profAva.append(h('img',{src:p2.avatar,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}));
-    else profAva.append(O.icon('user'))};
+  const list=h('div',{class:'lcd-list'});
+  const q=h('input',{class:'lcd-q',type:'text',placeholder:O.tr('Search','Поиск'),autocomplete:'off',oninput:()=>draw()});
+  const srch=h('label',{class:'lcd-srch'},O.icon('search'),q);
+  const plus=h('button',{class:'lcd-plus','aria-label':O.tr('New chat','Новый чат'),onclick:async()=>{s.close();if(O.setTab)O.setTab('chat');try{await O.newSession()}catch(e){O.toast(e.message)}}},O.icon('plus'));
+  // Профиль внизу меню; скрытый жест админа остаётся на этой карточке.
+  const prof=O.profile?O.profile():{name:'Liry',avatar:''};
+  const ava=h('span',{class:'lcd-ava'});
+  const drawAva=()=>{ava.textContent='';const p2=O.profile?O.profile():null;
+    const src=(p2&&p2.avatar)||(window.OCM_LIRY_ASSETS&&window.OCM_LIRY_ASSETS.poster)||'';
+    ava.append(h('img',{src,alt:'',draggable:false}))};
   drawAva();
-  const profChip=h('div',{class:'settings-row',style:{margin:'0 0 10px',background:'var(--gl-surface,var(--card))',borderRadius:'22px',padding:'10px 12px'}},
-    profAva,
-    h('div',{class:'settings-row-text'},
-      h('b',null,prof.name),
-      h('span',null,O.tr('Profile','Профиль'))));
-  if(O.attachAdminGesture)O.attachAdminGesture(profChip);
-  bus.on('profile',drawAva);
-  const nav=h('div',{style:{marginBottom:'12px',borderBottom:'1px solid var(--line)',paddingBottom:'8px'}},
-    navItem('chat',O.tr('Chat','Чат'),()=>O.setTab('chat')),
-    navItem('news',O.tr('Feed','Лента'),()=>O.setTab('news')),
-    navItem('folder',O.tr('Files','Файлы'),()=>O.setTab('files')),
-    navItem('terminal',O.tr('Terminal','Терминал'),()=>O.setTab('term')),
-    navItem('branch',O.tr('Changes','Изменения'),()=>O.setTab('changes')),
-    navItem('sliders',O.tr('Settings','Настройки'),()=>O.openSettings()));
-  const newBtn=h('button',{class:'btn pri wide',onclick:async()=>{s.close();if(O.setTab)O.setTab('chat');try{await O.newSession()}catch(e){O.toast(e.message)}}},O.icon('plus'),O.tr('New session','Новая сессия'));
-  const s=O.sheet(O.tr('Navigation & Sessions','Навигация и сессии'),h('div',null,profChip,nav,newBtn,h('div',{style:{height:'12px'}}),summary,q,list),{drawer:true});
-  let filterMode='all';
+  const nameEl=h('b',null,prof.name||'Liry');
+  const gear=h('button',{class:'lcd-gear','aria-label':O.tr('Settings','Настройки'),onclick:e=>{e.stopPropagation();s.close();O.openSettings()}},O.icon('gear'));
+  const pc=h('div',{class:'lcd-prof'},ava,h('div',{class:'lcd-pt'},nameEl,h('span',null,O.tr('Profile','Профиль'))),gear);
+  if(O.attachAdminGesture)O.attachAdminGesture(pc);
+  bus.on('profile',()=>{drawAva();const p2=O.profile&&O.profile();if(p2)nameEl.textContent=p2.name||'Liry'});
+  const s=O.sheet('',h('div',{class:'lcd'},h('div',{class:'lcd-row'},srch,plus),list,pc),{drawer:true,bare:true});
   const busyCheck=id=>O.isSessionBusy?O.isSessionBusy(id):!!(S.status[id]&&S.status[id].type!=='idle');
   const unreadCheck=id=>O.hasUnreadMessages?O.hasUnreadMessages(id):Number((S.unread&&S.unread[id])||0);
+  const dayKey=t=>{const d=new Date(t),n=new Date(),a=new Date(n.getFullYear(),n.getMonth(),n.getDate()).getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),diff=Math.round((a-b)/864e5);return diff<=0?0:diff===1?1:2};
+  const GROUPS=[O.tr('TODAY','СЕГОДНЯ'),O.tr('YESTERDAY','ВЧЕРА'),O.tr('EARLIER','РАНЬШЕ')];
   function draw(){
-    list.textContent='';summary.textContent='';
-    const all=S.sessions||[];
-    const busyCount=all.filter(x=>busyCheck(x.id)).length;
-    const unreadCount=all.filter(x=>unreadCheck(x.id)>0).length;
-    if(busyCount||unreadCount){
-      const chip=(id,lbl,cnt)=>h('button',{class:'sess-filter-chip'+(filterMode===id?' on':''),onclick:()=>{filterMode=filterMode===id?'all':id;draw()}},lbl+(cnt!=null?' · '+cnt:''));
-      summary.style.display='flex';
-      if(busyCount)summary.append(chip('busy',O.tr('Running','В работе'),busyCount));
-      if(unreadCount)summary.append(chip('unread',O.tr('Unread','Новые ответы'),unreadCount));
-    }else{
-      filterMode='all';
-      summary.style.display='none';
-    }
-    const f=q.value.toLowerCase();
-    const items=all.filter(x=>{
-      if(!O.sessionTitle(x).toLowerCase().includes(f))return false;
-      if(filterMode==='busy')return busyCheck(x.id);
-      if(filterMode==='unread')return unreadCheck(x.id)>0;
-      return true;
-    });
-    if(!items.length)list.append(h('div',{class:'mut',style:{padding:'20px',textAlign:'center'}},O.tr('No matching sessions','Подходящих сессий нет')));
+    list.textContent='';
+    const f=q.value.trim().toLowerCase();
+    const items=(S.sessions||[]).filter(x=>O.sessionTitle(x).toLowerCase().includes(f)).sort((a,b)=>b.time.updated-a.time.updated);
+    if(!items.length){list.append(h('div',{class:'lcd-empty'},O.tr('Nothing found','Ничего не найдено')));return}
+    let last=-1,k=0;
     items.forEach(x=>{
-      const isCur=x.id===S.sid,isBusy=busyCheck(x.id),unread=unreadCheck(x.id),sm=x.summary;
-      const cls='sess-row'+(isCur?' on':'')+(isBusy?' busy':'')+(unread>0?' unread':'');
-      const lead=isBusy
-        ?h('span',{class:'spin sess-spin',title:O.tr('Running','В работе')})
-        :(unread>0
-          ?h('span',{class:'sess-dot unread',title:O.tr('Unseen agent response','Есть непросмотренный ответ агента')})
-          :h('span',{class:'sess-ic'},O.icon(isCur?'check':'chat')));
-      const badges=[];
-      if(isBusy)badges.push(h('span',{class:'sess-pill busy'},O.tr('Working','Работает')));
-      if(unread>0)badges.push(h('span',{class:'sess-pill unread'},unread>1?O.tr('New · '+unread,'Новое · '+unread):O.tr('New reply','Новый ответ')));
-      const diffTxt=sm&&(sm.additions||sm.deletions)?('  +'+sm.additions+' -'+sm.deletions):'';
-      const subTxt=isBusy
-        ?O.tr('Agent is working...','Агент выполняет задачу...')
-        :(unread>0
-          ?O.tr('Unseen agent response · ','Непросмотренный ответ · ')+O.ago(x.time.updated)
-          :(O.ago(x.time.updated)+diffTxt));
-      list.append(h('div',{class:cls},
-        h('button',{class:'sess-main',onclick:()=>{s.close();if(O.setTab)O.setTab('chat');O.openSession(x.id)}},
-          lead,
-          h('div',{class:'sess-info'},
-            h('div',{class:'sess-title-row'},h('b',null,O.sessionTitle(x))),
-            badges.length?h('div',{class:'sess-badges'},badges):null,
-            h('span',{class:'sess-sub'},subTxt))),
-        h('button',{class:'ibtn s',style:{flex:'none'},onclick:e=>{e.stopPropagation();sessActions(x)}},O.icon('dots'))));
+      const g=dayKey(x.time.updated);
+      if(g!==last){last=g;list.append(h('div',{class:'lcd-dl'},GROUPS[g]))}
+      const cur=x.id===S.sid,busy=busyCheck(x.id),unread=unreadCheck(x.id);
+      const row=h('button',{class:'lcd-it'+(cur?' on':''),style:{'--k':Math.min(k++,12)}},
+        busy?h('span',{class:'spin sess-spin'}):O.icon('chat'),
+        h('span',{class:'lcd-t'},O.sessionTitle(x)),
+        unread>0&&!busy?h('i',{class:'lcd-unread',title:O.tr('New reply','Новый ответ')}):null);
+      let timer=0,long=false;
+      const start=()=>{long=false;timer=setTimeout(()=>{long=true;if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}sessActions(x)},480)};
+      const stop=()=>clearTimeout(timer);
+      row.addEventListener('pointerdown',start);row.addEventListener('pointerup',stop);row.addEventListener('pointerleave',stop);row.addEventListener('pointercancel',stop);
+      row.addEventListener('contextmenu',e=>{e.preventDefault();stop();sessActions(x)});
+      row.onclick=()=>{if(long){long=false;return}s.close();if(O.setTab)O.setTab('chat');O.openSession(x.id)};
+      list.append(row);
     });
   }
   draw();

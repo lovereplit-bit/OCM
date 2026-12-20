@@ -1,376 +1,48 @@
-/* ==========================================================================
-   Voice mode: full-screen conversation, matte gray like the rest of the app.
-   Layout follows the familiar voice-assistant pattern: one big orb, live caption, a small dock.
-   ========================================================================== */
-
-.vc {
-  --vc-orb: 226, 226, 231;
-  --vc-orb-hi: 252, 252, 254;
-  --vc-orb-lo: 104, 104, 114;
-  --vc-glass: rgba(255, 255, 255, 0.07);
-  --vc-glass-2: rgba(255, 255, 255, 0.11);
-  position: fixed;
-  inset: 0;
-  z-index: 1400;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg);
-  color: var(--fg);
-  opacity: 0;
-  transform: translateY(16px) scale(0.985);
-  transition: opacity 0.3s var(--spring-out), transform 0.36s var(--spring-out);
-  overflow: hidden;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-}
-html[data-theme="light"] .vc {
-  --vc-orb: 78, 78, 88;
-  --vc-orb-hi: 150, 150, 160;
-  --vc-orb-lo: 22, 22, 28;
-  --vc-glass: rgba(0, 0, 0, 0.05);
-  --vc-glass-2: rgba(0, 0, 0, 0.09);
-}
-.vc.open { opacity: 1; transform: none; }
-
-/* ambient light behind the orb; it breathes with the state */
-.vc-glow {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(90% 55% at 50% 37%, rgba(255, 255, 255, 0.075), transparent 78%),
-    radial-gradient(110% 50% at 50% 112%, rgba(255, 255, 255, 0.05), transparent 75%);
-  opacity: 0.7;
-  transition: opacity 0.6s ease;
-}
-html[data-theme="light"] .vc-glow {
-  background:
-    radial-gradient(90% 55% at 50% 37%, rgba(0, 0, 0, 0.06), transparent 78%),
-    radial-gradient(110% 50% at 50% 112%, rgba(0, 0, 0, 0.04), transparent 75%);
-}
-.vc[data-state="speaking"] .vc-glow,
-.vc[data-state="listening"] .vc-glow { opacity: 1; }
-.vc[data-state="idle"] .vc-glow,
-.vc[data-state="paused"] .vc-glow { opacity: 0.45; }
-
-/* ---- top bar ---- */
-.vc-top {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 0;
-}
-.vc-btn {
-  width: 52px; height: 52px;
-  flex: none;
-  display: grid; place-items: center;
-  border-radius: 50%;
-  background: var(--vc-glass-2);
-  border: 1px solid var(--line);
-  color: var(--fg);
-  transition: transform 0.14s var(--spring-out), background 0.18s, color 0.18s, opacity 0.18s;
-}
-.vc-btn .ic { width: 22px; height: 22px; display: grid; place-items: center; }
-.vc-btn .ic svg { width: 100%; height: 100%; }
-.vc-btn.sm { width: 40px; height: 40px; }
-.vc-btn.sm .ic { width: 20px; height: 20px; }
-.vc-btn:active { transform: scale(0.92); background: var(--bg3); }
-.vc-btn.off { background: var(--fg); color: var(--bg); border-color: transparent; }
-
-.vc-title {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: var(--vc-glass);
-  border: 1px solid var(--line);
-  color: var(--mut);
-  font-size: 13px;
-  font-weight: 500;
-}
-.vc-title .ic { width: 15px; height: 15px; flex: none; }
-.vc-title .ic svg { width: 100%; height: 100%; }
-.vc-title span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
-.vc-chip {
-  min-width: 52px; height: 40px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: var(--vc-glass);
-  border: 1px solid var(--line);
-  color: var(--mut);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  transition: transform 0.14s var(--spring-out), color 0.18s;
-}
-.vc-chip:active { transform: scale(0.94); color: var(--fg); }
-
-/* ---- stage ---- */
-/* Orb canvases are sized/positioned by JS fit() to the sphere plus its
-   morph margin — never full-screen (a full-screen transparent layer was
-   cleared and composited every frame and made the screen lag). */
-.vc-orb {
-  position: absolute;
-  z-index: 0;
-  display: block;
-  pointer-events: none;
-}
-.vc-stage {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  padding-bottom: 10px;
-  pointer-events: none; /* taps fall through to the orb tap-zone on .vc */
-}
-.vc-texts {
-  width: 100%;
-  max-width: 480px;
-  padding: 0 28px;
-  text-align: center;
-  min-height: 132px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-}
-.vc-status {
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--mut);
-}
-.vc-status.dots::after {
-  content: "";
-  display: inline-block;
-  width: 1.1em;
-  text-align: left;
-  animation: vcDots 1.3s steps(4, end) infinite;
-}
-@keyframes vcDots {
-  0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } 100% { content: ""; }
-}
-.vc-sub { margin-top: 5px; font-size: 12.5px; color: var(--mut); opacity: 0.8; min-height: 1em; }
-.vc-sub.err { color: var(--fg); opacity: 1; font-weight: 600; }
-.vc-prog {
-  width: 190px; height: 4px;
-  margin-top: 12px;
-  border-radius: 99px;
-  background: var(--vc-glass-2);
-  overflow: hidden;
-}
-.vc-prog.hide { display: none; }
-.vc-prog i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--fg); transition: width 0.25s ease; }
-
-.vc-cap {
-  width: 100%;
-  margin-top: 12px;
-  max-height: 5.1em;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 86%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 86%, transparent 100%);
-}
-.vc-line {
-  font-size: 21px;
-  line-height: 1.42;
-  font-weight: 500;
-  color: var(--fg);
-  letter-spacing: -0.005em;
-  text-wrap: balance;
-  animation: vcLine 0.3s var(--spring-out);
-}
-.vc-line.dim { color: var(--mut); font-size: 17px; font-weight: 400; }
-.vc-line.you { color: var(--fg); opacity: 0.92; }
-.vc-line.ai { color: var(--fg); }
-@keyframes vcLine { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-
-/* ---- bottom dock ---- */
-.vc-bottom {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding: 0 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
-}
-.vc-hint {
-  font-size: 12.5px;
-  color: var(--mut);
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity 0.3s ease, transform 0.3s var(--spring-out);
-  height: 1.2em;
-}
-.vc-hint.show { opacity: 0.85; transform: none; }
-.vc-dock {
-  display: inline-flex;
-  align-items: center;
-  gap: 18px;
-  padding: 10px 14px;
-  border-radius: 999px;
-  background: var(--vc-glass);
-  border: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-}
-.vc-main {
-  width: 76px; height: 76px;
-  display: grid; place-items: center;
-  border-radius: 50%;
-  background: var(--fg);
-  color: var(--bg);
-  border: 0;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.38);
-  transition: transform 0.16s var(--spring-pop), box-shadow 0.3s ease;
-}
-.vc-main .ic { width: 30px; height: 30px; display: grid; place-items: center; }
-.vc-main .ic svg { width: 100%; height: 100%; }
-.vc-main:active { transform: scale(0.93); }
-/* listening: pulsing mic. The ring is a scaled/faded pseudo-element
-   (compositor-only) instead of an animated box-shadow repaint. */
-.vc-main { position: relative; }
-.vc-main::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2px solid rgba(var(--vc-orb), 0.45);
-  opacity: 0;
-  pointer-events: none;
-}
-.vc[data-state="listening"] .vc-main::after,
-.vc[data-state="recognizing"] .vc-main::after { animation: vcPulse 1.8s ease-out infinite; }
-@keyframes vcPulse {
-  0% { transform: scale(1); opacity: 0.8; }
-  70% { transform: scale(1.38); opacity: 0; }
-  100% { transform: scale(1.38); opacity: 0; }
-}
-.vc[data-state="listening"] .vc-main .ic { animation: vcMicPulse 1.8s ease-in-out infinite; }
-@keyframes vcMicPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.14); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .vc[data-state="listening"] .vc-main::after,
-  .vc[data-state="recognizing"] .vc-main::after,
-  .vc[data-state="listening"] .vc-main .ic,
-  .vc-status.dots::after { animation: none; }
-}
-@media (max-height: 640px) {
-  .vc-texts { min-height: 108px; }
-  .vc-line { font-size: 18px; }
-}
-/* short/landscape screens: compact dock and caption so text clears the orb */
-@media (max-height: 560px) {
-  .vc-texts { min-height: 0; }
-  .vc-line { font-size: 16px; }
-  .vc-cap { max-height: 3em; margin-top: 6px; }
-  .vc-hint { display: none; }
-  .vc-bottom { gap: 6px; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
-  .vc-main { width: 56px; height: 56px; }
-  .vc-btn { width: 44px; height: 44px; }
-}
-
-/* ---- composer entry button: only while the box is empty ---- */
-.vc-entry { display: grid; }
-.cbox:has(textarea:not(:placeholder-shown)) .vc-entry { display: none; }
-.vc-entry .ic svg { width: 20px; height: 20px; }
-
-/* ---- main hub (empty chat): gray, calm, with a way into voice mode ---- */
-.empty.hub { position: relative; gap: 0; }
-.hub-glow {
-  position: absolute;
-  left: 50%; top: 46%;
-  width: min(86vw, 380px); height: min(86vw, 380px);
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025) 55%, transparent 100%);
-  pointer-events: none;
-  animation: hubBreathe 7s ease-in-out infinite;
-}
-html[data-theme="light"] .hub-glow {
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.02) 55%, transparent 100%);
-}
-@keyframes hubBreathe { 0%, 100% { opacity: 0.7; transform: translate(-50%, -50%) scale(0.96); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); } }
-.empty.hub .watermark-box { position: relative; opacity: 0.95; }
-.hub-sub {
-  position: relative;
-  margin-top: 18px;
-  font-size: 13.5px;
-  letter-spacing: 0.02em;
-  color: var(--mut);
-}
-.hub-voice {
-  position: relative;
-  margin-top: 24px;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 11px 18px 11px 15px;
-  border-radius: 999px;
-  background: var(--bg2);
-  border: 1px solid var(--line2);
-  color: var(--fg);
-  font-size: 14px;
-  font-weight: 600;
-  transition: transform 0.14s var(--spring-out), background 0.18s;
-}
-.hub-voice .ic { width: 18px; height: 18px; display: grid; place-items: center; }
-.hub-voice .ic svg { width: 100%; height: 100%; }
-.hub-voice:active { transform: scale(0.96); background: var(--bg3); }
-@media (prefers-reduced-motion: reduce) { .hub-glow { animation: none; } }
-
-/* Liry in the voice screen: same round window as the chat header */
-.vc-liry{display:flex;flex-direction:column;align-items:center;gap:0;pointer-events:none;margin-top:12px}
-.vc-liry-ring{width:58px;height:58px;border-radius:50%;padding:2px;background:linear-gradient(160deg,#f4f4f5,#a1a1aa 55%,#52525b);box-shadow:0 10px 28px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.7);overflow:hidden;transition:transform .35s ease,box-shadow .35s ease}
-.vc-liry-video{width:100%;height:100%;display:block;border-radius:50%;object-fit:cover;background:#e4e4e7}
-.vc[data-state="speaking"] .vc-liry-ring{transform:scale(1.06);box-shadow:0 0 0 6px rgba(212,212,216,.22),0 12px 32px rgba(0,0,0,.3)}
-.vc[data-state="listening"] .vc-liry-ring,.vc[data-state="recognizing"] .vc-liry-ring{box-shadow:0 0 0 4px rgba(212,212,216,.18),0 10px 28px rgba(0,0,0,.28)}
-.vc-liry-pill{display:inline-flex;align-items:center;gap:5px;margin-top:-9px;padding:3px 10px;border-radius:999px;background:var(--vc-glass);border:1px solid var(--line);backdrop-filter:blur(10px);font-size:12px;color:var(--mut);max-width:52vw}
-.vc-liry-pill b{color:var(--fg);font-weight:650}
-.vc-liry-model{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (prefers-reduced-motion:reduce){.vc-liry-ring{transition:none}}
-
-/* 3D orb WebGL canvas: square, centred on the sphere by JS fit() */
-.vc-orb3d{position:absolute;z-index:1;display:block;pointer-events:none}
-
-/* Liry layers in the voice screen: art (listening/speaking) crossfades
-   with the idle/working video; badge is a mic pulse or a TTS equalizer */
-.vc-liry-ring{position:relative;overflow:visible}
-.vc-liry-layer{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 42%;background:#fff;opacity:0;transition:opacity .45s ease;transform:scale(.85)}
+/* Голосовой режим: шар на шейдере, точечный фон, стеклянная панель из трёх кнопок (макет Voice). */
+.vc{position:fixed;inset:0;z-index:1400;display:block;background:var(--lc-bg);color:var(--lc-t);opacity:0;transform:scale(.985);
+  transition:opacity .35s var(--lc-ease),transform .45s var(--lc-spring);overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.vc.open{opacity:1;transform:none}
+.vc-glow{display:none}
+.vc-dots{position:absolute;left:0;top:0;pointer-events:none}
+.vc-orb,.vc-orb3d{position:absolute;pointer-events:none;z-index:2}
+.vc-top{position:absolute;left:0;right:0;top:0;height:110px;padding:18px 16px 0;display:flex;justify-content:space-between;align-items:flex-start;z-index:6;pointer-events:none}
+.vc-top>*{pointer-events:auto}
+.vc-btn,.vc-chip,.vc-main{border:0;padding:0;font:inherit;color:var(--lc-t);cursor:pointer;display:grid;place-items:center;-webkit-tap-highlight-color:transparent;transition:transform .25s var(--lc-spring),background .2s}
+.vc-btn{width:56px;height:56px;border-radius:50%;background:var(--lc-ch)}
+.vc-btn.sm{width:46px;height:46px;background:var(--lc-g);border:1px solid var(--lc-gb);box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
+.vc-chip{height:46px;padding:0 16px;border-radius:999px;font:600 14px var(--lc-font);background:var(--lc-g);border:1px solid var(--lc-gb);box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
+.vc-btn:active,.vc-chip:active,.vc-main:active{transform:scale(.9)}
+.vc .ic{width:22px;height:22px}
+.vc-main{width:70px;height:70px;border-radius:50%;background:var(--lc-pr);color:var(--lc-op);box-shadow:0 12px 26px rgba(20,20,30,.32);position:relative}
+.vc-main .ic{width:28px;height:28px}
+.vc[data-state="listening"] .vc-main::after,.vc[data-state="recognizing"] .vc-main::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--lc-pr);opacity:0;animation:vcPulse 1.8s ease-out infinite}
+@keyframes vcPulse{0%{transform:scale(.9);opacity:.5}100%{transform:scale(1.25);opacity:0}}
+.vc-liry{position:absolute;left:50%;top:16px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;z-index:7;pointer-events:none}
+.vc-liry-ring{width:68px;height:68px;border-radius:50%;border:3px solid var(--lc-av);background:var(--lc-av);box-shadow:0 8px 22px rgba(20,20,30,.2);position:relative;overflow:hidden}
+.vc-liry-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s ease}
 .vc-liry-layer.on{opacity:1}
-.vc-liry-art.on{animation:vcLiryBob 2.6s ease-in-out infinite}
-.vc[data-liry="listening"] .vc-liry-art.on{animation:vcLiryListen 2.2s ease-in-out infinite}
-.vc[data-liry="speaking"] .vc-liry-art.on{animation:vcLiryTalk 1.15s ease-in-out infinite}
-@keyframes vcLiryBob{0%,100%{transform:translateY(0) scale(.85)}50%{transform:translateY(-1.5px) scale(.875)}}
-@keyframes vcLiryListen{0%,100%{transform:rotate(-3.5deg) translate(-1px,0) scale(.87)}50%{transform:rotate(-1deg) translate(0,-1px) scale(.9)}}
-@keyframes vcLiryTalk{0%,100%{transform:translateY(0) rotate(.6deg) scale(.86)}35%{transform:translateY(-2px) rotate(-.8deg) scale(.89)}70%{transform:translateY(.5px) rotate(.4deg) scale(.87)}}
-.vc-liry-badge{position:absolute;right:-3px;bottom:-3px;z-index:2;width:22px;height:22px;border-radius:50%;background:var(--fg);color:var(--bg);display:flex;align-items:center;justify-content:center;gap:2px;opacity:0;transform:scale(.6);transition:opacity .25s ease,transform .3s var(--spring-pop);box-shadow:0 4px 12px rgba(0,0,0,.3)}
-.vc-liry-badge.show{opacity:1;transform:scale(1)}
-.vc-liry-badge i{display:block;width:2.4px;height:11px;border-radius:2px;background:currentColor;transform-origin:center;transform:scaleY(.3)}
-.vc[data-liry="listening"] .vc-liry-badge i{animation:vcLiryMic 1.5s ease-in-out infinite}
-.vc[data-liry="listening"] .vc-liry-badge i:nth-child(2){animation-delay:.15s}
-.vc[data-liry="listening"] .vc-liry-badge i:nth-child(3){animation-delay:.3s}
-.vc[data-liry="listening"] .vc-liry-badge i:nth-child(4){animation-delay:.45s}
-@keyframes vcLiryMic{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(.85)}}
-.vc-liry-badge.eq i{transition:transform .07s linear}
-.vc-liry-badge.eq i:nth-child(1){transform:scaleY(calc(.25 + var(--vc-lv,0) * .75))}
-.vc-liry-badge.eq i:nth-child(2){transform:scaleY(calc(.3 + var(--vc-lv,0) * 1.15))}
-.vc-liry-badge.eq i:nth-child(3){transform:scaleY(calc(.28 + var(--vc-lv,0) * .95))}
-.vc-liry-badge.eq i:nth-child(4){transform:scaleY(calc(.22 + var(--vc-lv,0) * .6))}
-@media (prefers-reduced-motion:reduce){
-  .vc-liry-art.on,.vc[data-liry="listening"] .vc-liry-badge i{animation:none}
-  .vc-liry-layer{transition:none}
-}
+.vc-liry-badge{display:none}
+.vc-liry-pill{margin-top:-13px;padding:5px 13px;border-radius:999px;font:600 12.5px var(--lc-font);white-space:nowrap;display:flex;gap:7px;align-items:center;position:relative;z-index:2;
+  background:var(--lc-g);border:1px solid var(--lc-gb);box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
+.vc-liry-pill b{font-weight:650}
+.vc-liry-model{color:var(--lc-m);font-weight:500;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.vc-stage{position:absolute;left:28px;right:28px;top:calc(41.1vh + min(28vh,57vw,250px)/2 + 26px);bottom:170px;text-align:center;z-index:3;display:flex;flex-direction:column;align-items:center;overflow:hidden;pointer-events:none}
+.vc-texts{width:100%;animation:lcRise .5s var(--lc-ease) both}
+.vc-status{font-size:12.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--lc-m)}
+.vc-status.dots::after{content:'';display:inline-block;width:1.2em;text-align:left;animation:vcDots 1.4s steps(4,end) infinite}
+@keyframes vcDots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+.vc-sub{margin-top:8px;font-size:14px;color:var(--lc-m)}.vc-sub:empty{display:none}
+.vc-sub.err{color:var(--lc-no)}
+.vc-prog{height:4px;border-radius:2px;background:var(--lc-ln);margin:12px auto 0;width:140px;overflow:hidden}.vc-prog.hide{display:none}
+.vc-prog i{display:block;height:100%;width:0;border-radius:inherit;background:var(--lc-pr);transition:width .25s ease}
+.vc-cap{margin-top:14px;max-height:100%;overflow:hidden}
+.vc-line{font-size:22px;line-height:1.35;font-weight:600;color:var(--lc-t);animation:lcRise .35s var(--lc-ease) both}
+.vc-line.dim{color:var(--lc-m);font-size:17px;font-weight:400}
+.vc-line.you{opacity:.92}
+.vc-bottom{position:absolute;left:0;right:0;bottom:0;height:170px;z-index:6;pointer-events:none}
+.vc-hint{position:absolute;left:28px;right:28px;bottom:152px;text-align:center;font-size:14px;color:var(--lc-m);opacity:0;transition:opacity .3s}
+.vc-hint.show{opacity:1}
+.vc-dock{position:absolute;left:50%;bottom:44px;margin-left:-136px;width:272px;height:88px;border-radius:999px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;pointer-events:auto;
+  background:var(--lc-g);border:1px solid var(--lc-gb);box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);animation:lcWin .46s var(--lc-spring) both}
+@media (max-height:600px){.vc-stage{bottom:120px}.vc-line{font-size:18px}.vc-dock{bottom:18px}.vc-hint{display:none}}
+@media (prefers-reduced-motion:reduce){.vc-main::after,.vc-status.dots::after,.vc-texts,.vc-line,.vc-dock{animation:none !important}}

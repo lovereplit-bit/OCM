@@ -8,216 +8,125 @@ const sub=(t,b,o)=>O.sheet(t,b,Object.assign({full:true},o));
 
 // ---- main ----
 // ---- main ----
+// Настройки: страница с группами, как на макете. Строка ведёт в свой подэкран.
+const SVG=d=>{const n=document.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('aria-hidden','true');n.innerHTML=d;return n};
+const IC={
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>',
+  star:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  chip:'<rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  plug:'<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/>',
+  git:'<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 8v8M18 11c0 4-6 3-10 6"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/>',
+  doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  server:'<rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/><path d="M8 7h.01M8 17h.01"/>',
+  puzzle:'<path d="M10 4a2 2 0 1 1 4 0v2h4v4h-2a2 2 0 1 0 0 4h2v4h-4v-2a2 2 0 1 0-4 0v2H6v-4h2a2 2 0 1 0 0-4H6V6h4z"/>',
+  code:'<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>',
+  shield:'<path d="M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6z"/>',
+  down:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  send:'<path d="M21 4L3 11l7 3 3 7z"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>'
+};
+const chev=()=>SVG('<path d="M9 6l6 6-6 6"/>');
+const setRow=(ic,label,val,fn,kw)=>{
+  const r=h('button',{class:'lcs-row',onclick:fn},
+    h('span',{class:'lcs-ico'},SVG(IC[ic]||IC.info)),
+    h('span',{class:'lcs-l'},label),
+    h('span',{class:'lcs-v'},val?h('em',null,val):null,chev()));
+  if(kw)r.dataset.kw=kw;return r};
+const group=(...rows)=>h('div',{class:'lcs-grp'},rows.filter(Boolean));
+const note=t=>h('div',{class:'lcs-note'},t);
+
 O.openSettings=()=>{
   const st=O.native.state(),fl=st.flags||{};
-  const body=h('div');
-  const s=O.sheet(O.tr('Settings','Настройки'),body,{hud:true});
-
-  const searchInp=h('input',{class:'settings-search-inp',type:'search',placeholder:O.tr('Search settings...','Поиск по настройкам...'),oninput:()=>applyFilter(searchInp.value)});
-  const noRes=h('div',{class:'settings-no-results hide'},O.icon('search'),h('span',null,O.tr('Nothing found','Ничего не найдено')));
-  const searchBar=h('div',{class:'settings-search'},O.icon('search'),searchInp,
-    h('button',{class:'ibtn s',onclick:()=>{searchInp.value='';applyFilter('');searchBar.classList.remove('hide');searchInp.focus()}},O.icon('x')));
-  body.append(searchBar,noRes);
-  let lastTop=s.body.scrollTop;
-  let scrollDirection=0;
-  let directionDistance=0;
-  let searchVisible=true;
-  searchBar.style.transition='transform .18s ease, opacity .18s ease';
-  searchBar.style.willChange='transform';
-  const setSearchVisible=visible=>{
-    if(searchVisible===visible)return;
-    searchVisible=visible;
-    searchBar.style.transform=visible?'translate3d(0,0,0)':'translate3d(0,-110%,0)';
-    searchBar.style.opacity=visible?'1':'0';
-    searchBar.style.pointerEvents=visible?'':'none';
-  };
-  s.body.addEventListener('scroll',()=>{
-    const top=s.body.scrollTop;
-    if(searchInp.value.trim()){
-      lastTop=top;
-      scrollDirection=0;
-      directionDistance=0;
-      setSearchVisible(true);
-      return;
-    }
-    const delta=top-lastTop;
-    lastTop=top;
-    if(top<=60){
-      scrollDirection=0;
-      directionDistance=0;
-      setSearchVisible(true);
-      return;
-    }
-    if(Math.abs(delta)<2)return;
-    const nextDirection=delta>0?1:-1;
-    if(nextDirection!==scrollDirection){
-      scrollDirection=nextDirection;
-      directionDistance=0;
-    }
-    directionDistance+=Math.abs(delta);
-    if(directionDistance<20)return;
-    setSearchVisible(nextDirection<0);
-    directionDistance=0;
-  },{passive:true});
-  const applyFilter=q=>{
-    q=(q||'').trim().toLowerCase();
-    O.$$('.settings-card',body).forEach(card=>{
-      const rows=O.$$('.settings-row',card);
-      if(rows.length){
-        let any=false;
-        rows.forEach(row=>{
-          const t=(row.textContent+' '+(row.dataset.kw||'')).toLowerCase();
-          const hit=!q||t.includes(q);
-          row.classList.toggle('hide',!hit);
-          if(hit)any=true;
-        });
-        card.classList.toggle('hide',!!q&&!any);
-      }else{
-        card.classList.toggle('hide',!!q&&!card.textContent.toLowerCase().includes(q));
-      }
-    });
-    O.$$('.settings-section-title',body).forEach(title=>{
-      let n=title.nextElementSibling,vis=false;
-      while(n&&!n.classList.contains('settings-section-title')){if(!n.classList.contains('hide')&&!n.classList.contains('settings-no-results'))vis=true;n=n.nextElementSibling}
-      title.classList.toggle('hide',!!q&&!vis);
-    });
-    noRes.classList.toggle('hide',!q||O.$$('.settings-card:not(.hide)',body).length>0);
-  };
-  
-  // 1. Profile & Account
-  body.append(h('div',{class:'settings-section-title'},O.tr('Profile & Account','Профиль и аккаунт')));
-  const profCard=h('div',{class:'settings-card'});
-  const prof=O.profile?O.profile():{name:st.name||'Гость',avatar:''};
-  const avaEl=h('span',{class:'ava-circle'});
-  if(prof.avatar)avaEl.append(h('img',{src:prof.avatar,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}));
-  else avaEl.append(O.icon('user'));
-  const profNameEl=h('b',null,prof.name||st.name||'Гость');
-  const profRow=h('div',{class:'settings-row'},
-    avaEl,
-    h('div',{class:'settings-row-text'},
-      profNameEl,
-      h('span',null,st.guest?('Гостевой профиль · ник создан случайно'):(st.user?('Профиль: '+st.user):'Профиль не выбран')),
-      O.isAdmin&&O.isAdmin()?h('span',{class:'admin-badge'},O.icon('shield'),O.tr('Admin','Админ')):null,
-      st.guest&&st.pw?h('div',{class:'mut s',style:{display:'flex',alignItems:'center',gap:'6px',marginTop:'4px'}},
-        h('span',{class:'mono'},'Пароль: '+st.pw),
-        h('button',{class:'ibtn s',onclick:()=>O.native.copy(st.pw)},O.icon('copy'))):null),
-    h('button',{class:'btn sm',onclick:async()=>{if(await O.confirm(O.tr('Change profile?','Сменить профиль?'),O.tr('Chats and local files will be preserved.','Чаты и файлы останутся на телефоне и будут доступны при повторном входе.'),O.tr('Change','Сменить')))OC.signOut()}},O.icon('out'),O.tr('Change','Сменить')));
-  // 5 нажатий по своему профилю открывают админку (или включают её впервые).
-  if(O.attachAdminGesture)O.attachAdminGesture(profRow);
-  bus.on('profile',()=>{const p2=O.profile?O.profile():null;if(!p2)return;
-    profNameEl.textContent=p2.name||st.name||'Гость';
-    avaEl.textContent='';
-    if(p2.avatar)avaEl.append(h('img',{src:p2.avatar,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}));
-    else avaEl.append(O.icon('user'));});
-  
-  const accRow=O.listRow('cloud',O.tr('OpenCode Zen Account','Аккаунт opencode'),'проверяем...',O.icon('chevR'),()=>O.openAccount());
-  const accSub=()=>{const sp=accRow.querySelector('.settings-row-text span');if(!sp)return;
-    sp.textContent=S.account&&S.account.email?(O.tr('Logged in: ','Вход выполнен: ')+S.account.email):(S.account&&S.account.checked?O.tr('Not logged in (shared quota)','Не выполнен — квота общая'):'проверяем...')};
-  accSub();O.checkAccount().then(accSub);
-  profCard.append(profRow,accRow);
-  body.append(profCard);
-
-  // 2. Models & Providers
-  body.append(h('div',{class:'settings-section-title'},O.tr('Models & Providers','Модели и провайдеры')));
-  const modelsCard=h('div',{class:'settings-card'});
-  modelsCard.append(
-    O.listRow('cpu',O.tr('Active Model','Текущая модель'),S.model?S.model.providerID+'/'+S.model.modelID:O.tr('Not selected','Не выбрана'),O.icon('chevR'),()=>O.openModels()),
-    O.listRow('key',O.tr('Connect Providers','Подключить провайдеров'),'OpenCode Zen, OpenAI, Anthropic, Gemini, DeepSeek...',O.icon('chevR'),()=>O.openConnect()),
-    O.listRow('search',O.tr('Custom API Provider','Свой API провайдер'),'OpenAI-совм., Anthropic, Ollama, OpenRouter, Groq...',O.icon('chevR'),()=>O.openCustomProvider(s))
-  );
-  body.append(modelsCard);
-
-  // 2.5 Connectors: own prominent section right after models
-  body.append(h('div',{class:'settings-section-title'},O.tr('Connectors','Коннекторы')));
-  const connCard=h('div',{class:'settings-card conn-settings-card'});
-  const connN=Object.values(S.mcp||{}).filter(x=>x&&x.status==='connected').length;
-  const connTiles=h('span',{class:'conn-settings-tiles'});
-  ['github','magnific','meshy','creative-claw'].forEach(id=>{
-    const def=O.connectors&&O.connectors.byId?O.connectors.byId(id):null;
-    if(def&&O.connectorLogoTile)connTiles.append(O.connectorLogoTile(def,'sm'));
-  });
-  if(!connTiles.children.length)connTiles.append(h('span',{class:'settings-row-icon'},O.icon('plug')));
-  const connRow=h('button',{class:'settings-row conn-settings-row',onclick:()=>{if(O.openConnectors)O.openConnectors()}},
-    connTiles,
-    h('div',{class:'settings-row-text'},
-      h('b',null,O.tr('Connectors','Коннекторы')),
-      h('span',null,connN
-        ?(O.tr('Connected: ','Подключено: ')+connN+' · GitHub, Magnific, Meshy, Creative Claw')
-        :'GitHub, Magnific, Meshy, Creative Claw · MCP')),
-    connN?h('span',{class:'conn-settings-count'},String(connN)):null,
-    O.icon('chevR'));
-  connRow.dataset.kw='коннекторы connectors mcp github magnific meshy creative claw интеграции плагины подключить';
-  connCard.append(connRow);
-  body.append(connCard);
-
-  // 3. Appearance & Interface
-  body.append(h('div',{class:'settings-section-title'},O.tr('Appearance & Interface','Оформление и интерфейс')));
-  const appCard=h('div',{class:'settings-card'});
+  const body=h('div',{class:'lcs'});
+  const back=h('button',{class:'lcs-back','aria-label':O.tr('Back','Назад'),onclick:()=>s.close()},SVG('<path d="M15 6l-6 6 6 6"/>'));
+  const s=O.sheet('',h('div',null,back,h('h1',{class:'lcs-h1'},O.tr('Settings','Настройки')),body),{full:true,bare:true,page:true});
+  const prof=O.profile?O.profile():{name:st.name||'Liry',avatar:''};
+  const poster=(window.OCM_LIRY_ASSETS&&window.OCM_LIRY_ASSETS.poster)||'';
+  const ver=(O.native.version&&O.native.version())||'';
+  body.append(h('div',{class:'lcs-grp lcs-head'},
+    h('img',{class:'lcs-ava',src:prof.avatar||poster,alt:'',draggable:false}),
+    h('div',{class:'lcs-ht'},h('b',null,'Liry Code'),h('span',null,ver?O.tr('Version ','Версия ')+ver:O.tr('Your agent, always at hand','Ваш агент всегда под рукой')))));
   const curLang=O.store.get('lang','ru');
-  const langRow=O.listRow('globe',O.tr('Language / Язык','Язык / Language'),curLang==='en'?'English':'Русский',O.icon('chevR'),()=>{
-    const nxt=curLang==='en'?'ru':'en';
-    O.store.set('lang',nxt);
-    O.toast(nxt==='en'?'Language changed to English':'Язык переключён на Русский',1500);
-    s.close();
-    setTimeout(()=>location.reload(),400);
-  });
-  const themeName={auto:'Авто',opencode:'Тёмная',light:'Светлая'}[S.opts.theme]||'Авто';
-  const themeRow=O.listRow('palette',O.tr('Appearance','Оформление'),themeName+' · '+S.opts.fs+'px',O.icon('chevR'),()=>O.openThemes());
-  const thinkRow=O.toggleRow('bulb',O.tr('Show Reasoning / Thinking','Показывать размышления'),O.tr('Display model thought process in responses','Блоки размышлений в ответах'),S.opts.thinking,v=>{S.opts.thinking=v;O.saveOpts();O.chat.renderAll()});
-  const detailRow=O.toggleRow('code',O.tr('Expand Tool Details','Детали инструментов'),O.tr('Show commands, output and file diffs','Команды, вывод терминала и правки'),S.opts.details,v=>{S.opts.details=v;O.saveOpts();O.chat.renderAll()});
-  appCard.append(langRow,themeRow,thinkRow,detailRow);
-  body.append(appCard);
-
-  // 4. Notifications & Sounds
-  body.append(h('div',{class:'settings-section-title'},O.tr('Notifications & Sounds','Звуки и уведомления')));
-  const sndCard=h('div',{class:'settings-card'});
-  [['snd_done',O.tr('Task Completed','Задача завершена'),O.tr('Sound when agent finishes task','Агент закончил работу'),'done'],
-   ['snd_action',O.tr('Action Required','Требуется действие'),O.tr('Sound on questions and permissions','Ожидается разрешение или вопрос'),'action'],
-   ['snd_quota',O.tr('Quota Limit Reached','Квота исчерпана'),O.tr('Sound when model rate limit hit','Превышен лимит запросов'),'quota']].forEach(([k,t,d,kind])=>{
-    sndCard.append(h('div',{style:{display:'flex',alignItems:'center'}},
-      h('div',{class:'grow'},O.toggleRow('bell',t,d,fl[k]!==false,v=>OC.setFlag(k,v))),
-      h('button',{class:'ibtn',style:{marginRight:'12px'},onclick:()=>OC.testSound(kind)},O.icon('play'))));
-  });
-  sndCard.append(O.listRow('wave',O.tr('Voice of Lira','Голос Лир'),O.tr('Voice, rate, test','Голос, скорость, проверка'),O.icon('chevR'),()=>O.openVoiceSettings&&O.openVoiceSettings()));
-  body.append(sndCard);
-
-  // 5. Agents, MCP & Plugins
-  body.append(h('div',{class:'settings-section-title'},O.tr('Agents, MCP & Rules','Агенты, MCP и правила')));
-  const agentCard=h('div',{class:'settings-card'});
-  agentCard.append(
-    O.listRow('doc',O.tr('Agents & Rules','Агенты и правила'),O.tr('Upload or edit AGENTS.md, agents & commands','Загрузите AGENTS.md, агентов и команды'),O.icon('chevR'),()=>openAgents()),
-    O.listRow('server',O.tr('MCP Servers','Серверы MCP'),O.tr('Configure tools and integrations','Добавить, изменить, подключить'),O.icon('chevR'),()=>O.openMcp()),
-    O.listRow('plug',O.tr('Plugins','Плагины'),O.tr('npm packages and local scripts','npm-пакеты и локальные файлы'),O.icon('chevR'),()=>O.openPlugins()),
-    O.listRow('code',O.tr('Configuration File','Файл конфигурации'),'opencode.json',O.icon('chevR'),()=>openConfig())
-  );
-  body.append(agentCard);
-
-  // 6. Extensions
-  body.append(h('div',{class:'settings-section-title'},O.tr('Extensions','Расширения')));
-  const jbCard=h('div',{class:'settings-card'});
-  jbCard.append(
-    O.listRow('shield',O.tr('Custom Jailbreaks','Пользовательские джейлбрейки'),O.tr('Presets for Zen models, upload & toggle','Пресеты для моделей Zen, загрузка и отключение'),O.icon('chevR'),()=>openJailbreaks()),
-    O.listRow('plug',O.tr('Custom Plugins','Пользовательские плагины'),O.tr('Marketplace, upload custom plugins','Каталог и загрузка пользовательских плагинов'),O.icon('chevR'),()=>openCustomPlugins())
-  );
-  body.append(jbCard);
-
-  // 7. Application & System
-  body.append(h('div',{class:'settings-section-title'},O.tr('System & Application','Система и приложение')));
-  const sysCard=h('div',{class:'settings-card'});
-  sysCard.append(
-    O.listRow('down',O.tr('Updates','Обновления'),O.tr('Liry Code & Core Runtime','Приложение и ядро OpenCode (1.x)'),O.icon('chevR'),()=>openUpdates()),
-    O.listRow('shield',O.tr('Permissions','Разрешения'),O.tr('Storage, notifications, background execution','Файлы, уведомления, фон'),O.icon('chevR'),()=>openPerms()));
-  // Технические утилиты (логи, ошибки, безопасный режим) — только для админа,
-  // чтобы не показывать пользователю отладочный мусор.
+  const themeName={auto:O.tr('Auto','Авто'),opencode:O.tr('Dark','Тёмная'),light:O.tr('Light','Светлая')}[S.opts.theme]||'Авто';
+  const connN=Object.values(S.mcp||{}).filter(x=>x&&x.status==='connected').length;
+  const modelName=S.model?S.model.modelID:O.tr('Not selected','Не выбрана');
+  body.append(group(
+    setRow('sun',O.tr('Appearance','Внешний вид'),themeName,()=>O.openThemes(),'тема оформление акцент цвет шрифт стекло'),
+    setRow('star','Лири',S.opts.anim===false?O.tr('Off','Откл'):O.tr('Animations','Анимации'),()=>O.openLirySettings(),'лири аватар анимации'),
+    setRow('globe',O.tr('Language','Язык'),curLang==='en'?'English':'Русский',()=>{
+      const nxt=curLang==='en'?'ru':'en';O.store.set('lang',nxt);
+      O.toast(nxt==='en'?'Language changed to English':'Язык переключён на русский',1500);s.close();setTimeout(()=>location.reload(),400)},'язык language'),
+    setRow('mic',O.tr('Reply voice','Голос ответов'),(O.voiceName&&O.voiceName())||'',()=>O.openVoiceSettings&&O.openVoiceSettings(),'голос озвучка tts')));
+  body.append(group(
+    setRow('chip',O.tr('Models & providers','Модели и провайдеры'),modelName,()=>O.openModels(),'модели провайдеры api ключ'),
+    setRow('plug',O.tr('Connectors','Коннекторы'),connN?String(connN):'',()=>O.openConnectors&&O.openConnectors(),'коннекторы mcp github'),
+    O.openLocalModels?setRow('cube',O.tr('Local models','Локальные модели'),'',()=>O.openLocalModels(),'локальные модели huggingface gguf'):null,
+    setRow('folder',O.tr('Storage & environment','Хранилище и окружение'),'',()=>O.openStatus(),'хранилище окружение linux сервер')));
+  body.append(group(
+    setRow('bell',O.tr('Notifications','Уведомления'),fl.snd_done===false&&fl.snd_action===false?O.tr('Off','Откл'):O.tr('On','Вкл'),()=>openSounds(),'звуки уведомления'),
+    setRow('user',O.tr('Profile','Профиль'),prof.name||'',()=>openProfile(),'профиль аккаунт гость'),
+    setRow('git','Opencode',O.tr('Account','Аккаунт'),()=>O.openAccount(),'аккаунт zen opencode')));
+  body.append(note(O.tr('For developers','Для разработчиков')));
+  body.append(group(
+    setRow('doc',O.tr('Agents & rules','Агенты и правила'),'',()=>openAgents(),'агенты правила agents.md'),
+    setRow('server',O.tr('MCP servers','Серверы MCP'),'',()=>O.openMcp(),'mcp'),
+    setRow('puzzle',O.tr('Plugins','Плагины'),'',()=>O.openPlugins(),'плагины'),
+    setRow('code',O.tr('Configuration file','Файл конфигурации'),'opencode.json',()=>openConfig(),'конфиг json'),
+    setRow('shield',O.tr('Custom jailbreaks','Пользовательские джейлбрейки'),'',()=>openJailbreaks(),'джейлбрейк'),
+    setRow('puzzle',O.tr('Custom plugins','Пользовательские плагины'),'',()=>openCustomPlugins(),'каталог плагинов')));
+  const sys=[
+    setRow('down',O.tr('Updates','Обновления'),'',()=>openUpdates(),'обновления версия ядро'),
+    setRow('lock',O.tr('Permissions','Разрешения'),'',()=>openPerms(),'разрешения файлы фон')];
   if(O.isAdmin&&O.isAdmin()){
-    sysCard.append(
-      O.listRow('bat',O.tr('Logs & Diagnostics','Совместимость и логи'),O.tr('Safe mode, core runtime restart','Безопасный режим, перезапуск сервера'),O.icon('chevR'),()=>openCompat()));
+    sys.push(setRow('server',O.tr('Logs & diagnostics','Совместимость и логи'),'',()=>openCompat(),'логи безопасный режим'));
+    if(O.openSharedApi)sys.push(setRow('key',O.tr('Shared API','Общий API'),'',()=>O.openSharedApi(),'общий api админ модели'));
   }
-  sysCard.append(
-    O.listRow('info',O.tr('About Liry Code','О приложении'),'',O.icon('chevR'),()=>openAbout()),
-    O.listRow('tg',O.tr('Community & Telegram','Сообщество Telegram'),'t.me/OpenCodeMob',O.icon('chevR'),()=>O.openUrl('https://t.me/OpenCodeMob'))
-  );
-  body.append(sysCard);
+  sys.push(setRow('info',O.tr('About','О приложении'),'',()=>openAbout(),'о приложении'));
+  sys.push(setRow('send',O.tr('Community','Сообщество'),'Telegram',()=>O.openUrl('https://t.me/OpenCodeMob'),'telegram сообщество'));
+  body.append(group(...sys));
+
+  function openProfile(){
+    const b=h('div');
+    const p2=O.profile?O.profile():{name:st.name||'Гость',avatar:''};
+    const avaEl=h('span',{class:'ava-circle'});
+    if(p2.avatar)avaEl.append(h('img',{src:p2.avatar,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}));else avaEl.append(O.icon('user'));
+    const row=h('div',{class:'settings-row'},avaEl,
+      h('div',{class:'settings-row-text'},h('b',null,p2.name||st.name||'Гость'),
+        h('span',null,st.guest?'Гостевой профиль · ник создан случайно':(st.user?'Профиль: '+st.user:'Профиль не выбран')),
+        O.isAdmin&&O.isAdmin()?h('span',{class:'admin-badge'},O.icon('shield'),O.tr('Admin','Админ')):null,
+        st.guest&&st.pw?h('div',{class:'mut s',style:{display:'flex',alignItems:'center',gap:'6px',marginTop:'4px'}},h('span',{class:'mono'},'Пароль: '+st.pw),h('button',{class:'ibtn s',onclick:()=>O.native.copy(st.pw)},O.icon('copy'))):null),
+      h('button',{class:'btn sm',onclick:async()=>{if(await O.confirm(O.tr('Change profile?','Сменить профиль?'),O.tr('Chats and local files will be preserved.','Чаты и файлы останутся на телефоне.'),O.tr('Change','Сменить')))O.native.logout&&O.native.logout()}},O.icon('logout'),O.tr('Change','Сменить')));
+    if(O.attachAdminGesture)O.attachAdminGesture(row);
+    b.append(h('div',{class:'settings-card'},row));
+    sub(O.tr('Profile','Профиль'),b);
+  }
+  function openSounds(){
+    const b=h('div'),card=h('div',{class:'settings-card'});
+    [['snd_done',O.tr('Task completed','Задача завершена'),O.tr('Sound when the agent finishes','Агент закончил работу'),'done'],
+     ['snd_action',O.tr('Action required','Требуется действие'),O.tr('Sound on questions and permissions','Ожидается разрешение или вопрос'),'action'],
+     ['snd_quota',O.tr('Quota reached','Квота исчерпана'),O.tr('Sound when the rate limit is hit','Превышен лимит запросов'),'quota']].forEach(([k,t,d,kind])=>{
+      card.append(h('div',{style:{display:'flex',alignItems:'center'}},
+        h('div',{class:'grow'},O.toggleRow('bell',t,d,fl[k]!==false,v=>OC.setFlag(k,v))),
+        h('button',{class:'ibtn',style:{marginRight:'12px'},onclick:()=>OC.testSound(kind)},O.icon('play'))))});
+    b.append(card);sub(O.tr('Notifications','Уведомления'),b);
+  }
+};
+
+// Подэкран «Лири»: что показывает аватар и как себя ведёт.
+O.openLirySettings=()=>{
+  const b=h('div'),card=h('div',{class:'settings-card'});
+  card.append(
+    O.toggleRow('star',O.tr('Animations','Анимации интерфейса'),O.tr('Opening windows, text, transitions','Окна, текст, переходы'),S.opts.anim!==false,v=>{S.opts.anim=v;O.saveOpts();O.applyAppearance()}),
+    O.toggleRow('wave',O.tr('Live background','Живой фон'),O.tr('Gray mass while the agent works','Серая масса, пока агент работает'),S.opts.aura!==false,v=>{S.opts.aura=v;O.saveOpts();O.applyAppearance()}),
+    O.toggleRow('bulb',O.tr('Word reveal','Проявление слов'),O.tr('Words fade in as the answer streams','Слова плавно появляются в ответе'),S.opts.reveal!==false,v=>{S.opts.reveal=v;O.saveOpts()}));
+  b.append(card);sub('Лири',b);
 };
 
 // ---- agents / rules upload ----

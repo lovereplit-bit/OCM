@@ -293,3 +293,63 @@ html[data-anim="off"] .msg{animation:none !important}
 .lc-think{margin:12px 0 2px;padding:12px 14px;border-radius:18px;background:var(--lc-ch);font-size:13.5px;line-height:1.5;color:var(--lc-m);max-height:132px;overflow:hidden;position:relative;
   -webkit-mask-image:linear-gradient(180deg,#000 62%,transparent);mask-image:linear-gradient(180deg,#000 62%,transparent)}
 .lc-think b{display:block;font-size:11.5px;letter-spacing:.09em;font-weight:700;margin-bottom:4px;color:var(--lc-t);opacity:.7}
+
+/* ---------- меню: плавающая стеклянная панель (макет Drawer) ---------- */
+.sheet.drawer{padding:16px 14px 14px !important;display:flex;flex-direction:column;border-radius:36px !important;
+  background:var(--lc-g) !important;-webkit-backdrop-filter:blur(34px) saturate(1.7) !important;backdrop-filter:blur(34px) saturate(1.7) !important}
+.sheet.drawer .sh-b{padding:0 !important;display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.lcd{display:flex;flex-direction:column;flex:1;min-height:0}
+.lcd-row{display:flex;gap:8px;align-items:center}
+.lcd-srch{flex:1;display:flex;align-items:center;gap:10px;height:46px;border-radius:999px;padding:0 16px;background:var(--lc-ch);color:var(--lc-m);margin:0}
+.lcd-srch svg{width:18px;height:18px;flex:none}
+.lcd-q{flex:1;min-width:0;border:0 !important;background:transparent !important;padding:0 !important;height:auto;font-size:15px;color:var(--lc-t);outline:none;margin:0 !important}
+.lcd-plus{width:46px;height:46px;border-radius:50%;border:0;background:var(--lc-pr);color:var(--lc-op);display:grid;place-items:center;padding:0;flex:none;transition:transform .25s var(--lc-spring)}
+.lcd-plus:active{transform:scale(.9) rotate(90deg)}
+.lcd-plus svg{width:22px;height:22px}
+.lcd-list{flex:1;min-height:0;overflow-y:auto;margin:0 -6px;padding:0 6px 8px;scrollbar-width:none}
+.lcd-list::-webkit-scrollbar{display:none}
+.lcd-dl{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--lc-m);margin:18px 12px 6px}
+.lcd-it{display:flex;align-items:center;gap:12px;width:100%;height:48px;padding:0 12px;border:0;border-radius:16px;background:transparent;color:var(--lc-t);font:500 15.5px var(--lc-font);text-align:left;
+  animation:lcRise .4s var(--lc-ease) both;animation-delay:calc(.12s + var(--k,0)*.035s);-webkit-tap-highlight-color:transparent;transition:background .2s}
+.lcd-it:active{background:var(--lc-ch)}
+.lcd-it.on{background:var(--lc-ch);font-weight:650}
+.lcd-it svg{width:18px;height:18px;color:var(--lc-m);flex:none}
+.lcd-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lcd-unread{width:8px;height:8px;border-radius:50%;background:var(--lc-pr);flex:none}
+.lcd-empty{padding:28px 12px;text-align:center;color:var(--lc-m);font-size:14px}
+.lcd-prof{display:flex;align-items:center;gap:12px;padding:10px;border-radius:24px;margin-top:auto;background:var(--lc-ch);flex:none;user-select:none;-webkit-user-select:none}
+.lcd-ava{width:42px;height:42px;border-radius:50%;overflow:hidden;border:2px solid var(--lc-av);background:var(--lc-av);flex:none;display:block}
+.lcd-ava img{width:100%;height:100%;object-fit:cover;display:block}
+.lcd-pt{flex:1;min-width:0}
+.lcd-pt b{display:block;font-size:15.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lcd-pt span{display:block;font-size:12.5px;color:var(--lc-m)}
+.lcd-gear{width:40px;height:40px;border-radius:50%;border:0;background:var(--lc-g);color:var(--lc-t);display:grid;place-items:center;padding:0;flex:none;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.lcd-gear svg{width:19px;height:19px}
+
+/* ---------- настройки: страница с группами (макет Settings) ---------- */
+.sheet.page{left:0 !important;right:0 !important;top:0 !important;bottom:0 !important;border-radius:0 !important;border:0 !important;box-shadow:none !important;
+  background:var(--lc-bg) !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;padding:0 !important}
+.sheet.page .sh-b{padding:18px 16px 40px !important}
+.sh-root.on .sheet.page{animation:lcPage .42s var(--lc-spring) both;transform-origin:50% 50%}
+@keyframes lcPage{from{opacity:0;transform:translateX(26px) scale(.985);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.lcs-back{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;padding:0;color:var(--lc-t);background:var(--lc-g);border:1px solid var(--lc-gb);
+  box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
+.lcs-back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.lcs-h1{font:700 34px/1.1 var(--lc-font);letter-spacing:-.02em;margin:34px 4px 18px}
+.lcs-grp{border-radius:26px;padding:4px 16px;margin-bottom:12px;background:var(--lc-g);border:1px solid var(--lc-gb);box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh);
+  -webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);animation:lcRise .5s var(--lc-ease) both}
+.lcs .lcs-grp:nth-child(2){animation-delay:.05s}.lcs .lcs-grp:nth-child(3){animation-delay:.1s}.lcs .lcs-grp:nth-child(4){animation-delay:.15s}.lcs .lcs-grp:nth-child(n+5){animation-delay:.2s}
+.lcs-head{display:flex;align-items:center;gap:14px;padding:14px 16px}
+.lcs-ava{width:56px;height:56px;border-radius:50%;object-fit:cover;border:3px solid var(--lc-av);background:var(--lc-av);flex:none}
+.lcs-ht{flex:1;min-width:0}.lcs-ht b{display:block;font-size:18px;font-weight:700}.lcs-ht span{display:block;font-size:13.5px;color:var(--lc-m);margin-top:2px}
+.lcs-row{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:0;border:0;border-bottom:1px solid var(--lc-ln);background:transparent;color:var(--lc-t);font:500 16px var(--lc-font);text-align:left;-webkit-tap-highlight-color:transparent}
+.lcs-row:last-child{border-bottom:0}
+.lcs-row:active{opacity:.6}
+.lcs-ico{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--lc-ch)}
+.lcs-ico svg,.lcs-v svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.lcs-ico svg{width:18px;height:18px}
+.lcs-l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lcs-v{margin-left:auto;color:var(--lc-m);font-size:14.5px;display:flex;align-items:center;gap:4px;flex:none;max-width:45%}
+.lcs-v em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lcs-v svg{width:16px;height:16px}
+.lcs-note{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--lc-m);margin:20px 8px 8px}
