@@ -1,6 +1,7 @@
 (function(){
 const O=window.OCM;
 const I={
+dots:'<circle cx="6" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18" cy="12" r="1.2" fill="currentColor"/>',
 gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
 menu:'<path d="M4 6.5h16M4 12h12M4 17.5h8"/>',plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M18 6L6 18M6 6l12 12"/>',
 ghost:'<path d="M12 2.5a7 7 0 00-7 7v11.5l3.5-2 3.5 2 3.5-2 3.5 2V9.5a7 7 0 00-7-7z"/><circle cx="9.5" cy="9.5" r="1.2" fill="currentColor"/><circle cx="14.5" cy="9.5" r="1.2" fill="currentColor"/>',

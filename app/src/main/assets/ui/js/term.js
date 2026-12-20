@@ -4,7 +4,7 @@ let logEl,xwrap,xhost,keys,term,fit,pty=null,wsid=null,ctrl=false,sub='agent',su
 const logEls=new Map();
 O.termInit=root=>{
   logEl=h('div',{id:'agentlog',onscroll:e=>e.currentTarget.classList.toggle('scrolled',e.currentTarget.scrollTop>2),class:'sel'});
-  const inp=h('input',{class:'mono',placeholder:'команда (видна агенту)',autocapitalize:'off',autocorrect:'off',spellcheck:'false',onkeydown:e=>{if(e.key==='Enter')run()}});
+  const inp=h('input',{class:'mono',placeholder:O.tr('command (the agent sees it)','команда (видна агенту)'),autocapitalize:'off',autocorrect:'off',spellcheck:'false',onkeydown:e=>{if(e.key==='Enter')run()}});
   const run=async()=>{const c=inp.value.trim();if(!c)return;if(!S.model){O.toast('Сначала подключите провайдера');return}inp.value='';
     if(/^opencode(\s+tui)?\s*$/i.test(c)){O.toast('Приложение уже является интерфейсом OpenCode. Интерактивный TUI запускайте во вкладке «Shell», для работы с агентом — вкладка «Чат»',6000);return}
     try{const sid=await O.chat.sess();api('POST','/session/'+sid+'/shell',{agent:S.agent,model:S.model,command:c},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}};
@@ -18,7 +18,7 @@ O.termInit=root=>{
     mk('|',send('|')),mk('/',send('/')),mk('-',send('-')),mk('~',send('~')),mk('$',send('$')),mk('^C',send('\x03')),mk('^D',send('\x04')),
     h('button',{onclick:()=>{const t=OC.pasteText();if(t&&wsid)OC.wsSend(wsid,t)}},O.icon('copy')));
   sPane=h('div',{style:{display:'none',flexDirection:'column',flex:1,minHeight:0}},xwrap,keys);
-  const tabs=h('div',{class:'tsub'},subBtns.agent=h('button',{class:'on',onclick:()=>setSub('agent')},'Агент'),subBtns.shell=h('button',{onclick:()=>setSub('shell')},'Shell'),h('span',{class:'grow'}),
+  const tabs=h('div',{class:'tsub'},subBtns.agent=h('button',{class:'on',onclick:()=>setSub('agent')},h('i',{class:'tdot'}),O.tr('Agent','Агент')),subBtns.shell=h('button',{onclick:()=>setSub('shell')},h('i',{class:'tdot'}),'Shell'),h('span',{class:'grow'}),
     h('button',{class:'ibtn s',title:'Очистить журнал',onclick:()=>{logEl.textContent='';logEls.clear();emptyMark()}},O.icon('trash')),h('button',{class:'ibtn s',onclick:restart},O.icon('refresh')));
   root.append(tabs,aPane,sPane);
   bus.on('open',rebuildLog);bus.on('part',(sid,m,p)=>{if(sid===S.sid&&p&&p.type==='tool'&&p.tool==='bash')upsertEntry(p)});

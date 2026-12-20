@@ -353,3 +353,71 @@ html[data-anim="off"] .msg{animation:none !important}
 .lcs-v em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lcs-v svg{width:16px;height:16px}
 .lcs-note{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--lc-m);margin:20px 8px 8px}
+
+/* ---------- лента (макет Feed / FeedAdmin) ---------- */
+.news-head{padding:2px 20px 0;display:flex;align-items:center;margin:0}
+.news-title{font:700 34px/1.1 var(--lc-font);letter-spacing:-.02em;margin:0}
+.news-plus{width:44px;height:44px;border-radius:50% !important;border:0 !important;background:var(--lc-pr) !important;color:var(--lc-op) !important;place-items:center;padding:0;box-shadow:0 8px 20px rgba(20,20,30,.25) !important}
+.news-plus .ic{width:22px;height:22px}
+.news-list{display:flex;flex-direction:column;gap:14px;padding:16px 16px 120px}
+.news-card{border-radius:28px !important;overflow:visible !important;position:relative;padding:0;animation:lcRise .5s var(--lc-ease) both;animation-delay:calc(var(--k,0)*.06s)}
+.news-cover{display:block;width:100%;aspect-ratio:16/8;object-fit:cover;border-radius:28px 28px 0 0}
+.news-meta{display:flex;align-items:center;gap:10px;padding:14px 16px 0;font-size:13.5px}
+.news-meta b{font-weight:600}
+.news-when{color:var(--lc-m);font-size:13px}
+.news-ava{width:34px;height:34px;border-radius:50%;object-fit:cover;background:var(--lc-av);border:2px solid var(--lc-av);flex:none}
+.news-more{margin-left:auto;width:36px;height:36px;border-radius:50%;border:0;background:transparent;color:var(--lc-t);display:grid;place-items:center;padding:0}
+.news-more:active{background:var(--lc-ch)}
+.news-more .ic{width:20px;height:20px}
+.news-body{padding:8px 16px 16px}
+.news-title-post{font:700 19px/1.25 var(--lc-font);margin:0;letter-spacing:-.005em}
+.news-text{margin-top:6px;font-size:14.5px;line-height:1.45;color:var(--lc-m);white-space:pre-wrap}
+.news-menu{position:absolute;right:14px;top:52px;width:206px;border-radius:22px;padding:6px;z-index:5;background:var(--lc-panel);-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);
+  border:1px solid var(--lc-gb);box-shadow:var(--lc-gs);animation:lcPop .26s var(--lc-spring) both;transform-origin:100% 0}
+.news-menu.out{animation:lcPopOut .18s ease-in both}
+.news-mi{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border-radius:14px;border:0;background:transparent;color:var(--lc-t);font:600 15.5px var(--lc-font);text-align:left}
+.news-mi:active{background:var(--lc-ch)}
+.news-mi .ic{width:19px;height:19px}
+.news-mi.d{color:var(--lc-no)}
+.news-empty{text-align:center;color:var(--lc-m);padding:60px 24px;font-size:14.5px;line-height:1.5}.news-empty b{display:block;color:var(--lc-t);font-size:18px;margin-bottom:6px}
+@keyframes lcPop{from{opacity:0;transform:scale(.8) translateY(-6px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes lcPopOut{to{opacity:0;transform:scale(.9);filter:blur(4px)}}
+
+/* шапка: слева меню, справа пилюля, Лири поверх по центру */
+#top.liry-top{display:flex !important;justify-content:space-between;grid-template-columns:none !important}
+.liry{width:auto !important;height:auto !important;margin:0 !important}
+#top .top-menu-btn,#top .top-right-pill{margin-top:0 !important}
+
+/* ---------- терминал (макет Terminal) ---------- */
+#pane-side{padding-top:26px}
+.tsub{display:flex !important;gap:8px;align-items:center;padding:0 16px 12px !important;background:transparent !important;border:0 !important}
+.tsub button:not(.ibtn){height:38px;border-radius:999px;padding:0 16px;display:flex;align-items:center;gap:8px;font:600 13.5px var(--lc-font);border:1px solid var(--lc-gb);background:var(--lc-g);color:var(--lc-t);
+  -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);transition:background .25s,color .25s,transform .25s var(--lc-spring)}
+.tsub button:not(.ibtn).on{background:var(--lc-pr);color:var(--lc-op);border-color:transparent}
+.tsub button:not(.ibtn):active{transform:scale(.94)}
+.tdot{display:none;width:6px;height:6px;border-radius:50%;background:var(--lc-ok);flex:none}.tsub button.on .tdot{display:block}
+.tsub .ibtn{width:38px;height:38px;border-radius:50%;background:var(--lc-ch) !important;color:var(--lc-t)}
+#agentlog,#xwrap{margin:0 16px;border-radius:28px !important;padding:16px 16px 12px;background:var(--lc-cd) !important;border:1px solid var(--lc-ln) !important;font:500 13px/1.6 var(--lc-mono);color:var(--lc-t)}
+#agentlog .cmd{color:var(--lc-t);font-weight:600}
+#agentlog .cmd::before{content:'$ ';color:var(--lc-ok)}
+#agentlog .out{color:var(--lc-m);white-space:pre-wrap;word-break:break-word}
+#agentlog .meta{font-size:12px;color:var(--lc-m)}
+#agentlog .meta.err,#agentlog .meta .err{color:var(--lc-no)}
+#agentlog .log-empty{color:var(--lc-m);font:500 13.5px var(--lc-font);padding:24px 8px;text-align:center}
+.cmdline{display:flex;gap:8px;padding:12px 16px 14px !important;background:transparent !important;border:0 !important}
+.cmdline input{flex:1;height:48px;border-radius:999px !important;padding:0 18px !important;background:var(--lc-g) !important;border:1px solid var(--lc-gb) !important;font:500 14px var(--lc-mono);color:var(--lc-t);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.cmdline .btn.pri{width:48px;height:48px;padding:0 !important;border-radius:50% !important;display:grid;place-items:center}
+#keys{display:flex !important;gap:6px;padding:10px 16px 12px !important;background:transparent !important;border:0 !important;overflow-x:auto;scrollbar-width:none}
+#keys::-webkit-scrollbar{display:none}
+#keys button{flex:1 0 auto;min-width:44px;height:44px;border-radius:14px !important;border:1px solid var(--lc-gb) !important;background:var(--lc-g) !important;color:var(--lc-t) !important;font:600 12.5px var(--lc-mono);
+  -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);padding:0 10px}
+#keys button.on{background:var(--lc-pr) !important;color:var(--lc-op) !important}
+#keys button:active{transform:scale(.92)}
+.cur-blink{animation:lcBlink 1.05s steps(2,start) infinite}@keyframes lcBlink{to{visibility:hidden}}
+
+/* вкладка «Файлы» и общий отступ под аватаром Лири */
+#pane-files{padding-top:26px}
+#msgs{padding-top:56px !important}
+#pane-side,#pane-files{padding-top:52px}
+.cbar-row .model-pill{flex:0 1 auto !important;justify-content:flex-start}
+.cbar-row .model-pill{margin:0 !important}

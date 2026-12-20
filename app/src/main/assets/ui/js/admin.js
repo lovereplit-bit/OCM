@@ -106,6 +106,14 @@ O.openAdminPanel=()=>{
     O.listRow('pen',O.tr('Change nickname','Сменить никнейм'),p.name||O.tr('Not set','Не задан'),O.icon('chevR'),editName),
     O.listRow('image',O.tr('Change avatar','Сменить аватарку'),O.tr('Photo from the gallery, compressed','Фото из галереи, сжимается автоматически'),O.icon('chevR'),pickAvatar));
 
+  const nc=O.newsCfg?O.newsCfg.get():{url:'',token:''};
+  const cloudUrl=h('input',{type:'url',placeholder:'https://liry-news.<аккаунт>.workers.dev',value:nc.url||'',autocomplete:'off',spellcheck:'false'});
+  const cloudTok=h('input',{type:'password',placeholder:O.tr('Admin token','Токен администратора'),value:nc.token||'',autocomplete:'off'});
+  const cloudCard=h('div',{class:'settings-card',style:{padding:'14px 16px',display:'flex',flexDirection:'column',gap:'10px'}},
+    h('b',null,O.tr('Feed on Cloudflare','Лента на Cloudflare')),
+    h('span',{class:'mut s'},O.tr('Posts become visible to everyone. Worker code: cloudflare/news-worker.js','Посты увидят все пользователи. Код воркера: cloudflare/news-worker.js')),
+    cloudUrl,cloudTok,
+    h('button',{class:'btn pri',onclick:()=>{O.newsCfg.set({url:cloudUrl.value.trim(),token:cloudTok.value.trim()});O.toast(O.tr('Saved','Сохранено'),1500)}},O.tr('Save','Сохранить')));
   const voiceCard=h('div',{class:'settings-card'},
     O.listRow('wave',O.tr('Voice of Lira','Голос Лир'),O.tr('Voice, rate, test','Голос, скорость, проверка'),O.icon('chevR'),()=>O.openVoiceSettings()));
 
@@ -121,6 +129,6 @@ O.openAdminPanel=()=>{
   const title=h('div',{class:'admin-sheet-title'},O.icon('shield'),O.tr('Admin panel','Админ-панель'));
   const s=O.sheet(title,h('div',null,
     h('div',{class:'admin-hint'},O.tr('Posts in the feed are published from the plus sign on the Feed tab.','Публикации в ленте создаются через плюсик на вкладке «Лента».')),
-    card,voiceCard,sysCard),{full:false});
+    card,cloudCard,voiceCard,sysCard),{full:false});
 };
 })();
