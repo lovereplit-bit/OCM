@@ -500,6 +500,33 @@ var CLIPS = {
   sleep: 'liry/sleep-2-sleeping-loop.mp4', wake: 'liry/sleep-3-wake-up.mp4'
 };
 var IDLE_CHAIN = ['liry/05-bored-waiting.mp4', 'liry/06-idle-phone.mp4', 'liry/07-idle-tea.mp4', 'liry/08-idle-book.mp4', 'liry/09-idle-stretch-yawn.mp4'];
+// Звенья цепочки: переходный клип между соседними позами, затем сама поза.
+var TR = {
+  'neutral>bored': 'liry/t-neutral-to-bored.mp4', 'bored>phone': 'liry/t-bored-to-phone.mp4',
+  'phone>tea': 'liry/t-phone-to-tea.mp4', 'tea>book': 'liry/t-tea-to-book.mp4', 'book>stretch': 'liry/t-book-to-stretch.mp4',
+  'neutral>typing': 'liry/t-neutral-to-typing.mp4', 'phone>typing': 'liry/t-phone-to-typing.mp4', 'typing>neutral': 'liry/t-typing-to-neutral.mp4'
+};
+var POSE = { bored: 'liry/05-bored-waiting.mp4', phone: 'liry/06-idle-phone.mp4', tea: 'liry/07-idle-tea.mp4', book: 'liry/08-idle-book.mp4', stretch: 'liry/09-idle-stretch-yawn.mp4' };
+var ORDER = ['bored', 'phone', 'tea', 'book', 'stretch'];
+var chainQ = [], curPose = 'neutral', chainAt = 0;
+function buildChain() {
+  // случайный отрезок порядка: старт с 0 или 1, длина 2–5 звеньев; иногда обрываем раньше
+  var start = Math.random() < 0.65 ? 0 : 1, len = 2 + Math.floor(Math.random() * 4);
+  var poses = ORDER.slice(start, Math.min(ORDER.length, start + len)), q = [], from = 'neutral';
+  poses.forEach(function (p) {
+    var t = TR[from + '>' + p];
+    if (t) q.push({ name: t, pose: null });
+    q.push({ name: POSE[p], pose: p });
+    from = p;
+  });
+  return q;
+}
+function nextLink() {
+  var l = chainQ.shift(); if (!l) { curPose = 'neutral'; return false; }
+  if (l.pose) curPose = l.pose;
+  playClip(l.name, !!l.loop); return true;
+}
+O._liryChain = buildChain;
 var IDLE_AFTER = 22000, SLEEP_AFTER = 150000, TYPING_HOLD = 2600;
 var behav = null, behavSeq = 0, lastAct = Date.now(), typingUntil = 0, nextIdleAt = 0, sleeping = false, lastIdleClip = '';
 var lastKeyAt = 0, keyBurst = 0, surprisedAt = 0, prevLen = 0;
@@ -512,15 +539,22 @@ function behavEnded() {
   var was = behav; behav = null;
   if (was && was.name === CLIPS.wake) sleeping = false;
   if (was && was.name === CLIPS.lie) { playClip(CLIPS.sleep, true); return; }
+  if (was && was.name === TR['typing>neutral']) curPose = 'neutral';
+  if (chainQ.length && nextLink()) return;
   lastAct = Math.max(lastAct, Date.now() - IDLE_AFTER + 5000);
   nextIdleAt = Date.now() + 5000 + Math.random() * 9000;
   queueRefresh();
+}
+function isIdleClip(n) {
+  if (IDLE_CHAIN.indexOf(n) >= 0) return true;
+  for (var k in TR) if (TR[k] === n && k.indexOf('typing') < 0) return true;
+  return false;
 }
 function touchAct() {
   var now = Date.now();
   lastAct = now;
   if (sleeping && !(behav && behav.name === CLIPS.wake)) { playClip(CLIPS.wake, false); }
-  else if (behav && behav.loop === false && IDLE_CHAIN.indexOf(behav.name) >= 0) behav = null;
+  else if (behav && behav.loop === false && isIdleClip(behav.name)) { chainQ = []; behav = null; curPose = 'neutral'; }
   nextIdleAt = 0;
 }
 function onTyping(e) {
@@ -534,20 +568,26 @@ function onTyping(e) {
   if (now - lastKeyAt < 260) keyBurst++; else keyBurst = 0;
   lastKeyAt = now; typingUntil = now + TYPING_HOLD;
   if (keyBurst > 9 && now - surprisedAt > 45000) { surprisedAt = now; keyBurst = 0; playClip(CLIPS.surprised, false); return; }
-  if (!behav || (behav.name !== CLIPS.typing && behav.name !== CLIPS.surprised)) playClip(CLIPS.typing, true);
+  var inType = behav && (behav.name === CLIPS.typing || behav.name === CLIPS.surprised || behav.name === TR['neutral>typing'] || behav.name === TR['phone>typing']);
+  if (!inType) {
+    var tin = TR[(curPose === 'phone' ? 'phone' : 'neutral') + '>typing'];
+    chainQ = []; curPose = 'neutral';
+    if (tin && !sleeping) { playClip(tin, false); chainQ.push({ name: CLIPS.typing, pose: null, loop: true }); }
+    else playClip(CLIPS.typing, true);
+  }
 }
 function behaviourOverride(picked, d, voice, now) {
   var calm = (picked.state === 'idle' || picked.state === 'error') && !voice;
   if (!calm) { if (behav && behav.loop === false && behav.name !== CLIPS.error) behav = null; if (d.busy || voice) { lastAct = now; sleeping = false; } return picked; }
   // печатал и затих: вернуться к обычному виду
-  if (behav && behav.name === CLIPS.typing && now > typingUntil) { behav = null; }
+  if (behav && behav.name === CLIPS.typing && now > typingUntil) {
+    if (TR['typing>neutral']) playClip(TR['typing>neutral'], false); else behav = null;
+  }
   if (!behav && !sleeping) {
     var idle = now - lastAct;
     if (idle > SLEEP_AFTER) { sleeping = true; playClip(CLIPS.lie, false); }
     else if (idle > IDLE_AFTER && now >= nextIdleAt) {
-      var pool = IDLE_CHAIN.filter(function (x) { return x !== lastIdleClip; });
-      lastIdleClip = pool[Math.floor(Math.random() * pool.length)];
-      playClip(lastIdleClip, false);
+      chainQ = buildChain(); nextLink();
     }
   }
   if (!behav) return picked;

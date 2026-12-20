@@ -155,8 +155,12 @@ try:
     close_sheets(pg)
 
     # 11. LiquidGlass library initialized the bottom nav
-    lg=pg.evaluate("()=>typeof window.LiquidGlass!=='undefined'&&!!document.querySelector('.glass-tabs[data-glass]')")
-    chk('liquid glass present on bottom nav',bool(lg))
+    lg=pg.evaluate("()=>typeof window.LiquidGlass!=='undefined'&&document.querySelectorAll('.glass-tabs lg-layer').length===0&&!!document.querySelector('.glass-tab.active')")
+    chk('bottom nav: LiquidGlass lib loaded, nav has no WebGL layers (clean dark circle)',bool(lg))
+
+    ch=pg.evaluate("""()=>{let bad=0,lens=new Set();for(let i=0;i<200;i++){const q=OCM._liryChain();lens.add(q.length);
+      q.forEach((l,k)=>{if(!l.name.startsWith('liry/'))bad++;if(l.pose===null&&k===q.length-1)bad++;});if(!q.length)bad++;}return {bad,n:lens.size}}""")
+    chk('Liry idle chains are well-formed and vary',ch['bad']==0 and ch['n']>=3)
 
     b.close()
 except Exception as e:

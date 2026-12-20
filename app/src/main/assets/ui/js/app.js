@@ -44,10 +44,9 @@ function build(){
 
   const main=h('div',{id:'main'},P.files,P.chat,P.news,P.side);
 
-  // Нижняя стеклянная панель-навигация (LiquidGlass: капля следует за активной вкладкой).
+  // Нижняя стеклянная панель-навигация: активная вкладка — чистый тёмный круг (без WebGL-капли, она давала артефакт-«полумесяц»).
   B.tabs={};
   const glassTabs=h('div',{class:'glass-tabs'});
-  glassTabs.setAttribute('data-glass','tabs');
   NAV.forEach(([id,ic,label])=>{
     const b=h('button',{class:'glass-tab','aria-label':label(),title:label(),onclick:()=>openTab(id)},
       O.icon(ic),h('span',{class:'tab-dot'}),h('span',{class:'tab-badge'}));

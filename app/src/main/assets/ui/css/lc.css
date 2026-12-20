@@ -421,3 +421,8 @@ html[data-anim="off"] .msg{animation:none !important}
 #pane-side,#pane-files{padding-top:52px}
 .cbar-row .model-pill{flex:0 1 auto !important;justify-content:flex-start}
 .cbar-row .model-pill{margin:0 !important}
+
+/* nav: никаких слоёв LiquidGlass, плавный переезд круга */
+.glass-tabs lg-layer{display:none !important}
+.glass-tab{transition:background .35s var(--lc-ease),color .25s,transform .45s cubic-bezier(.34,1.56,.64,1),box-shadow .35s !important}
+.glass-tab.active .ic{transform:none}
