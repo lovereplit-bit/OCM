@@ -3,7 +3,9 @@ const O=window.OCM,api=O.api;
 const bus=O.bus={h:{},on(n,f){(this.h[n]=this.h[n]||[]).push(f)},emit(n,...a){(this.h[n]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(n,e)}})}};
 const S=O.S={dir:'',sessions:[],childSessions:{},sid:null,status:{},unread:O.store.get('session_unread',{}),perms:[],questions:[],todos:{},diffs:{},
   providers:[],defaults:{},agents:[],commands:[],cfg:{},agent:'build',model:null,variant:null,mcp:{},lsp:[],branch:'',
-  offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'light',accent:'auto',fs:14},O.store.get('opts',{}))};
+  offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'auto',accent:'auto',fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};
+// Дизайн v3: у всех по умолчанию автотема (светлая днём, тёмная ночью). Один раз сбрасываем старый выбор.
+if(S.opts.themeV!==3){S.opts.theme='auto';S.opts.themeV=3}
 const activeWork=new Set(),seenUnreadMsgs=new Map();
 const rootSid=sid=>{let cur=sid,seen=new Set();while(cur&&S.childSessions&&S.childSessions[cur]&&!seen.has(cur)){seen.add(cur);cur=S.childSessions[cur].parentID}return cur||sid};
 const isViewing=sid=>!!(sid&&sid===S.sid&&(!O.getTab||O.getTab()==='chat'||innerWidth>=820)&&!document.hidden);
@@ -50,16 +52,21 @@ const relLum=c=>{
   const ch=v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};
   return 0.2126*ch(c.r)+0.7152*ch(c.g)+0.0722*ch(c.b);
 };
+// Ночь: с 21:00 до 07:00 по местному времени.
+O.isNight=()=>{const hr=new Date().getHours();return hr>=21||hr<7};
+O.effectiveTheme=()=>{const t=(S.opts&&S.opts.theme)||'auto';return t==='auto'?(O.isNight()?'opencode':'light'):t};
+setInterval(()=>{if(S.opts&&S.opts.theme==='auto'&&document.documentElement.dataset.theme!==O.effectiveTheme())O.applyAppearance()},60000);
 O.resolveAccentHex=()=>{
   const raw=S.opts&&S.opts.accent;
   if(raw&&raw!=='auto'&&parseHex(raw))return parseHex(raw).hex;
-  return THEME_ACCENTS[(S.opts&&S.opts.theme)||'opencode']||'#a1a1aa';
+  return THEME_ACCENTS[O.effectiveTheme()]||'#a1a1aa';
 };
 O.applyAppearance=()=>{
-  const theme=(S.opts&&S.opts.theme)||'opencode';
+  const theme=O.effectiveTheme();
   const isLight=theme==='light';
   const root=document.documentElement;
   root.dataset.theme=theme;
+  root.dataset.lcg=S.opts.glass===false?'off':'on';root.dataset.anim=S.opts.anim===false?'off':'on';root.dataset.aura=S.opts.aura===false?'off':'on';
   root.style.setProperty('--fs',((S.opts&&S.opts.fs)||14)+'px');
   const raw=parseHex(O.resolveAccentHex())||{r:161,g:161,b:170,hex:'#a1a1aa'};
   const lum=relLum(raw);

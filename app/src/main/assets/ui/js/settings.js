@@ -161,7 +161,7 @@ O.openSettings=()=>{
     s.close();
     setTimeout(()=>location.reload(),400);
   });
-  const themeName={opencode:'Тёмная',light:'Светлая'}[S.opts.theme]||'Тёмная';
+  const themeName={auto:'Авто',opencode:'Тёмная',light:'Светлая'}[S.opts.theme]||'Авто';
   const themeRow=O.listRow('palette',O.tr('Appearance','Оформление'),themeName+' · '+S.opts.fs+'px',O.icon('chevR'),()=>O.openThemes());
   const thinkRow=O.toggleRow('bulb',O.tr('Show Reasoning / Thinking','Показывать размышления'),O.tr('Display model thought process in responses','Блоки размышлений в ответах'),S.opts.thinking,v=>{S.opts.thinking=v;O.saveOpts();O.chat.renderAll()});
   const detailRow=O.toggleRow('code',O.tr('Expand Tool Details','Детали инструментов'),O.tr('Show commands, output and file diffs','Команды, вывод терминала и правки'),S.opts.details,v=>{S.opts.details=v;O.saveOpts();O.chat.renderAll()});
