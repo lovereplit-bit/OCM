@@ -3,9 +3,8 @@ const O=window.OCM,api=O.api;
 const bus=O.bus={h:{},on(n,f){(this.h[n]=this.h[n]||[]).push(f)},emit(n,...a){(this.h[n]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(n,e)}})}};
 const S=O.S={dir:'',sessions:[],childSessions:{},sid:null,status:{},unread:O.store.get('session_unread',{}),perms:[],questions:[],todos:{},diffs:{},
   providers:[],defaults:{},agents:[],commands:[],cfg:{},agent:'build',model:null,variant:null,mcp:{},lsp:[],branch:'',
-  offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'auto',accent:'auto',fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};
-// Дизайн v3: у всех по умолчанию автотема (светлая днём, тёмная ночью). Один раз сбрасываем старый выбор.
-if(S.opts.themeV!==3){S.opts.theme='auto';S.opts.themeV=3}
+  offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'light',accent:'auto',fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};
+if(!S.opts.themeV)S.opts.theme='light';S.opts.themeV=3;
 const activeWork=new Set(),seenUnreadMsgs=new Map();
 const rootSid=sid=>{let cur=sid,seen=new Set();while(cur&&S.childSessions&&S.childSessions[cur]&&!seen.has(cur)){seen.add(cur);cur=S.childSessions[cur].parentID}return cur||sid};
 const isViewing=sid=>!!(sid&&sid===S.sid&&(!O.getTab||O.getTab()==='chat'||innerWidth>=820)&&!document.hidden);
@@ -70,6 +69,10 @@ O.applyAppearance=()=>{
   root.style.setProperty('--fs',((S.opts&&S.opts.fs)||14)+'px');
   const raw=parseHex(O.resolveAccentHex())||{r:161,g:161,b:170,hex:'#a1a1aa'};
   const lum=relLum(raw);
+  root.style.setProperty('--frost',String((S.opts.frost||62)/100));
+  const custom=S.opts.accent!=='auto';
+  root.style.setProperty('--lc-pr',custom?raw.hex:'');
+  root.style.setProperty('--lc-op',custom?(lum>.179?'#08080a':'#fff'):'');
   // Ensure primary fill contrast and legible accent text on both light and obsidian dark themes
   let textAcc=raw.hex;
   if(isLight&&lum>0.42)textAcc=mixHex(raw,{r:15,g:23,b:42},0.48);
@@ -375,7 +378,7 @@ O.lockedModels=()=>{
 };
 O.pickDefaults=()=>{
   const prim=O.primaryAgents();if(!prim.some(a=>a.name===S.agent))S.agent=(prim[0]&&prim[0].name)||'build';
-  const ok=m=>m&&O.modelInfo(m.providerID,m.modelID);
+  const ok=m=>m&&(!O.modelOnline||O.modelOnline({pid:m.providerID,mid:m.modelID}))&&O.modelInfo(m.providerID,m.modelID);
   let m=null;
   if(S.sid){
     const sesSaved=O.store.get('session.model.'+S.sid);
@@ -389,7 +392,7 @@ O.pickDefaults=()=>{
   if(!m&&ag&&ag.model&&ok(ag.model))m=ag.model;
   if(!m&&typeof S.cfg.model==='string'&&S.cfg.model.includes('/')){const[i,...r]=S.cfg.model.split('/');const c={providerID:i,modelID:r.join('/')};if(ok(c))m=c}
   if(!m){
-    const all=O.allModels();
+    const all=O.allModels().filter(x=>!O.modelOnline||O.modelOnline(x));
     const onlyFree=O.store.get('onlyFreeModels',true);
     let d=null;
     if(onlyFree){
@@ -439,7 +442,7 @@ O.openSession=async(sid,fresh)=>{
   S.sid=sid;O.store.set('sid.'+S.dir,sid);
   if(sid)O.markSessionRead(sid);
   if(!sid){bus.emit('open',null);return}
-  const ok=m=>m&&O.modelInfo(m.providerID,m.modelID);
+  const ok=m=>m&&(!O.modelOnline||O.modelOnline({pid:m.providerID,mid:m.modelID}))&&O.modelInfo(m.providerID,m.modelID);
   const sesSaved=O.store.get('session.model.'+sid);
   if(ok(sesSaved)){
     S.model=sesSaved;

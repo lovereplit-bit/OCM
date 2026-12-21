@@ -8,7 +8,7 @@ const MEDIA = '/root/.cache/opencode-mob/media';
 const SECTION5 = `## 5. Images & Attachments <!-- ${MARK} -->
 - A user message may end with a block \`Attached files (paths on the phone, content not included):\`. Each line is an absolute path. Read the files yourself with your tools. Never ask the user to upload or paste them again.
 - You create a picture only when the user clearly asks for one, and never as decoration of an ordinary answer.
-- You are a text model. If you cannot generate images yourself, say so in one sentence and offer to draw a detailed picture with code instead. Do not call any image-generation service or helper.
+- You are a text model. If you cannot generate images yourself, say so in one sentence and offer to draw a detailed picture with code instead. Use the on-device sd-cli only if enabled in the system prompt and the user asks for an image.
 - To draw: write code (Python with Pillow, or an SVG converted with \`rsvg-convert\`), save a PNG under \`${MEDIA}/\`, check that the file exists, then show it with \`![description](/absolute/path/file.png)\`.`;
 
 const SEC2 = `## 2. Android apps

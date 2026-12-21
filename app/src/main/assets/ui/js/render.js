@@ -167,6 +167,7 @@ O.enhance=el=>{
     btn.addEventListener('click',e=>{
       e.preventDefault();
       e.stopPropagation();
+      if(act==='preview'||act==='web_preview')return O.inlinePreview(btn,target);
       O.dispatchAction(act, target);
     });
   });
@@ -193,7 +194,7 @@ O.enhance=el=>{
       if(c.nextElementSibling&&c.nextElementSibling.classList.contains('inline-preview-chip'))return;
       const chip=h('button',{class:'inline-preview-chip',title:O.tr('Open in-app preview','Открыть в приложении'),onclick:e=>{
         e.preventDefault();e.stopPropagation();
-        O.openPreview(txt);
+        O.inlinePreview(chip,txt);
       }},O.icon('cube'),' Открыть сайт');
       c.after(chip);
     }else if(!c.closest('pre')&&/^[^\s"'<>]+\.(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(txt)&&(txt.startsWith('/')||/^\.?[a-zA-Z0-9_./-]+$/.test(txt))){

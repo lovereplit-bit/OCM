@@ -41,7 +41,7 @@ for need in ['signInGuest', 'resetInstall', 'authLogin', 'authLogout', 'signInEm
 for f in sorted(os.listdir(UI)):
     src = open(os.path.join(UI, f), encoding='utf-8').read()
     for m in ('TODO', 'XXX', 'FIXME', '待补充'):
-        if m in src:
+        if re.search(r'(?<![A-Za-z0-9+/])'+m+r'(?![A-Za-z0-9+/])', src):
             fail.append(f'{f} contains a leftover marker {m}')
 
 # 4. quick brace balance on Kotlin files (syntax accidents)
@@ -50,7 +50,7 @@ for f in sorted(os.listdir(os.path.dirname(KT))):
     src = open(os.path.join(os.path.dirname(KT), f), encoding='utf-8').read()
     if src.count('{') != src.count('}'):
         fail.append(f'{f}: unbalanced braces {{ {src.count("{")} }} {src.count("}")}')
-    if src.count('"') % 2:
+    if re.sub(r'\\.', '', src).count('"') % 2:
         fail.append(f'{f}: odd number of double quotes')
 
 print(f'bridge methods used by UI: {len(used)}; @JavascriptInterface in Kotlin: {len(kt_methods)}')

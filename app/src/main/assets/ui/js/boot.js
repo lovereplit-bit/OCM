@@ -8,7 +8,7 @@ const screen=(...k)=>{if(!el){el=h('div',{id:'boot'});document.body.append(el)}
 
 const globe=()=>O.bootfx.create(440);
 O.bootHide=()=>{if(globeStop){globeStop();globeStop=null}if(el){el.remove();el=null}};
-const logo=()=>[O.logo(44),h('b',{style:{fontSize:'22px'}},'OpenCode')];
+const logo=()=>[h('img',{class:'boot-liry',src:window.OCM_LIRY_ASSETS.poster}),h('b',{style:{fontSize:'22px'}},'Liry Code')];
 
 // Универсальная стеклянная карточка-экран онбординга.
 const card=(...kids)=>h('div',{class:'glass-card'},...kids);
@@ -41,8 +41,8 @@ function login(msg){
 }
 function perms(){const render=()=>{const rows=O.permRows();const box=el&&el.querySelector('#pl');if(box){box.textContent='';box.append(...rows)}};permsRender=render;
   screen(logo(),card(
-    h('b',{style:{fontSize:'20px',textAlign:'center',display:'block'}},'Разрешения'),
-    h('p',{class:'mut',style:{textAlign:'center',margin:'0 0 12px'}},'OpenCode нужны эти разрешения, чтобы работать как терминальным агентом на компьютере.'),
+    h('b',{style:{fontSize:'20px',textAlign:'center',display:'block'}},'Привет, я Лири'),
+    h('p',{class:'mut',style:{textAlign:'center',margin:'0 0 12px'}},'Чтобы работать с проектами и слышать вас, мне нужны разрешения.'),
     h('div',{id:'pl'},...O.permRows()),
     h('button',{class:'btn pri wide',style:{marginTop:'14px'},onclick:()=>{O.store.set('permsSeen',true);permsRender=null;next()}},'Продолжить')))}
 // Экран выбора языка + параллельная распаковка Linux-окружения.
@@ -62,7 +62,7 @@ function langInstall(){
     return b};
   const langSeg=h('div',{class:'lang-seg'},langBtn('ru','Русский'),langBtn('en','English'));
   screen(logo(),card(
-    h('b',{style:{fontSize:'20px',textAlign:'center',display:'block'}},O.tr('Choose language','Выберите язык')),
+    h('b',{style:{fontSize:'20px',textAlign:'center',display:'block'}},O.tr('Choose language','Язык')),
     langSeg,
     h('div',{class:'boot-progress-label'},h('span',null,O.tr('Unpacking the Linux environment…','Распаковка Linux-окружения…')),h('span',{id:'ipct'},'0%')),
     h('div',{class:'bar',style:{width:'100%'}},bar),

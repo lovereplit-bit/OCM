@@ -39,10 +39,9 @@ O.chatInit=root=>{
   agentChip=h('button',{class:'hud-pill agent-pill',onclick:()=>O.openAgents()},h('span',null,'Build'),O.icon('chevD'));
   modelChip=h('button',{class:'hud-pill model-pill',onclick:()=>O.openModels()},h('span',null,O.tr('Select model','Выбрать модель')),O.icon('chevD'));
   const micBtn=h('button',{class:'hud-icon-btn mic-btn',title:O.tr('Dictate','Диктовка'),onclick:onMic},O.icon('mic'));
-  const voiceBtn=h('button',{class:'hud-icon-btn vc-entry',title:O.tr('Voice mode','Голосовой режим'),onclick:()=>O.openVoiceChat&&O.openVoiceChat()},O.icon('wave'));
   sendBtn=h('button',{id:'send',onclick:onSend},O.icon('send'));
   const cbarLeft=h('div',{class:'cbar-left'},plusBtn,agentChip,modelChip);
-  const cbarRight=h('div',{class:'cbar-right'},micBtn,voiceBtn,sendBtn);
+  const cbarRight=h('div',{class:'cbar-right'},micBtn,sendBtn);
   const cbarRow=h('div',{class:'cbar-row'},cbarLeft,cbarRight);
   comp=h('div',{id:'composer'},popEl,h('div',{class:'cbox'},nokeyEl,attsEl,ta,cbarRow),fileIn);
   const wrap=h('div',{class:'chat-msgs-wrap',style:{position:'relative',flex:1,minHeight:0,display:'flex',flexDirection:'column'}},msgsEl,jumpEl);
@@ -53,6 +52,17 @@ O.chatInit=root=>{
   bus.on('msg-removed',(sid,id)=>{const e=msgEls.get(id);if(e){e.remove();msgEls.delete(id)}});
   bus.on('part-removed',(sid,m,pid)=>{const e=partEls.get(pid);if(e){e.remove();partEls.delete(pid)}});
   bus.on('status',sid=>{if(sid===S.sid){renderStatus();updateSend()}});
+  let game;
+  const syncGame=()=>{
+    const last=O.visibleMsgs(S.sid).slice().reverse().find(m=>m.info.role==='user');
+    const text=last?.parts.filter(p=>p.type==='text').map(p=>p.text).join(' ')||'';
+    const model=S.model&&O.modelInfo(S.model.providerID,S.model.modelID);
+    const image=model?.modalities?.output?.includes('image')||/^(?:пожалуйста,? )?(нарисуй|создай (?:мне )?(?:изображение|картин|фото|логотип)|сгенерируй (?:мне )?(?:изображение|картин|фото|логотип)|draw |generate (?:an? )?(image|photo|picture))/i.test(text.trim());
+    if(!busy()||!image){game?.remove();game=null;return}
+    if(!game){game=O.imageGame();msgsEl.append(game);scrollEnd(true)}
+  };
+  bus.on('status',sid=>{if(sid===S.sid)syncGame()});
+  bus.on('open',()=>{game?.remove();game=null;syncGame()});
   bus.on('perm',renderDock);bus.on('todo',sid=>{if(sid===S.sid)renderTodos()});
   bus.on('session',()=>{const k=revisionKey();if(k!==revKey)renderAll();else renderRevert()});
   bus.on('sessions',()=>{renderRevert()});
@@ -1073,7 +1083,7 @@ async function onSend(opts){
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));bus.emit('msg',sid,m);scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:S.agent,model:S.model,variant:voiceVariant()||S.variant||undefined,system:(O.voiceChatActive&&O.voiceSystem)||undefined,parts},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:S.agent,model:S.model,variant:voiceVariant()||S.variant||undefined,system:['You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
     return true;
   }catch(e){
     const s=O.msgs(S.sid);s.list=s.list.filter(x=>x.info.id!==mid);s.idx.delete(mid);const el=msgEls.get(mid);if(el){el.remove();msgEls.delete(mid)}

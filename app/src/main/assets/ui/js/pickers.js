@@ -81,17 +81,25 @@ O.browseDir=(start,cb)=>{let path=start||'/root';
 
 // ---- models / agents (Screenshot 2 exact match) ----
 O.openModels=()=>{
-  let onlyFree=O.store.get('onlyFreeModels',true);
+  let onlyFree=O.store.get('onlyFreeModels',false);
   let filterText='';
   const listEl=h('div');
   const q=search(O.tr('Search models...','Поиск моделей...'),v=>{filterText=v;draw()});
 
-  const swRow=O.toggleRow('shield',
-    O.tr('Only free models','Только бесплатные модели'),
-    O.tr('Hide paid models requiring API balance or keys','Показывать только модели с бесплатным доступом'),
-    onlyFree,
-    v=>{onlyFree=v;O.store.set('onlyFreeModels',v);draw()}
-  );
+  const swRow=h('div',{class:'lc-choice'});
+  const filters=()=>{
+    swRow.replaceChildren(...[O.tr('All models','Все модели'),O.tr('Free','Бесплатные')].map((label,i)=>
+      h('button',{'aria-pressed':String(onlyFree===!!i),onclick:()=>{
+        onlyFree=!!i;O.store.set('onlyFreeModels',onlyFree);filters();draw()
+      }},label)));
+  };
+  filters();
+  const brand=x=>{
+    const id=x.mid.toLowerCase().split('/').pop();
+    const names={gpt:'openai',o1:'openai',o3:'openai',o4:'openai',claude:'claude',gemini:'gemini',qwen:'qwen',deepseek:'deepseek',mistral:'mistral',llama:'meta',grok:'grok'};
+    const key=Object.keys(names).find(n=>id.startsWith(n));
+    return key?h('img',{class:'brand',alt:'',src:'brands/'+names[key]+'.svg'}):null;
+  };
 
   let curEffort=O.store.get('effort','Default');
   const effortTxt=h('span',null,curEffort+' ›');
@@ -114,13 +122,14 @@ O.openModels=()=>{
       h('span',{style:{marginLeft:'6px'}},O.tr('Connect more providers','Подключить провайдеров (API ключи)'))),
     h('div',{class:'detached-card-right'},'›'));
 
-  const container=h('div',null,q,listEl,h('div',{style:{height:'10px'}}),h('div',{class:'group-card mdl-opts'},swRow,effortCard,connectCard));
-  const s=O.sheet(O.tr('Select model','Выбор модели'),container,{hud:true,full:true});
+  const container=h('div',{class:'lc-models'},swRow,q,listEl,h('div',{class:'mdl-opts'},effortCard,connectCard));
+  const s=O.sheet(O.tr('Model','Модель'),container,{hud:true});
+  s.box.classList.add('model-sheet');
 
   function draw(){
     listEl.textContent='';
-    const all=O.allModels();
-    if(!all.length){
+    const all=O.allModels().filter(O.modelOnline);
+    if(!all.length&&!O.lockedModels().length){
       listEl.append(h('div',{class:'mut',style:{padding:'24px 16px',textAlign:'center'}},
         h('p',null,O.tr('No models available. Check runtime or connect a provider.','Моделей пока нет. Дождитесь запуска сервера или подключите провайдера.')),
         h('button',{class:'btn pri sm',style:{marginTop:'8px'},onclick:()=>{s.close();O.openConnect()}},O.icon('key'),O.tr('Connect provider','Подключить'))
@@ -142,7 +151,7 @@ O.openModels=()=>{
     if(!items.length){
       listEl.append(h('div',{class:'mut',style:{padding:'20px 16px',textAlign:'center'}},
         onlyFree
-          ?O.tr('No free models found matching filter. Try disabling "Only free models" below.','Бесплатных моделей по фильтру не найдено. Попробуйте отключить пункт «Только бесплатные модели» ниже.')
+          ?O.tr('No free models found matching filter. Try All models.','Попробуйте выбрать «Все модели».')
           :O.tr('No models match filter.','Модели не найдены.')));
       return;
     }
@@ -164,7 +173,7 @@ O.openModels=()=>{
       const isCust=Boolean(x.isCustom);
       const isLock=Boolean(x.locked);
       const badgeCls=isLock?'badge-go':(isCust?'badge-custom':(isFree?'badge-free':'badge-paid'));
-      const badgeTxt=isLock?'Go':(isCust?'API':(isFree?O.tr('Free','Бесплатно'):O.tr('Paid','Платная')));
+      const badgeTxt=isLock?'Go':(isCust?'API':(isFree?'FREE':O.tr('Paid','Платная')));
       const badge=h('span',{class:'badge-model '+badgeCls},isLock?O.icon('lock'):null,badgeTxt);
 
       const ctx=x.m&&x.m.limit&&x.m.limit.context,parts=[];
@@ -176,7 +185,7 @@ O.openModels=()=>{
       if(!isFree&&!isCust&&x.m&&x.m.cost&&typeof x.m.cost.input==='number'&&x.m.cost.input>0){
         parts.push('$'+x.m.cost.input+'/1M');
       }
-      const sub=parts.join(' · ');
+      const sub=isLock?O.tr('Included in Go','Входит в подписку Go'):parts.join(' · ');
 
       const row=h('button',{class:'model-row'+(isSel?' on':'')+(isCust?' model-row-custom':'')+(isLock?' model-row-locked':''),onclick:()=>{
         if(isLock){O.openGoUpsell(x);return}
@@ -184,7 +193,7 @@ O.openModels=()=>{
         s.close();
         O.toast(O.tr('Selected: ','Выбрана: ')+(x.name||x.mid),1500);
       }},
-        h('div',{class:'model-row-left'},
+        brand(x),h('div',{class:'model-row-left'},
           h('div',{style:{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}},
             h('span',{class:'model-row-title'},x.name||x.mid),
             badge
@@ -201,7 +210,7 @@ O.openModels=()=>{
         h('span',{class:'go-k'},'OPENCODE GO'),
         h('span',{class:'go-t'},O.tr('More models with a subscription','Больше моделей по подписке')),
         h('span',{class:'go-s'},O.tr(O.lockedModels().length+' models are locked until you connect Go',O.lockedModels().length+' моделей откроются после подключения Go')),
-        h('span',{class:'go-b'},O.tr('Learn more','Подробнее'),O.icon('chevR'))));
+        h('span',{class:'go-b'},O.tr('Get Go','Оформить Go'),O.icon('chevR'))));
     }
   }
   draw();
@@ -665,10 +674,10 @@ O.openCustomProvider=(parentSheet,editPid)=>{
     rowField(O.tr('ID','ID'),idInp),
     rowField(O.tr('Name','Имя'),nameInp),
     rowField(O.tr('URL','URL'),urlInp),
-    rowField(O.tr('Key','Ключ'),keyInp),
+    rowField(O.tr('Key','Ключ'),[keyInp,h('button',{class:'btn sm',onclick:e=>{const show=keyInp.type==='password';keyInp.type=show?'text':'password';e.currentTarget.textContent=show?O.tr('Hide','Скрыть'):O.tr('Show','Показать')}},O.tr('Show','Показать'))]),
     rowField(O.tr('Models','Модели'),manualInp));
   const actionRow=h('div',{class:'api-action-row'},probeBtn,testBtn);
-  const sh=O.sheet(O.tr('Custom API','Свой API'),h('div',{class:'api-sheet-wrap'},
+  const sh=O.sheet(O.tr('Custom provider','Свой провайдер'),h('div',{class:'api-sheet-wrap'},
     existingWrap,
     presets,
     h('div',{class:'api-proto-wrap'},protoSeg),
@@ -682,33 +691,13 @@ O.openCustomProvider=(parentSheet,editPid)=>{
 
 // ---- appearance / help ----
 O.openThemes=()=>{
-  const th=[
-    ['auto','Авто','#f8f8fa','#131316'],
-    ['light','Светлая','#f8f8fa','#52525b'],
-    ['opencode','Тёмная','#0d0d0f','#a1a1aa']
-  ];
-  const accents=[
-    ['auto','Авто','#a1a1aa'],
-    ['#a1a1aa','Графит','#a1a1aa'],
-    ['#d4d4d8','Платина','#d4d4d8'],
-    ['#71717a','Сталь','#71717a'],
-    ['#e4e4e7','Светлый','#e4e4e7']
-  ];
-
-  const box=h('div');
+  const accents=[['auto','Авто','#92929b'],['#3262db','Индиго','#3262db'],['#8851cc','Ирис','#8851cc'],['#087a69','Хвоя','#087a69'],['#b33f55','Роза','#b33f55']];
+  const box=h('div',{class:'lc-look'});
   const draw=()=>{
-    box.textContent='';
-
-    box.append(h('div',{class:'grp',style:{marginTop:'4px'}},O.tr('Base Theme','Тема интерфейса')));
-    const themeCard=h('div',{class:'group-card'});
-    th.forEach(t=>themeCard.append(O.listRow(
-      h('span',{style:{width:'22px',height:'22px',borderRadius:'7px',background:t[2],border:'2.5px solid '+t[3],flex:'none'}}),
-      t[1],
-      t[0]==='auto'?O.tr('Light by day, dark at night','Светлая днём, тёмная ночью'):(t[0]==='opencode'?O.tr('Graphite dark palette','Тёмная графитовая палитра'):O.tr('Light neutral palette','Светлая нейтральная палитра')),
-      S.opts.theme===t[0]?O.icon('check','ok'):null,
-      ()=>{S.opts.theme=t[0];O.saveOpts();draw()}
-    )));
-    box.append(themeCard);
+    box.replaceChildren(h('div',{class:'group-card lc-theme'},h('b',null,O.tr('Theme','Тема')),
+      h('div',{class:'lc-choice'},[['auto',O.tr('Auto','Авто')],['light',O.tr('Light','Светлая')],['opencode',O.tr('Dark','Тёмная')]].map(([theme,label])=>
+        h('button',{'aria-pressed':String(theme===S.opts.theme),onclick:()=>{S.opts.theme=theme;O.saveOpts();draw()}},label))),
+      h('small',null,O.tr('Auto switches to dark at 21:00','Авто включает тёмную тему с 21:00 до 7:00'))));
 
     box.append(h('div',{class:'grp'},O.tr('Effects','Эффекты')));
     const fx=h('div',{class:'group-card'});
@@ -717,6 +706,8 @@ O.openThemes=()=>{
      ['reveal','edit',O.tr('Text reveal','Появление текста'),O.tr('Words fade in as the answer streams','Слова проявляются по мере ответа')],
      ['aura','cpu',O.tr('Live background','Живой фон'),O.tr('Soft gray shape while the agent works','Серая масса, пока агент работает')]
     ].forEach(([k,ic,t,sub])=>fx.append(O.toggleRow(ic,t,sub,S.opts[k]!==false,v=>{S.opts[k]=v;O.saveOpts()})));
+    fx.children[0].after(h('label',{class:'lc-range'},O.tr('Opacity','Плотность стекла'),
+      h('input',{type:'range',min:22,max:95,value:S.opts.frost||62,oninput:e=>{S.opts.frost=+e.target.value;O.applyAppearance()},onchange:()=>O.saveOpts()})));
     box.append(fx);
 
     box.append(h('div',{class:'grp'},O.tr('Accent Color','Акцентный цвет')));
@@ -750,14 +741,13 @@ O.openThemes=()=>{
     box.append(accRow,h('div',{class:'card',style:{display:'flex',alignItems:'center',gap:'8px',marginTop:'8px',padding:'10px 12px'}},
       h('span',{class:'mut s'},O.tr('Custom Hex:','Свой цвет:')),customPicker,hexInp));
 
-    box.append(h('div',{class:'grp'},O.tr('Text Size','Размер текста')));
-    box.append(h('div',{class:'seg'},[13,14,15,16,18].map(n=>h('button',{
-      class:S.opts.fs===n?'on':'',
-      onclick:()=>{S.opts.fs=n;O.saveOpts();draw()}
-    },n+'px'))));
+    box.append(h('label',{class:'lc-range group-card'},O.tr('Text size','Размер текста'),
+      h('input',{type:'range',min:12,max:20,value:S.opts.fs,oninput:e=>{S.opts.fs=+e.target.value;O.applyAppearance()},onchange:()=>O.saveOpts()})),
+      h('div',{class:'group-card lc-sample'},O.tr('This is how Liry replies.','Так выглядит ответ Лири.')));
   };
   draw();
-  O.sheet(O.tr('Appearance','Оформление'),box,{hud:true,full:true});
+  const page=O.sheet('',h('div',null,h('button',{class:'lcs-back',onclick:()=>page.close()},O.icon('chevL')),
+    h('h1',{class:'lcs-h1'},O.tr('Appearance','Внешний вид')),box),{full:true,bare:true,page:true});
 };
 
 O.openHelp=()=>O.sheet('Справка',h('div',null,h('div',{class:'grp'},'Команды'),O.builtins.map(b=>O.listRow(b.i,'/'+b.n,b.d,null,()=>{O.back();b.run()})),

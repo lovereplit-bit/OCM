@@ -25,8 +25,8 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:fontFamily="sans-serif-medium"
-            android:text="OpenCode Core"
-            android:textColor="#F4F4F5"
+            android:text="Liry Code"
+            android:textColor="#131316"
             android:textSize="13sp" />
 
         <ImageView
@@ -58,7 +58,7 @@
             android:layout_marginTop="2dp"
             android:fontFamily="monospace"
             android:text="Linux ARM64 • :45157"
-            android:textColor="#A1A1AA"
+            android:textColor="#555560"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -74,8 +74,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
-            android:text="Открыть OpenCode"
-            android:textColor="#E4E4E7"
+            android:text="Открыть Liry Code"
+            android:textColor="#232329"
             android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

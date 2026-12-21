@@ -5,3 +5,6 @@ compatibility_date = "2025-01-01"
 [[kv_namespaces]]
 binding = "NEWS"
 id = "ЗАМЕНИТЕ_НА_ID_ИЗ_wrangler_kv_namespace_create"
+
+[triggers]
+crons = ["*/5 * * * *"]
