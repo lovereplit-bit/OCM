@@ -3,7 +3,7 @@ const O=window.OCM,api=O.api;
 const bus=O.bus={h:{},on(n,f){(this.h[n]=this.h[n]||[]).push(f)},emit(n,...a){(this.h[n]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(n,e)}})}};
 const S=O.S={dir:'',sessions:[],childSessions:{},sid:null,status:{},unread:O.store.get('session_unread',{}),perms:[],questions:[],todos:{},diffs:{},
   providers:[],defaults:{},agents:[],commands:[],cfg:{},agent:'build',model:null,variant:null,mcp:{},lsp:[],branch:'',
-  offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'light',accent:'auto',fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};
+  offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'light',accent:'auto',immersive:true,fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};
 if(!S.opts.themeV){S.opts.theme='light';S.opts.themeV=3}
 const activeWork=new Set(),seenUnreadMsgs=new Map();
 const rootSid=sid=>{let cur=sid,seen=new Set();while(cur&&S.childSessions&&S.childSessions[cur]&&!seen.has(cur)){seen.add(cur);cur=S.childSessions[cur].parentID}return cur||sid};
@@ -85,7 +85,15 @@ O.applyAppearance=()=>{
   root.style.setProperty('--acc-soft',`rgba(${raw.r},${raw.g},${raw.b},${isLight?0.12:0.14})`);
   root.style.setProperty('--acc-border',`rgba(${raw.r},${raw.g},${raw.b},${isLight?0.34:0.32})`);
   root.style.setProperty('--acc-ring',`rgba(${raw.r},${raw.g},${raw.b},0.28)`);
+  // нативные панели и фон окна — под тему; полноэкранный режим по настройке
+  try{if(window.OC&&OC.setTheme&&O._nativeTheme!==theme){O._nativeTheme=theme;OC.setTheme(!isLight)}}catch(e){}
+  try{const im=S.opts.immersive!==false;if(window.OC&&OC.setImmersive&&O._nativeImm!==im){O._nativeImm=im;OC.setImmersive(im)}}catch(e){}
 };
+// Отступы системных панелей и выреза приходят из Android (edge-to-edge), в CSS это --sai-* и --kb
+O.setInsets=d=>{if(!d)return;const r=document.documentElement.style;
+  r.setProperty('--sai-t',(d.t||0)+'px');r.setProperty('--sai-b',(d.b||0)+'px');
+  r.setProperty('--sai-l',(d.l||0)+'px');r.setProperty('--sai-r',(d.r||0)+'px');r.setProperty('--kb',(d.kb||0)+'px')};
+try{if(window.OC&&OC.insets)O.setInsets(JSON.parse(OC.insets()))}catch(e){}
 O.saveOpts=()=>{O.store.set('opts',S.opts);O.applyAppearance()};
 window.addEventListener('online',()=>bus.emit('conn'));
 window.addEventListener('offline',()=>bus.emit('conn'));

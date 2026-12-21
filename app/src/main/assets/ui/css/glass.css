@@ -85,7 +85,7 @@ html[data-theme="opencode"] {
   min-width: 0;
 }
 #top {
-  padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 6px !important;
+  padding: calc(var(--sai-t) + 10px) 14px 6px !important;
   min-height: 64px !important;
 }
 #top.liry-top { min-height: 84px; padding-bottom: 10px; }
@@ -145,7 +145,7 @@ html[data-theme="opencode"] {
 
 /* ---------- 4. Нижняя панель: стеклянная капсула-навигация ---------- */
 #bottom-bar {
-  padding: 0 14px calc(env(safe-area-inset-bottom, 0px) + 12px) !important;
+  padding: 0 14px calc(var(--sai-b) + 12px) !important;
   gap: 0 !important;
 }
 .glass-tabs {
@@ -218,7 +218,7 @@ html[data-theme="opencode"] {
 }
 
 /* ---------- 5. Композер: стеклянная капсула ввода ---------- */
-#composer { padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 8px) !important; }
+#composer { padding: 0 12px calc(var(--sai-b) + 8px) !important; }
 .cbox {
   background: var(--gl-surface-2) !important;
   -webkit-backdrop-filter: var(--gl-blur-strong) !important;

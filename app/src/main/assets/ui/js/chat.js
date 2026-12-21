@@ -123,8 +123,7 @@ function renderAll(){
 function showEmpty(){
   if(chatRoot)chatRoot.classList.add('is-empty');
   const wm=h('div',{class:'watermark-box'},h('div',{class:'hub-title'},'Liry Code'));
-  const vbtn=h('button',{class:'hub-voice',onclick:()=>O.openVoiceChat&&O.openVoiceChat()},O.icon('wave'),h('span',null,O.tr('Voice mode','Голосовой режим')));
-  msgsEl.append(h('div',{class:'empty hub'},h('div',{class:'hub-glow'}),wm,h('div',{class:'hub-sub'},O.tr('Your agent in your pocket','Ваш агент всегда под рукой')),vbtn))}
+  msgsEl.append(h('div',{class:'empty hub'},h('div',{class:'hub-glow'}),wm))}
 function ensureMsg(m){
   if(!m||!m.info)return;
   const rv=revisionKey();if(rv&&m.info.id>=rv)return;
