@@ -1,7 +1,7 @@
 (function(){
 const O=window.OCM;
 const pend=new Map(),extPend=new Map(),mediaPend=new Map();let seq=0;const L={};
-O.on=(n,f)=>{(L[n]=L[n]||[]).push(f)};
+O.on=(n,f)=>{(L[n]=L[n]||[]).push(f);return ()=>{L[n]=L[n].filter(fn=>fn!==f)}};
 window.OCEvent=(n,d)=>{
   if(n==='http'){finishHttp(d);return}
   if(n==='exthttp'){finishExtHttp(d);return}

@@ -20,6 +20,7 @@ try:
     pg.on('pageerror',lambda e:errs.append('pageerror: '+str(e)))
     pg.on('console',lambda m:errs.append('console.'+m.type+': '+m.text) if m.type=='error' else None)
     pg.add_init_script(mock)
+    pg.add_init_script("localStorage.setItem('ocm.desktopSeen','true')")
     pg.goto('http://127.0.0.1:8765/index.html')
     pg.wait_for_selector('#top .top-menu-btn',timeout=8000)
     pg.wait_for_timeout(700)

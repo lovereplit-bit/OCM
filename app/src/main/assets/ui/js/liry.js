@@ -273,12 +273,12 @@ function openDetails() {
   var todos = (S2.sid && S2.todos && S2.todos[S2.sid]) || [];
   var steps = [];
   // что уже сделала (старые → новые) и что делает сейчас
-  var past = ACTLOG.filter(function (x) { return PAST[x.state]; }).slice(0, 12).reverse();
+  var past = ACTLOG.filter(function (x) { return x.sid === S2.sid && PAST[x.state]; }).slice(0, 12).reverse();
   past.forEach(function (x, idx) {
     var isNow = busy && idx === past.length - 1;
     steps.push({ kind: isNow ? 'now' : 'done', title: isNow ? x.label : PAST[x.state], sub: x.sub || '' });
   });
-  todos.filter(function (t) { return t.status !== 'completed'; }).slice(0, 4).forEach(function (t, k) {
+  todos.filter(function (t) { return t.status !== 'completed' && t.status !== 'cancelled'; }).slice(0, 4).forEach(function (t, k) {
     if (busy && k === 0 && !steps.some(function (x) { return x.kind === 'now'; })) steps.push({ kind: 'now', title: t.content || t.title || '', sub: '' });
     else steps.push({ kind: 'todo', title: t.content || t.title || '', sub: '' });
   });
@@ -302,9 +302,9 @@ function openDetails() {
   head.appendChild(ava); head.appendChild(ht); head.appendChild(x);
 
   var seg = el('div', 'lc-seg');
-  steps.slice(0, 8).forEach(function (st) { var i = el('i', st.kind === 'done' ? 'd' : st.kind === 'now' ? 'n' : ''); seg.appendChild(i); });
+  steps.forEach(function (st) { var i = el('i', st.kind === 'done' ? 'd' : st.kind === 'now' ? 'n' : ''); seg.appendChild(i); });
   var meta = el('div', 'lc-dmeta');
-  meta.textContent = (nowIdx >= 0 ? 'Шаг ' + (nowIdx + 1) + ' из ' + total : 'Сделано ' + doneN + ' из ' + total) + (busy && ACTLOG[0] ? ' · ' + Math.max(1, Math.round((Date.now() - ACTLOG[Math.min(ACTLOG.length - 1, past.length - 1)].ts) / 1000)) + ' с' : '');
+  meta.textContent = (nowIdx >= 0 ? 'Шаг ' + (nowIdx + 1) + ' из ' + total : 'Сделано ' + doneN + ' из ' + total) + (busy && past.length ? ' · ' + Math.max(1, Math.round((Date.now() - past[0].ts) / 1000)) + ' с' : '');
 
   var thought = latestThought();
   var thinkBox = null;
@@ -460,7 +460,7 @@ function applyState(st) {
     currentLabel = label;
     statusEl.textContent = label;
     root.setAttribute('aria-label', 'Liry: ' + label);
-    ACTLOG.unshift({ label: label, state: st.state, ts: Date.now(), sub: lastDetail });
+    ACTLOG.unshift({ sid: O.S.sid, label: label, state: st.state, ts: Date.now(), sub: lastDetail });
     if (ACTLOG.length > 40) ACTLOG.pop();
     pillEl.classList.remove('pop'); void pillEl.offsetWidth; pillEl.classList.add('pop');
   }

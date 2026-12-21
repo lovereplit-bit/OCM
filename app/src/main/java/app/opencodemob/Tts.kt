@@ -44,21 +44,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Speech synthesis for the voice chat. Primary voice: "Светлана"
- * (ru-RU-SvetlanaNeural) via Microsoft Edge TTS — see [EdgeTts]; it needs the
- * internet and the text goes to Microsoft, and the protocol is unofficial, so
- * two fallbacks are always kept warm: an offline Piper voice on sherpa-onnx
- * (downloaded/loaded quietly in the background while Светлана already speaks),
- * then the platform [TextToSpeech]. A sentence that fails on Edge is re-routed
- * to Piper/system before it ever played, so there is no silence and no repeat;
- * Edge is then left alone for a cooldown so later sentences do not each wait
- * out a network timeout.
- *
- * The fallback matters: the WebView has no speechSynthesis, so before it existed ANY Piper
- * failure (download, broken voice files, native load, empty synthesis, dead AudioTrack)
- * meant total silence while the UI believed the answer was being spoken. Now every such
- * failure routes the sentence to the system voice instead, with the same UI events, and
- * tts_status reports state=ready with engine=system so the UI can say so honestly.
+ * Irina runs locally by default. Edge is opt-in. The system engine is used
+ * only when explicitly selected, never as an implicit language/voice change.
  *
  * Latency is the whole point of Piper, so text arrives sentence by sentence while the model
  * is still writing the answer. Two threads form a pipeline: one synthesizes sentence N+1
@@ -120,7 +107,15 @@ object Tts {
     // Edge (Светлана) availability: after a failure it is skipped for a cooldown so
     // every following sentence does not wait out a network timeout before falling back.
     @Volatile private var edgeDownUntil = 0L
-    private fun edgeAvailable() = System.currentTimeMillis() >= edgeDownUntil
+    @Volatile private var selected = "irina"
+    fun selectVoice(id: String) {
+        if (id !in listOf("irina", "edge", "system") || id == selected) return
+        stop()
+        selected = id
+        piperUnavailable = false
+        edgeDownUntil = 0L
+    }
+    private fun edgeAvailable() = selected == "edge" && System.currentTimeMillis() >= edgeDownUntil
     @Volatile private var announcedEngine: String? = null
     private fun statusReadyEdge() {
         announcedEngine = "edge"; systemAnnounced = false
@@ -168,12 +163,12 @@ object Tts {
         .put("engine", when {
             edgeAvailable() -> "edge"
             tts != null -> "piper"
-            systemReady -> "system"
-            else -> "edge" // cooldown will pass; speak() still falls back per sentence
+            selected == "system" -> "system"
+            else -> "piper"
         })
         .put("voice", if (edgeAvailable()) EdgeTts.VOICE_LABEL else voiceDir(c)?.name ?: VOICES.first())
         .put("downloaded", isDownloaded(c))
-        .put("ready", edgeAvailable() || tts != null || systemReady)
+        .put("ready", if (selected == "system") systemReady else edgeAvailable() || tts != null)
         .put("busy", busy)
         .put("systemReady", systemReady)
         .put("piperReady", tts != null)
@@ -191,9 +186,15 @@ object Tts {
         emitFn = emitter
         appCtx = c.applicationContext
         startThreads()
+        if (selected == "system") {
+            ensureSystemTts { ok, err ->
+                if (ok) statusReadySystem("Системный голос") else status("error", -1, err, "system")
+            }
+            return
+        }
         // Прогрев: тихо синтезируем короткое слово, чтобы DNS/TLS/токен были
         // готовы до первой настоящей фразы — первый ответ звучит быстрее.
-        Thread({
+        if (edgeAvailable()) Thread({
             try { EdgeTts.synthesize("Да", 1.0f, 6_000); Log.i(TAG, "warmup: Edge ping ok") }
             catch (e: Throwable) {
                 Log.w(TAG, "warmup: Edge ping failed (${e.message ?: e})")
@@ -204,10 +205,10 @@ object Tts {
         when {
             edgeAvailable() -> statusReadyEdge()
             tts != null -> statusReadyPiper()
-            systemReady && piperUnavailable -> statusReadySystem("Работает системный голос (Светлана и Piper недоступны)")
-            else -> statusReadyEdge() // cooldown passes soon; per-sentence fallback covers the gap
+            else -> status("loading", engine = "piper")
         }
-        if (tts != null || piperUnavailable) return
+        if (tts != null) return
+        piperUnavailable = false
         if (busy) { Log.i(TAG, "prepare: Piper preparation already in progress"); return }
         busy = true
         Thread({
@@ -219,7 +220,7 @@ object Tts {
                     Log.i(TAG, "prepare: male voice '$vname' found, replacing with the female one")
                     root(c).deleteRecursively()
                 }
-                if (!isDownloaded(c)) download(c, quiet = true)
+                if (!isDownloaded(c)) download(c, quiet = edgeAvailable())
                 val d = voiceDir(c) ?: error("Голос не скачан")
                 val problems = voiceProblems(d)
                 if (problems.isNotEmpty()) error("Файлы голоса неполные: ${problems.joinToString(", ")}")
@@ -227,23 +228,20 @@ object Tts {
                 piperUnavailable = false
                 busy = false
                 Log.i(TAG, "prepare: offline Piper fallback ready (${d.name})")
-                if (!edgeAvailable()) statusReadyPiper("Светлана недоступна, работает офлайн-голос")
+                if (!edgeAvailable() && selected != "system") statusReadyPiper("Ирина · офлайн")
             } catch (e: Throwable) {
                 Log.e(TAG, "prepare: Piper fallback failed (Edge/system still cover speech)", e)
                 piperUnavailable = true
                 busy = false
-                if (!edgeAvailable()) {
-                    ensureSystemTts { ok, err ->
-                        if (ok) statusReadySystem("Светлана и Piper недоступны. Работает системный голос.")
-                        else status("error", -1, "Piper: ${e.message ?: e}; системный голос: $err", "system")
-                    }
+                if (!edgeAvailable() && selected != "system") {
+                    status("error", -1, "Ирина: ${e.message}. Проверьте сеть или выберите другой голос.", "piper")
                 }
             }
         }, "tts-prepare").start()
     }
 
     private fun download(c: Context, quiet: Boolean = false) {
-        fun prog(pct: Int) { if (!quiet) prog(pct) }
+        fun prog(pct: Int) { if (!quiet && selected == "irina") status("downloading", pct, engine = "piper") }
         val root = root(c).apply { mkdirs() }
         var lastErr = "Не удалось скачать голос"
         for (name in VOICES) {
@@ -957,6 +955,11 @@ object Tts {
 
     /** Speak one already-counted job with the system voice; finishes its counter on completion. */
     private fun fallbackSpeak(job: Job) {
+        if (selected != "system") {
+            if (job.gen == gen) status("error", -1, "Голос недоступен. Выберите другой голос в настройках.")
+            finish(job.counter)
+            return
+        }
         if (job.gen != gen) { finish(job.counter); return }
         ensureSystemTts { ok, err ->
             if (!ok) {
@@ -1094,7 +1097,7 @@ object Tts {
         // engines mid-queue would overlap/reorder the speech. Otherwise the
         // pipeline decides per sentence: Edge -> Piper -> system.
         val systemBusy = synchronized(sysLock) { sysJobs.isNotEmpty() }
-        if (systemBusy) {
+        if (selected == "system" || systemBusy) {
             Log.w(TAG, "speak: id=$id -> system voice (system queue busy)")
             fallbackSpeak(job)
         } else {

@@ -22,7 +22,7 @@
         <ImageView
             android:layout_width="20dp"
             android:layout_height="20dp"
-            android:contentDescription="OpenCode AI"
+            android:contentDescription="Liry Code"
             android:src="@drawable/ic_widget_sparkle" />
 
         <TextView
@@ -34,8 +34,8 @@
             android:ellipsize="end"
             android:fontFamily="sans-serif"
             android:maxLines="1"
-            android:text="Сообщение в OpenCode…"
-            android:textColor="#A1A1AA"
+            android:text="Сообщение в Liry Code…"
+            android:textColor="#555560"
             android:textSize="14sp" />
 
         <ImageView

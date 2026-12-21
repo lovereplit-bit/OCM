@@ -854,7 +854,7 @@ void main(){
   let status = {};
   try { status = JSON.parse(OC.ttsStatus ? OC.ttsStatus() : '{}') } catch (_) {}
   if (!OC.ttsPrepare) { useWeb = web.ok(); set('idle'); listen(200); return }
-  if (status.ready) { ttsState = { state: 'ready' }; set('idle'); listen(200) }
+  if (status.ready) { ttsState = { state: 'ready' }; set('idle'); OC.ttsPrepare(); listen(200) }
   else { set('loading', status.engine === 'edge' || status.downloaded ? '' : O.tr('One-time download, about 60 MB', 'Разовая загрузка, около 60 МБ')); try { OC.ttsPrepare() } catch (e) { on.status({ state: 'error', message: e.message }) } }
 };
 })();

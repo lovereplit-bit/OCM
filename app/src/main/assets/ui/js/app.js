@@ -47,6 +47,7 @@ function build(){
   // Нижняя стеклянная панель-навигация: активная вкладка — чистый тёмный круг (без WebGL-капли, она давала артефакт-«полумесяц»).
   B.tabs={};
   const glassTabs=h('div',{class:'glass-tabs'});
+  O.mountTabs(glassTabs);
   NAV.forEach(([id,ic,label])=>{
     const b=h('button',{class:'glass-tab','aria-label':label(),title:label(),onclick:()=>openTab(id)},
       O.icon(ic),h('span',{class:'tab-dot'}),h('span',{class:'tab-badge'}));
@@ -113,6 +114,7 @@ function layout(){
   SB.changes.classList.toggle('on',sideTab==='changes');
   if(B.tabs)B.tabs.chat.classList.toggle('active',tab==='chat');
   syncTabs();
+  if(O.moveLens)O.moveLens();
   if(O.termShown)O.termShown();
 }
 
@@ -219,6 +221,7 @@ async function refreshStatus(){
 }
 
 O.enter=async opt=>{
+  if(window.OC?.ttsSelect)OC.ttsSelect(O.store.get("voice","irina"));
   build();
   O.saveOpts();
   S.up=false;
@@ -230,6 +233,8 @@ O.enter=async opt=>{
   updateTop();
   refreshStatus();
   O.iconsReady.then(()=>{O.refreshFiles(false)});
+  if(!O.store.get("desktopSeen"))O.desktopTeaser();
+  O.refreshShared();
 };
 
 O.reconnect=async()=>{

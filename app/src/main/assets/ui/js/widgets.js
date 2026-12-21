@@ -7,6 +7,11 @@ O.dispatchAction=async function(act,target,data){
   const a=String(act).toLowerCase().trim();
   const t=target||(data&&data.target)||'';
   switch(a){
+    case 'settings': return O.openSettings();
+    case 'appearance': return O.openThemes();
+    case 'models': return O.openModels();
+    case 'local_models': return O.openLocalModels();
+    case 'voices': return O.openVoiceSettings();
     case'new_chat':
       try{
         const r=await O.api('POST','/session',{});

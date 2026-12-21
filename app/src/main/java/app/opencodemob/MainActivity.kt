@@ -560,6 +560,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        stopModel()
         // Never leave the notification gate stuck on if the activity dies with the chat open.
         Notifier.setVoiceChatActive(this, false)
         destroySpeechRec()
@@ -1255,7 +1256,61 @@ class MainActivity : ComponentActivity() {
 
     // ---------- JS bridge ----------
 
+    @Volatile private var modelProcess: Process? = null
+    private val modelGeneration = java.util.concurrent.atomic.AtomicInteger()
+
+    private fun stopModel() {
+        modelGeneration.incrementAndGet()
+        modelProcess?.destroy()
+        modelProcess = null
+    }
+
     inner class Bridge {
+        @JavascriptInterface fun localModel(id: String) {
+            if (id !in listOf("stop", "coder", "qwen", "sd")) return
+            stopModel()
+            if (id == "stop") return
+            val generation = modelGeneration.get()
+            val userId = ensureUid()
+            val context = this@MainActivity
+            Thread({
+                val key = java.util.UUID.randomUUID().toString()
+                fun report(state: String, message: String = "") {
+                    if (modelGeneration.get() != generation) return
+                    val event = JSONObject().put("id", id).put("state", state).put("message", message)
+                    if (state == "ready") event.put("key", key)
+                    emit("local_model", event)
+                }
+                try {
+                    val script = context.assets.open("local-model.sh").bufferedReader().use { it.readText() }
+                    val process = Runtime.prootCmd(context, userId, listOf("/bin/bash", "-c", script, "local-model", id, key))
+                    if (generation != modelGeneration.get()) { process.destroy(); return@Thread }
+                    modelProcess = process
+                    var announced = false
+                    var last = ""
+                    var update = 0L
+                    process.inputStream.bufferedReader().useLines { lines ->
+                        lines.forEach { line ->
+                            if (!announced) {
+                                last = line.replace(key, "***").takeLast(160)
+                                if (line == "IMAGE_READY" || line.contains("listening on http://127.0.0.1:18592")) {
+                                    announced = true
+                                    report(if (id == "sd") "image" else "ready")
+                                } else if (System.currentTimeMillis() > update) {
+                                    report("loading", last)
+                                    update = System.currentTimeMillis() + 700
+                                }
+                            }
+                        }
+                    }
+                    val result = process.waitFor()
+                    if (!announced || id != "sd" || result != 0) report("error", "Код $result · $last")
+                } catch (e: Exception) {
+                    report("error", e.message ?: "Не удалось запустить модель")
+                }
+            }, "local-model").start()
+        }
+
         @JavascriptInterface fun state(): String = JSONObject().apply {
             put("version", BuildConfig.VERSION_NAME); put("code", BuildConfig.VERSION_CODE)
             put("user", Prefs.get(this@MainActivity, "email")); put("name", Prefs.get(this@MainActivity, "name"))
@@ -1451,6 +1506,7 @@ class MainActivity : ComponentActivity() {
         }
 
         // --- offline speech synthesis for the voice chat (Piper on sherpa-onnx) ---
+        @JavascriptInterface fun ttsSelect(id: String) = Tts.selectVoice(id)
         @JavascriptInterface fun ttsStatus(): String = Tts.status(this@MainActivity).toString()
         @JavascriptInterface fun ttsPrepare() { Tts.prepare(this@MainActivity) { n, d -> emit(n, d) } }
         @JavascriptInterface fun ttsSpeak(text: String, speed: Double): Int = Tts.speak(this@MainActivity, text, speed)

@@ -26,8 +26,8 @@
         android:ellipsize="end"
         android:fontFamily="sans-serif"
         android:maxLines="1"
-        android:text="Спросить OpenCode AI…"
-        android:textColor="#A1A1AA"
+        android:text="Спросить Liry Code…"
+        android:textColor="#555560"
         android:textSize="14sp" />
 
     <LinearLayout

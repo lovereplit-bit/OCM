@@ -1,3 +1,4 @@
+import {checkModels,models} from './models.mjs';
 /**
  * Liry Code · лента новостей на Cloudflare Workers + KV.
  *
@@ -12,7 +13,7 @@
  */
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Max-Age': '86400'
 };
@@ -33,10 +34,12 @@ const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const dataUri = (v, max) => (typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(v) && v.length <= max ? v : '');
 
 export default {
+  scheduled(event,env,ctx){ctx.waitUntil(checkModels(env))},
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url);
     const parts = url.pathname.split('/').filter(Boolean);
+    if (['v1','manage'].includes(parts[0])) return models(req,env,isAdmin(req,env),!!env.MEMBER_TOKEN && safeEqual(req.headers.get('Authorization'),'Bearer '+env.MEMBER_TOKEN),json);
     if (parts[0] !== 'news') return json({ error: 'not_found' }, 404);
     const id = parts[1] && /^[a-zA-Z0-9_-]{1,40}$/.test(parts[1]) ? parts[1] : '';
     if (!env.NEWS) return json({ error: 'kv_not_bound' }, 500);

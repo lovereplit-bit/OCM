@@ -55,18 +55,34 @@ function editName(){
   });
 }
 
+const voices=[['irina','Ирина','Piper · офлайн · 60 МБ'],['edge','Светлана','Edge · текст отправляется в Microsoft'],['system','Системный','Голос Android']];
+O.voiceName=()=>voices.find(v=>v[0]===O.store.get('voice','irina'))?.[1]||'Ирина';
 O.openVoiceSettings=()=>{
+  const choices=h('div',{class:'group-card'});
+  const hint=h('p',{class:'mut s'});
+  const draw=()=>choices.replaceChildren(...voices.map(([id,name,info])=>O.listRow('wave',name,info,
+    O.store.get('voice','irina')===id?O.icon('check','ok'):null,()=>{
+      OC.ttsSelect(id);O.store.set('voice',id);hint.textContent='';draw();
+    })));
+  draw();
+  const test=()=>{
+    const ready=JSON.parse(OC.ttsStatus()).ready;
+    OC.ttsPrepare();
+    if(ready)OC.ttsSpeak('Привет! Я Лири. С чего начнём?',O.store.get('ttsSpeed',1));
+    else hint.textContent='Подготовка голоса…';
+  };
+  const progress=d=>{
+    if(!choices.isConnected)return;
+    hint.textContent=d.state==='downloading'?'Загрузка · '+d.pct+'%':d.state==='ready'?'Голос готов. Нажмите «Проверить».':d.message||'Подготовка голоса…';
+  };
+  const unsubscribe=O.on('tts_status',progress);
   const speed=O.store.get('ttsSpeed',1);
   const val=h('span',{class:'mut'},'×'+Number(speed).toFixed(2));
   const inp=h('input',{type:'range',min:'0.7',max:'1.5',step:'0.05',value:String(speed),style:{width:'100%'}});
   inp.oninput=()=>{val.textContent='×'+Number(inp.value).toFixed(2)};
   inp.onchange=()=>{O.store.set('ttsSpeed',Number(inp.value))};
   const card=h('div',{class:'settings-card'},
-    h('div',{class:'settings-row'},
-      h('div',{class:'settings-row-icon'},O.icon('wave')),
-      h('div',{class:'settings-row-text'},
-        h('b',null,O.tr('Voice of Lira','Голос Лир')),
-        h('span',null,O.tr('Svetlana, Russian neural voice','Светлана, русский нейроголос')))),
+    choices,hint,
     h('div',{class:'settings-row',style:{flexDirection:'column',alignItems:'stretch',gap:'6px'}},
       h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
         h('b',null,O.tr('Speech rate','Скорость речи')),val),
@@ -74,8 +90,8 @@ O.openVoiceSettings=()=>{
     h('div',{class:'settings-row'},
       h('div',{class:'settings-row-icon'},O.icon('play')),
       h('div',{class:'settings-row-text'},h('b',null,O.tr('Test','Проверить'))),
-      h('button',{class:'btn sm',onclick:()=>{try{OC.ttsSpeak('Привет! Я Лира, твой голосовой ассистент.',O.store.get('ttsSpeed',1))}catch(e){}}},O.icon('play'))));
-  O.sheet(O.tr('Voice','Голос'),card);
+      h('button',{class:'btn sm',onclick:test},O.icon('play'))));
+  O.sheet(O.tr('Voice','Голос'),card,{onClose:unsubscribe});
 };
 
 function openServerLog(){
