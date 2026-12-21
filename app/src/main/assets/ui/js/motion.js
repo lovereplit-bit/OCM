@@ -29,7 +29,12 @@
     bar.addEventListener('pointerup',e=>{
       if(start!=null&&Math.abs(e.clientX-start)>22){
         const tab=document.elementFromPoint(e.clientX,e.clientY)?.closest('.glass-tab');
-        if(tab){tab.click();bar.addEventListener('click',ev=>{ev.stopPropagation();ev.preventDefault()},{once:true,capture:true,signal:AbortSignal.timeout(240)})}
+        if(tab){
+          tab.click();
+          const block=ev=>{ev.stopPropagation();ev.preventDefault()};
+          bar.addEventListener('click',block,{once:true,capture:true});
+          setTimeout(()=>bar.removeEventListener('click',block,true),70);
+        }
       }
       start=null;
     });

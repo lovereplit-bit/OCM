@@ -315,8 +315,8 @@ function openDetails() {
   }
 
   var tl = el('div', 'lc-tl');
-  steps.slice(0, 10).forEach(function (st, k) {
-    var row = el('div', 'lc-step ' + st.kind); row.style.setProperty('--k', k);
+  steps.forEach(function (st, k) {
+    var row = el('div', 'lc-step ' + st.kind); row.style.setProperty('--k', Math.min(7,k));
     var nd = el('span', 'lc-nd ' + st.kind); nd.innerHTML = stepSvg(st.kind);
     var tt = el('div', 'lc-sttl'); tt.textContent = st.title;
     row.appendChild(nd); row.appendChild(tt);

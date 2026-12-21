@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { onPicked(it) }
     private val pathPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { onPathPicked(it) }
+    private val microphonePerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { emit("perms", JSONObject()) }
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { emit("perms", JSONObject()) }
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)); fileCb = null
@@ -802,6 +803,7 @@ class MainActivity : ComponentActivity() {
     private fun perms() = JSONObject().apply {
         put("notifications", Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        put("microphone", checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         put("files", Environment.isExternalStorageManager())
         put("install", packageManager.canRequestPackageInstalls())
         put("battery", (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName))
@@ -1293,7 +1295,7 @@ class MainActivity : ComponentActivity() {
                         lines.forEach { line ->
                             if (!announced) {
                                 last = line.replace(key, "***").takeLast(160)
-                                if (line == "IMAGE_READY" || line.contains("listening on http://127.0.0.1:18592")) {
+                                if (line == "IMAGE_READY" || line == "LLAMA_READY") {
                                     announced = true
                                     report(if (id == "sd") "image" else "ready")
                                 } else if (System.currentTimeMillis() > update) {
@@ -1447,6 +1449,7 @@ class MainActivity : ComponentActivity() {
                 val pkg = Uri.parse("package:$packageName")
                 when (kind) {
                     "notifications" -> if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    "microphone" -> microphonePerm.launch(Manifest.permission.RECORD_AUDIO)
                     "files" -> startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg))
                     "install" -> startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg))
                     "battery" -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg))

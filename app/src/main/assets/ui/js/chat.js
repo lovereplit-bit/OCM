@@ -1063,6 +1063,10 @@ async function onSend(opts){
     if(sc){if(!S.model)return O.openConnect();clear();try{const sid=await sess();api('POST','/session/'+sid+'/command',{command:sc.name,arguments:cm[2]||'',agent:S.agent,model:modelStr()},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}}
 
   if(!S.model){O.toast('Подключите провайдера, чтобы выбрать модель');O.openConnect();return false}
+  if(!O.modelOnline({pid:S.model.providerID,mid:S.model.modelID})){
+    O.toast(O.tr('This model is offline. Select another one.','Модель недоступна. Выберите другую.'));
+    O.openModels();return false;
+  }
   if(!voice&&text.startsWith('!')){const cmd=text.slice(1).trim();
     if(/^opencode(\s+tui)?\s*$/i.test(cmd)){O.toast('Приложение уже является интерфейсом OpenCode. TUI — во вкладке «Терминал» → Shell, агент — во вкладке «Чат»',6000);clear();return}
     clear();try{const sid=await sess();api('POST','/session/'+sid+'/shell',{agent:S.agent,model:S.model,command:cmd},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}

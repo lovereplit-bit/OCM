@@ -148,7 +148,7 @@ function openComposer(edit){
   const file=h('input',{type:'file',accept:'image/*',class:'hide'});
   const preview=()=>{pick.textContent='';pick.append(O.icon('image'));
     if(img){pick.append(h('img',{src:img,alt:''}),h('span',null,O.tr('Tap to replace','Нажмите, чтобы заменить')))}
-    else pick.append(h('span',null,O.tr('Attach a photo','Прикрепить фото')))};
+    else pick.append(h('span',null,O.tr('Add photo','Добавить фото')))};
   preview();
   pick.onclick=()=>file.click();
   file.onchange=async()=>{
@@ -168,7 +168,7 @@ function openComposer(edit){
     O.playSfx('post');sheet.close();render();
     O.toast(edit?O.tr('Saved','Сохранено'):O.tr('Published','Опубликовано'),1800);
   }},edit?O.tr('Save','Сохранить'):O.tr('Publish','Опубликовать'));
-  const sheet=O.sheet(edit?O.tr('Edit post','Правка поста'):O.tr('New post','Новый пост'),h('div',{class:'news-form'},pick,file,title,text,pub),{full:false});
+  const sheet=O.sheet(edit?O.tr('Edit post','Правка поста'):O.tr('New post','Новый пост'),h('div',{class:'news-form'},pick,file,title,text,pub),{hud:true});
 }
 
 O.refreshNews=()=>{render();pullSoon()};

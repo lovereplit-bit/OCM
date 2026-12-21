@@ -6,6 +6,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export UITEST_DIR="$(mktemp -d)"; export SHOTS="${SHOTS:-$UITEST_DIR}"
 cp -r "$ROOT/app/src/main/assets/ui/." "$UITEST_DIR/"
 cd "$UITEST_DIR"; mkdir -p vendor icons/files
+# Chromium requests a site icon on HTTP. The app uses a native adaptive icon in WebView.
+sed -i 's|<head>|<head><link rel="icon" href="data:,">|' index.html
 echo 'window.DOMPurify={sanitize:s=>s};' > vendor/purify.js
 cat > vendor/marked.js <<'JS'
 (function(){const e=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');

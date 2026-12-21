@@ -421,7 +421,7 @@ O.openCustomProvider=(parentSheet,editPid)=>{
       presets.querySelectorAll('.preset-chip').forEach(x=>x.classList.remove('on'));
       e.currentTarget.classList.add('on');
       idInp.value=pr.id;nameInp.value=pr.name;urlInp.value=pr.url;curProto=pr.proto;
-      if(pr.models&&!manualInp.value.trim())manualInp.value=pr.models;
+      keyInp.value='';manualInp.value=pr.models;sel.clear();foundModels=[];renderCheckboxes();
       updateProtoSeg();
       statusBox.textContent=O.tr('Preset: ','Пресет: ')+pr.name+O.tr(' — paste key and save.',' — вставьте ключ и сохраните.');
     }},O.icon(pr.icon),h('span',null,pr.name))));
@@ -672,8 +672,8 @@ O.openCustomProvider=(parentSheet,editPid)=>{
   manualInp.classList.add('api-native-ta');
   const formCard=h('div',{class:'group-card api-native-group'},
     rowField(O.tr('ID','ID'),idInp),
-    rowField(O.tr('Name','Имя'),nameInp),
-    rowField(O.tr('URL','URL'),urlInp),
+    rowField(O.tr('Name','Название'),nameInp),
+    rowField(O.tr('URL','Адрес API'),urlInp),
     rowField(O.tr('Key','Ключ'),[keyInp,h('button',{class:'btn sm',onclick:e=>{const show=keyInp.type==='password';keyInp.type=show?'text':'password';e.currentTarget.textContent=show?O.tr('Hide','Скрыть'):O.tr('Show','Показать')}},O.tr('Show','Показать'))]),
     rowField(O.tr('Models','Модели'),manualInp));
   const actionRow=h('div',{class:'api-action-row'},probeBtn,testBtn);
