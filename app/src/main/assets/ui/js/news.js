@@ -43,7 +43,7 @@ const NEWS_KEY='news';
 const MAX_POSTS=50;
 const MAX_BYTES=3.6*1024*1024; // держимся под лимитом localStorage
 // Адрес воркера Cloudflare. Прописывается один раз после развёртывания (см. cloudflare/README), админ может переопределить в настройках.
-const DEFAULT_URL='';
+const DEFAULT_URL=window.LIRY_HUB||'';
 const cfg=()=>Object.assign({url:'',token:''},O.store.get('news_cfg',{}));
 const base=()=>(cfg().url||DEFAULT_URL).replace(/\/+$/,'');
 O.newsCfg={get:cfg,set:v=>{O.store.set('news_cfg',Object.assign(cfg(),v));pullSoon(true)}};

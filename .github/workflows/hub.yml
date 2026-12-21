@@ -1,0 +1,33 @@
+name: Hub (Cloudflare)
+
+on:
+  push:
+    branches: [main, fix/voice-chat]
+    paths: ['cloudflare/hub/**', '.github/workflows/hub.yml']
+  workflow_dispatch:
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Тесты
+        run: node --test cloudflare/hub/test/pool.test.mjs cloudflare/hub/test/worker.test.mjs
+      - name: Выкладка на Cloudflare
+        if: env.CF_TOKEN != ''
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: cloudflare/hub
+          secrets: |
+            ADMIN_TOKEN
+        env:
+          ADMIN_TOKEN: ${{ secrets.HUB_ADMIN_TOKEN }}
+      - name: Пропуск выкладки
+        if: env.CF_TOKEN == ''
+        run: echo "Секрет CLOUDFLARE_API_TOKEN не задан, выкладка пропущена."

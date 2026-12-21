@@ -68,7 +68,6 @@ O.openSettings=()=>{
     setRow('chip',O.tr('Models & providers','Модели и провайдеры'),modelName,()=>O.openModels(),'модели провайдеры api ключ'),
     setRow('plug',O.tr('Connectors','Коннекторы'),connN?String(connN):'',()=>O.openConnectors&&O.openConnectors(),'коннекторы mcp github'),
     O.openLocalModels?setRow('cube',O.tr('Local models','Локальные модели'),'',()=>O.openLocalModels(),'локальные модели huggingface gguf'):null,
-    setRow('server',O.tr('Shared models','Общие модели'),'',()=>O.openMember(),'модели api'),
     setRow('folder',O.tr('Storage & environment','Хранилище и окружение'),'',()=>O.openStatus(),'хранилище окружение linux сервер')));
   body.append(group(
     setRow('bell',O.tr('Notifications','Уведомления'),fl.snd_done===false&&fl.snd_action===false?O.tr('Off','Откл'):O.tr('On','Вкл'),()=>openSounds(),'звуки уведомления'),

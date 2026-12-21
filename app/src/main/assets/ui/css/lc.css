@@ -645,3 +645,15 @@ html:root .msg.user .m-body,html:root .msg.assistant .m-body>.part,html:root .co
 .lcx-act{flex:0 0 auto;display:flex;align-items:center;gap:6px}
 .lcx-act .btn{white-space:nowrap;min-width:0}
 .lcx-sub{font-size:13px;line-height:1.4;color:var(--lc-m);overflow-wrap:anywhere}
+
+/* статусы и подписи в карточках */
+.lcx-tag.ok{background:var(--add);color:var(--lc-ok)}
+.lcx-tag.err{background:var(--del);color:var(--lc-no)}
+.lcx-tag.mut{background:var(--lc-ch);color:var(--lc-m)}
+.lcx-page{display:flex;flex-direction:column;gap:10px;min-width:0}
+.lcx-page input,.lcx-page textarea{width:100%;box-sizing:border-box;min-width:0}
+.lcx-page .lcx-card input,.lcx-page .lcx-card textarea{margin:2px 0}
+.lcx-label{margin:10px 4px 0;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--lc-m)}
+.lcx-line{padding:8px 4px;border-bottom:1px solid var(--lc-ln)}
+.lcx-err{color:var(--lc-no);font-size:14px}
+.lcx-title.mono{font-family:var(--lc-mono);font-size:13px}

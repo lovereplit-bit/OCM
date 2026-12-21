@@ -32,6 +32,8 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Hub tests
+        run: node --test cloudflare/hub/test/pool.test.mjs cloudflare/hub/test/worker.test.mjs
       - name: UI unit checks
         run: node tests/unit.js
 
@@ -71,6 +73,16 @@ jobs:
             echo "::error::sherpa-onnx AAR has no OfflineTts Kotlin API; pick another SHERPA_VERSION"; exit 1
           fi
 
+      - name: Hub URL (адрес сервера Liry Hub)
+        env:
+          HUB_URL: ${{ secrets.HUB_URL }}
+        run: |
+          if [ -n "$HUB_URL" ]; then
+            printf "window.LIRY_HUB=%s;\n" "$(printf '%s' "${HUB_URL%/}" | python3 -c 'import json,sys;print(json.dumps(sys.stdin.read()))')" > app/src/main/assets/ui/js/hubconfig.js
+            echo "Hub URL подставлен"
+          else
+            echo "Секрет HUB_URL не задан: общий API включается вручную админом"
+          fi
       - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
