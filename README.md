@@ -7,6 +7,21 @@
   <a href="https://github.com/lovereplit-bit/OCM/actions/workflows/build.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/lovereplit-bit/OCM/build.yml?style=flat-square&branch=main" /></a>
 </p>
 
+## Liry Code 2.5 redesign
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/lovereplit-bit/OCM/main/docs/2.5/Liry-Code-2.5.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/2.5/Liry-Code-2.5.jpg">
+      <img src="docs/2.5/Liry-Code-2.5.webp" width="720" alt="From OpenCode Mobile to Liry Code 2.5 — redesigned chat, live activity, voice and themes">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/lovereplit-bit/OCM/main/docs/2.5/Liry-Code-2.5.mp4"><strong>Download the video with Russian narration</strong></a> · 43 seconds · 1080p · MP4
+</p>
+
 ## Install
 
 Download `OpenCode-<version>-<build>.apk` from [Releases](https://github.com/lovereplit-bit/OCM/releases/latest).
