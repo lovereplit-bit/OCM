@@ -377,7 +377,7 @@ html[data-theme="light"] *::-webkit-scrollbar-thumb:hover {
   align-items: flex-end;
   justify-content: center;
   padding: 16px;
-  padding-bottom: max(22px, env(safe-area-inset-bottom));
+  padding-bottom: max(22px, var(--sai-b));
   background: rgba(0, 0, 0, 0.56);
   animation: ocmFadeIn 0.18s var(--spring-out);
 }
@@ -895,7 +895,7 @@ html[data-theme="light"] .chat-msgs-wrap::after {
 .status-line .spin { width: 12px; height: 12px; }
 
 /* ---- Composer ---- */
-#composer { padding: 0 12px calc(6px + env(safe-area-inset-bottom, 0px)); }
+#composer { padding: 0 12px calc(6px + var(--sai-b)); }
 .cbox {
   border-radius: 24px;
   padding: 12px 12px 8px 16px;

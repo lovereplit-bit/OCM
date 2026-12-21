@@ -45,6 +45,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -65,6 +66,9 @@ import kotlin.concurrent.thread
  */
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
+    private lateinit var rootView: FrameLayout
+    private var immersive = true
+    private var lastInsets = JSONObject().put("t", 0).put("b", 0).put("l", 0).put("r", 0).put("kb", 0)
     private val ui = Handler(Looper.getMainLooper())
     private var pendingKind: String? = null
     private var pendingDir = ""
@@ -379,27 +383,47 @@ class MainActivity : ComponentActivity() {
         )
         // Unlock 90Hz / 120Hz / 144Hz high refresh rate display mode
         unlockHighRefreshRate()
-        window.statusBarColor = 0xFF0D0D0F.toInt()
-        window.navigationBarColor = 0xFF0D0D0F.toInt()
+        // Edge-to-edge: приложение рисуется под системными панелями и вырезом камеры,
+        // отступы передаются в страницу CSS-переменными (--sai-t/--sai-b/--sai-l/--sai-r/--kb).
+        immersive = Prefs.get(this, "immersive", "1") == "1"
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val cut = window.attributes
+            cut.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = cut
+        }
+        val dark0 = (Prefs.get(this, "darkTheme", "0") == "1")
+        val bg0 = if (dark0) 0xFF0D0D10.toInt() else 0xFFF3F3F6.toInt()
         WindowCompat.getInsetsController(window, window.decorView)?.let { controller ->
-            controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = false
+            controller.isAppearanceLightStatusBars = !dark0
+            controller.isAppearanceLightNavigationBars = !dark0
         }
         val root = FrameLayout(this).apply {
-            setBackgroundColor(0xFF0D0D0F.toInt())
+            setBackgroundColor(bg0)
             keepScreenOn = true
         }
+        rootView = root
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, ins ->
-            val i = ins.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            v.setPadding(i.left, i.top, i.right, i.bottom)
+            val bars = ins.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val kb = if (ins.isVisible(WindowInsetsCompat.Type.ime())) ins.getInsets(WindowInsetsCompat.Type.ime()).bottom else 0
+            // клавиатура: сжимаем окно, а не отступы страницы
+            v.setPadding(0, 0, 0, kb)
+            val dp = resources.displayMetrics.density
+            lastInsets = JSONObject()
+                .put("t", Math.round(bars.top / dp)).put("b", if (kb > 0) 0 else Math.round(bars.bottom / dp))
+                .put("l", Math.round(bars.left / dp)).put("r", Math.round(bars.right / dp)).put("kb", Math.round(kb / dp))
+            pushInsets()
             WindowInsetsCompat.CONSUMED
         }
         web = WebView(this).apply {
-            setBackgroundColor(0xFF0D0D0F.toInt())
+            setBackgroundColor(bg0)
             // Never use LAYER_TYPE_HARDWARE on WebView as it disables Chromium direct GPU swapchain and caps FPS to 60
             setLayerType(View.LAYER_TYPE_NONE, null)
             settings.javaScriptEnabled = true
@@ -477,6 +501,7 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+        applyImmersive()
         checkOpenAppTrigger()
 
         onBackPressedDispatcher.addCallback(this) {
@@ -513,7 +538,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) unlockHighRefreshRate()
+        if (hasFocus) { unlockHighRefreshRate(); applyImmersive() }
+    }
+
+    /** Полноэкранный режим: панели скрыты, по свайпу от края показываются на секунду. */
+    private fun applyImmersive() {
+        try {
+            val c = WindowCompat.getInsetsController(window, window.decorView) ?: return
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (immersive) c.hide(WindowInsetsCompat.Type.systemBars()) else c.show(WindowInsetsCompat.Type.systemBars())
+        } catch (_: Throwable) {}
+    }
+
+    private fun pushInsets() {
+        if (!::web.isInitialized) return
+        val d = lastInsets
+        runOnUiThread {
+            web.evaluateJavascript("window.OCM&&OCM.setInsets&&OCM.setInsets($d)", null)
+        }
     }
 
     override fun onResume() {
@@ -1509,6 +1551,25 @@ class MainActivity : ComponentActivity() {
         }
 
         // --- offline speech synthesis for the voice chat (Piper on sherpa-onnx) ---
+        @JavascriptInterface fun insets(): String = lastInsets.toString()
+        @JavascriptInterface fun setImmersive(on: Boolean) {
+            immersive = on
+            Prefs.put(this@MainActivity, "immersive", if (on) "1" else "0")
+            runOnUiThread { applyImmersive() }
+        }
+        @JavascriptInterface fun setTheme(dark: Boolean) {
+            Prefs.put(this@MainActivity, "darkTheme", if (dark) "1" else "0")
+            runOnUiThread {
+                val bg = if (dark) 0xFF0D0D10.toInt() else 0xFFF3F3F6.toInt()
+                rootView.setBackgroundColor(bg)
+                web.setBackgroundColor(bg)
+                WindowCompat.getInsetsController(window, window.decorView)?.let {
+                    it.isAppearanceLightStatusBars = !dark
+                    it.isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
+        @JavascriptInterface fun immersiveOn(): Boolean = immersive
         @JavascriptInterface fun ttsSelect(id: String) = Tts.selectVoice(id)
         @JavascriptInterface fun ttsStatus(): String = Tts.status(this@MainActivity).toString()
         @JavascriptInterface fun ttsPrepare() { Tts.prepare(this@MainActivity) { n, d -> emit(n, d) } }

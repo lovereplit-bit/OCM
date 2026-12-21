@@ -108,7 +108,7 @@ html[data-theme="opencode"] .mat{background:rgba(255,255,255,.03);-webkit-backdr
 .liry-ring{transition:transform .25s var(--lc-spring)}
 
 /* ---------- нижняя навигация: активная вкладка — тёмный круг ---------- */
-#bottom-bar{padding:0 16px calc(env(safe-area-inset-bottom,0px) + 18px) !important}
+#bottom-bar{padding:0 16px calc(var(--sai-b) + 18px) !important}
 .glass-tabs{height:68px;border-radius:999px !important;padding:0 8px !important;align-items:center;justify-content:space-around;max-width:none}
 .glass-tab{flex:0 0 56px !important;width:56px;height:52px !important;border-radius:999px !important;color:var(--lc-m) !important;transition:background .3s var(--lc-ease),color .3s,transform .3s var(--lc-spring) !important}
 .glass-tab.active{background:var(--lc-pr) !important;color:var(--lc-op) !important;box-shadow:0 6px 16px rgba(20,20,30,.22);transform:scale(1.04)}
@@ -131,8 +131,8 @@ html[data-theme="opencode"] .mat{background:rgba(255,255,255,.03);-webkit-backdr
 .m-meta{color:var(--lc-m)}
 
 /* слова проявляются по очереди */
-.w{display:inline-block;opacity:0;filter:blur(7px);transform:translateY(6px);animation:lcWord .55s var(--lc-ease) forwards;animation-delay:calc(var(--i,0)*42ms)}
-@keyframes lcWord{to{opacity:1;filter:none;transform:none}}
+.w{display:inline-block;opacity:0;transform:translateY(6px);animation:lcWord .55s var(--lc-ease) forwards;animation-delay:calc(var(--i,0)*42ms)}
+@keyframes lcWord{to{opacity:1;transform:none}}
 html[data-anim="off"] .w{animation:none;opacity:1;filter:none;transform:none}
 
 /* серая строка статуса под ответом */
@@ -151,7 +151,7 @@ html[data-anim="off"] .w{animation:none;opacity:1;filter:none;transform:none}
 .diff-stat-val.add{color:var(--lc-ok)}
 .diff-stat-val.del{color:var(--lc-no)}
 @keyframes lcPulse{0%,100%{opacity:.5}50%{opacity:1}}
-@keyframes lcSwap{0%{opacity:0;transform:translateY(5px);filter:blur(3px)}100%{opacity:1;transform:none;filter:none}}
+@keyframes lcSwap{0%{opacity:0;transform:translateY(5px)}100%{opacity:1;transform:none}}
 
 /* ---------- хаб ---------- */
 .hub-title{font:700 34px var(--lc-font);letter-spacing:-.02em;color:var(--lc-t);text-align:center}
@@ -184,8 +184,8 @@ html[data-anim="off"] .w{animation:none;opacity:1;filter:none;transform:none}
 .sheet.drawer{left:10px !important;top:10px !important;bottom:10px !important;right:auto !important;width:min(322px,calc(100vw - 48px)) !important;transform:translateX(-112%)}
 .sh-root.on .sheet{animation:lcWin .46s var(--lc-spring) both;transform-origin:50% 100%}
 .sh-root.on .sheet.drawer{animation:lcDrawer .5s var(--lc-spring) both;transform-origin:0 50%}
-@keyframes lcWin{from{opacity:0;transform:scale(.9) translateY(18px);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
-@keyframes lcDrawer{from{opacity:0;transform:translateX(-40px) scale(.94);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+@keyframes lcWin{from{opacity:0;transform:scale(.9) translateY(18px)}to{opacity:1;transform:none}}
+@keyframes lcDrawer{from{opacity:0;transform:translateX(-40px) scale(.94)}to{opacity:1;transform:none}}
 html[data-anim="off"] .sh-root.on .sheet{animation:none}
 .sheet .sh-h{border-bottom:0 !important}
 .sheet .sh-h b,.sheet h2,.sheet h3{letter-spacing:-.01em}
@@ -246,13 +246,13 @@ html[data-theme="opencode"] .lc-drop::after{background:linear-gradient(180deg,rg
 .lc-btn{flex:1;height:52px;border-radius:999px;border:0;font:600 16px var(--lc-font);background:var(--lc-pr);color:var(--lc-op);cursor:pointer}
 .lc-btn.s{background:var(--lc-ch);color:var(--lc-t)}
 @keyframes lcDrop{
- 0%{opacity:0;transform:translateY(-4px) scale(.2,.06);border-radius:999px;filter:blur(10px)}
- 18%{opacity:1;transform:translateY(0) scale(.3,.085);border-radius:999px;filter:blur(4px)}
- 46%{transform:translateY(0) scale(.82,.62);border-radius:60px;filter:blur(2px)}
- 64%{transform:scale(.97,1.05);border-radius:42px;filter:blur(.6px)}
- 82%{transform:scale(1.012,.99);filter:none}
- 100%{transform:none;border-radius:36px;filter:none}}
-@keyframes lcDropOut{to{opacity:0;transform:translateY(-14px) scale(.94,.9);filter:blur(8px)}}
+ 0%{opacity:0;transform:translateY(-4px) scale(.2,.06);border-radius:999px}
+ 18%{opacity:1;transform:translateY(0) scale(.3,.085);border-radius:999px}
+ 46%{transform:translateY(0) scale(.82,.62);border-radius:60px}
+ 64%{transform:scale(.97,1.05);border-radius:42px}
+ 82%{transform:scale(1.012,.99)}
+ 100%{transform:none;border-radius:36px}}
+@keyframes lcDropOut{to{opacity:0;transform:translateY(-14px) scale(.94,.9)}}
 @keyframes lcGlint{from{transform:translateY(-120%)}to{transform:translateY(260%)}}
 @keyframes lcRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes lcFade{from{opacity:0}to{opacity:1}}
@@ -331,7 +331,7 @@ html[data-anim="off"] .msg{animation:none !important}
   background:var(--lc-bg) !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;padding:0 !important}
 .sheet.page .sh-b{padding:18px 16px 40px !important}
 .sh-root.on .sheet.page{animation:lcPage .42s var(--lc-spring) both;transform-origin:50% 50%}
-@keyframes lcPage{from{opacity:0;transform:translateX(26px) scale(.985);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes lcPage{from{opacity:0;transform:translateX(26px) scale(.985)}to{opacity:1;transform:none}}
 .lcs-back{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;padding:0;color:var(--lc-t);background:var(--lc-g);border:1px solid var(--lc-gb);
   box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
 .lcs-back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -380,8 +380,8 @@ html[data-anim="off"] .msg{animation:none !important}
 .news-mi .ic{width:19px;height:19px}
 .news-mi.d{color:var(--lc-no)}
 .news-empty{text-align:center;color:var(--lc-m);padding:60px 24px;font-size:14.5px;line-height:1.5}.news-empty b{display:block;color:var(--lc-t);font-size:18px;margin-bottom:6px}
-@keyframes lcPop{from{opacity:0;transform:scale(.8) translateY(-6px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
-@keyframes lcPopOut{to{opacity:0;transform:scale(.9);filter:blur(4px)}}
+@keyframes lcPop{from{opacity:0;transform:scale(.8) translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes lcPopOut{to{opacity:0;transform:scale(.9)}}
 
 /* шапка: слева меню, справа пилюля, Лири поверх по центру */
 #top.liry-top{display:flex !important;justify-content:space-between;grid-template-columns:none !important}
@@ -529,3 +529,72 @@ html[data-anim=on] .sh-root.on :is(.lcs-grp,.lc-theme,.api-native-row,.lc-models
 :is(.lcs-grp,.api-native-row,.model-row):nth-child(2){animation-delay:40ms!important}
 :is(.lcs-grp,.api-native-row,.model-row):nth-child(3){animation-delay:70ms!important}
 :is(.lcs-grp,.api-native-row,.model-row):nth-child(n+4){animation-delay:100ms!important}
+
+/* ======================================================================
+   Layout fixes (edge-to-edge, окна, онбординг)
+   --sai-* ставит Android (вырез камеры + системные панели), --kb — клавиатура
+   ====================================================================== */
+:root{--sai-t:0px;--sai-b:0px;--sai-l:0px;--sai-r:0px;--kb:0px}
+html,body{overscroll-behavior:none;background:var(--lc-bg)}
+/* Окна: раньше position:relative + left:10px сдвигало панель вправо и она вылезала за край */
+.sheet{position:absolute !important;left:calc(10px + var(--sai-l)) !important;right:calc(10px + var(--sai-r)) !important;
+  bottom:calc(10px + var(--sai-b)) !important;top:auto !important;width:auto !important;max-height:calc(100% - var(--sai-t) - var(--sai-b) - 20px) !important;
+  padding-bottom:0 !important;box-sizing:border-box}
+.sheet.full{top:calc(10px + var(--sai-t)) !important;height:auto !important;max-height:none !important}
+.sheet.drawer{left:calc(10px + var(--sai-l)) !important;top:calc(10px + var(--sai-t)) !important;bottom:calc(10px + var(--sai-b)) !important;right:auto !important;
+  width:min(322px,calc(100vw - 56px)) !important;max-height:none !important}
+.sheet.page{left:0 !important;right:0 !important;top:0 !important;bottom:0 !important;max-height:none !important;height:auto !important}
+.sheet.page .sh-b{padding:calc(18px + var(--sai-t)) 16px calc(40px + var(--sai-b)) !important}
+.sheet .sh-b{padding-bottom:max(16px,var(--sai-b))}
+/* шапка и панели под вырезом */
+#top.liry-top{padding:calc(14px + var(--sai-t)) calc(16px + var(--sai-r)) 0 calc(16px + var(--sai-l)) !important;min-height:calc(120px + var(--sai-t))}
+#msgs{padding-top:calc(56px + var(--sai-t)) !important}
+#pane-side,#pane-files{padding-top:calc(52px + var(--sai-t)) !important}
+.vc-top{padding-top:calc(18px + var(--sai-t))}
+.vc-liry{top:calc(16px + var(--sai-t))}
+/* Онбординг: скроллится весь экран, ничего не режется сверху и снизу */
+#boot{padding:calc(24px + var(--sai-t)) 20px calc(24px + var(--sai-b)) !important;overflow-y:auto;-webkit-overflow-scrolling:touch;box-sizing:border-box}
+#boot .center{max-height:none !important;overflow:visible !important;min-height:100%;justify-content:safe center;padding:12px 0 !important}
+#boot .glass-card{overflow:visible}
+#boot .glass-card:has(#pl){border:0 !important;padding:0 !important}
+html:not([data-immersive="0"]) #boot{scrollbar-width:none}
+
+/* ======================================================================
+   Производительность (цель: 120 Гц на Samsung S21 5G / WebView)
+   — blur только на нескольких панелях, никаких filter/border-radius в анимациях,
+     фон-масса без blur-фильтров, всё остальное на transform и opacity
+   ====================================================================== */
+:root{--gl-blur:blur(12px);--gl-blur-strong:blur(16px)}
+:is(.settings-card,.news-card,.glass-card,.go-card,.lcs-grp,.lcs-back,.news-menu,.tsub button,.cmdline input,#keys button,.desktop-teaser button,
+ .stuck-banner,.vc-chip,.vc-btn.sm,.pill-ibtn,.sh-back,.lcd-gear,.liry-think-q,.liry-think-gear,.liry-badge,.mat,#pane-news .news-card,
+ .msg.assistant .m-body > .part,#boot .glass-card){-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+.top-menu-btn,.top-right-pill,.glass-tabs,.cbox,.liry-pill,.sheet,.lc-sheet,.vc-dock{-webkit-backdrop-filter:blur(14px) !important;backdrop-filter:blur(14px) !important}
+.sheet{-webkit-backdrop-filter:blur(18px) !important;backdrop-filter:blur(18px) !important}
+.sh-back{transition:opacity .25s ease !important}
+/* фон-масса: радиальные градиенты вместо filter:blur, анимируется только transform */
+.aur i{filter:none !important;background:radial-gradient(closest-side,var(--lc-mass) 0%,transparent 100%) !important;border-radius:50% !important;will-change:transform;backface-visibility:hidden}
+.aur i:nth-child(1){animation-name:lcP1 !important;width:520px;height:480px;right:-210px;bottom:-200px}
+.aur i:nth-child(2){animation-name:lcP2 !important;width:380px;height:320px;left:-120px;bottom:-190px}
+.aur i:nth-child(3){animation-name:lcP3 !important;width:300px;height:340px;right:-60px;bottom:-40px}
+html[data-theme="opencode"] .aur:before{filter:none !important;background:radial-gradient(closest-side,#3A3A45,transparent) !important;border-radius:50%;width:520px;height:460px;left:-190px;top:-170px;animation-name:lcP2 !important}
+.mat{background:rgba(255,255,255,.10) !important}
+html[data-theme="opencode"] .mat{background:rgba(255,255,255,.02) !important}
+@keyframes lcP1{0%{transform:translate3d(0,0,0) scale(1,1) rotate(0)}50%{transform:translate3d(-90px,-40px,0) scale(1.14,.9) rotate(14deg)}100%{transform:translate3d(-150px,-10px,0) scale(.92,1.12) rotate(-10deg)}}
+@keyframes lcP2{0%{transform:translate3d(0,0,0) scale(.9,1)}50%{transform:translate3d(80px,-36px,0) scale(1.18,.88)}100%{transform:translate3d(170px,-8px,0) scale(1,1.12)}}
+@keyframes lcP3{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-40px,-60px,0) scale(1.2,.86)}100%{transform:translate3d(20px,-20px,0) scale(.9,1.14)}}
+/* туман над композером: только opacity (раньше анимировалась height — перерасчёт layout каждый кадр) */
+.chat-msgs-wrap.fog-active::after{animation:lcMist 3.8s ease-in-out infinite !important;height:56px !important}
+@keyframes lcMist{0%,100%{opacity:.9}50%{opacity:1}}
+/* длинные переписки: не рисуем сообщения за экраном */
+#msgs .msg:not(:last-child){content-visibility:auto;contain-intrinsic-size:auto 96px}
+#msgs,#pane-news,#pane-files,#pane-side{contain:layout style;overscroll-behavior:contain}
+.sh-b,.lc-sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}
+
+/* ---------- индикатор прокрутки (js/rail.js): тонкая стеклянная полоска, системные полосы скрыты ---------- */
+*{scrollbar-width:none !important}
+*::-webkit-scrollbar{display:none !important;width:0 !important;height:0 !important}
+.lc-rail{position:fixed;left:0;top:0;width:4px;z-index:9999;pointer-events:none;opacity:0;transition:opacity .35s ease;will-change:transform,opacity}
+.lc-rail.on{opacity:1;transition-duration:.12s}
+.lc-rail b{display:block;width:4px;border-radius:4px;background:var(--lc-rail,rgba(20,20,28,.34));box-shadow:0 0 0 .5px rgba(255,255,255,.55)}
+html[data-theme="opencode"] .lc-rail b{--lc-rail:rgba(235,235,245,.38);box-shadow:0 0 0 .5px rgba(0,0,0,.4)}
