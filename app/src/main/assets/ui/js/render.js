@@ -49,7 +49,7 @@ O.openImageLightbox=(src,caption,filename)=>{
 
 O.on('media_saved',d=>{
   if(!d)return;
-  if(d.ok)O.toast(O.tr('Saved to Downloads/OpenCode: ','Сохранено в Загрузки/OpenCode: ')+(d.name||''),2400);
+  if(d.ok)O.toast(O.tr('Saved to Downloads/Liry Code: ','Сохранено в Загрузки/Liry Code: ')+(d.name||''),2400);
   else O.toast(O.tr('Save failed: ','Ошибка сохранения: ')+(d.error||''),3000);
 });
 

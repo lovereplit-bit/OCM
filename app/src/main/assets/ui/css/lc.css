@@ -598,3 +598,50 @@ html[data-theme="opencode"] .mat{background:rgba(255,255,255,.02) !important}
 .lc-rail.on{opacity:1;transition-duration:.12s}
 .lc-rail b{display:block;width:4px;border-radius:4px;background:var(--lc-rail,rgba(20,20,28,.34));box-shadow:0 0 0 .5px rgba(255,255,255,.55)}
 html[data-theme="opencode"] .lc-rail b{--lc-rail:rgba(235,235,245,.38);box-shadow:0 0 0 .5px rgba(0,0,0,.4)}
+
+/* ===== Единый набор теней и компонентов (UI kit) ===== */
+html[data-theme="light"]{
+  --lc-sh1:0 1px 2px rgba(20,20,30,.05),0 3px 10px rgba(20,20,30,.05);
+  --lc-sh2:0 1px 2px rgba(20,20,30,.05),0 8px 22px rgba(20,20,30,.08);
+  --lc-sh3:0 2px 6px rgba(20,20,30,.06),0 18px 44px rgba(20,20,30,.14);
+  --lc-glass-a:.58; --lc-glass-b:.74;
+}
+html[data-theme="opencode"]{
+  --lc-sh1:0 1px 2px rgba(0,0,0,.22),0 3px 10px rgba(0,0,0,.16);
+  --lc-sh2:0 1px 2px rgba(0,0,0,.24),0 8px 22px rgba(0,0,0,.24);
+  --lc-sh3:0 2px 6px rgba(0,0,0,.28),0 18px 44px rgba(0,0,0,.36);
+  --lc-glass-a:.5; --lc-glass-b:.68;
+}
+/* уровень 1: мелкие элементы */
+html:root .top-menu-btn,html:root .top-status-btn,html:root .top-right-pill,html:root .glass-tabs,
+html:root .liry-pill,html:root .seg button.on,html:root #jump,html:root .conn-tile,
+html:root .conn-settings-tiles .conn-tile,html:root .inline-action-btn,html:root #send.ready{
+  box-shadow:var(--lc-sh1) !important}
+/* уровень 2: карточки, композер */
+html:root .cbox,html:root .cbox:focus-within,html:root .hud-dock-card,html:root .widget-card,
+html:root .conn-card,html:root .conn-settings-card,html:root .settings-card,html:root .news-card,
+html:root #pane-news .news-card,html:root .ocm-media-card,html:root .stuck-banner,html:root .lcx-card,
+html:root #boot .glass-card,html:root .news-plus{
+  box-shadow:var(--lc-sh2) !important}
+/* уровень 3: поверхности поверх всего */
+html:root .sheet,html:root .voice-modal-card,html:root #pop,html:root #toast,html:root .lc-sheet{
+  box-shadow:var(--lc-sh3) !important}
+/* без теней вообще: сообщения и код */
+html:root .msg.user .m-body,html:root .msg.assistant .m-body>.part,html:root .codeblock{box-shadow:none !important}
+
+/* компонент: карточка списка */
+.lcx-card{display:flex;flex-direction:column;gap:8px;margin:8px 0;padding:14px;border-radius:20px;
+  background:var(--lc-cd);border:1px solid var(--lc-ln);min-width:0;
+  -webkit-backdrop-filter:none;backdrop-filter:none;transition:border-color .25s var(--lc-ease),transform .25s var(--lc-ease)}
+.lcx-card.on{border-color:var(--lc-t)}
+.lcx-card:active{transform:scale(.99)}
+.lcx-row{display:flex;align-items:center;gap:12px;min-width:0}
+.lcx-main{flex:1 1 auto;min-width:0}
+.lcx-title{font-weight:600;font-size:15px;color:var(--lc-t);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lcx-meta{display:flex;align-items:center;gap:8px;margin-top:3px;min-width:0}
+.lcx-ver{font:500 11px var(--lc-mono);color:var(--lc-m)}
+.lcx-tag{display:inline-flex;align-items:center;height:20px;padding:0 9px;border-radius:10px;
+  background:var(--lc-ch);color:var(--lc-m);font-size:11px;font-weight:500;white-space:nowrap}
+.lcx-act{flex:0 0 auto;display:flex;align-items:center;gap:6px}
+.lcx-act .btn{white-space:nowrap;min-width:0}
+.lcx-sub{font-size:13px;line-height:1.4;color:var(--lc-m);overflow-wrap:anywhere}

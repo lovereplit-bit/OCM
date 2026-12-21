@@ -63,7 +63,7 @@ object Notifier {
     fun runtime(c: Context, text: String): Notification =
         NotificationCompat.Builder(c, "runtime")
             .setSmallIcon(R.drawable.ic_stat_liry)
-            .setContentTitle("OpenCode")
+            .setContentTitle("Liry Code")
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(open(c))

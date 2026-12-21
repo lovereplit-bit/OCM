@@ -955,12 +955,12 @@ object Tts {
 
     /** Speak one already-counted job with the system voice; finishes its counter on completion. */
     private fun fallbackSpeak(job: Job) {
-        if (selected != "system") {
-            if (job.gen == gen) status("error", -1, "Голос недоступен. Выберите другой голос в настройках.")
-            finish(job.counter)
-            return
-        }
         if (job.gen != gen) { finish(job.counter); return }
+        // Ирина ещё не скачана или сломалась: лучше временно сказать системным голосом, чем молчать.
+        // Скачивание повторится при следующем открытии голосового режима.
+        if (selected != "system" && !systemAnnounced && piperUnavailable) {
+            statusReadySystem("Ирина ещё не загружена. Пока говорит системный голос")
+        }
         ensureSystemTts { ok, err ->
             if (!ok) {
                 Log.e(TAG, "fallback: system voice unavailable for id=${job.id}: $err")

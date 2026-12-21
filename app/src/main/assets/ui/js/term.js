@@ -6,7 +6,7 @@ O.termInit=root=>{
   logEl=h('div',{id:'agentlog',onscroll:e=>e.currentTarget.classList.toggle('scrolled',e.currentTarget.scrollTop>2),class:'sel'});
   const inp=h('input',{class:'mono',placeholder:O.tr('command (the agent sees it)','команда (видна агенту)'),autocapitalize:'off',autocorrect:'off',spellcheck:'false',onkeydown:e=>{if(e.key==='Enter')run()}});
   const run=async()=>{const c=inp.value.trim();if(!c)return;if(!S.model){O.toast('Сначала подключите провайдера');return}inp.value='';
-    if(/^opencode(\s+tui)?\s*$/i.test(c)){O.toast('Приложение уже является интерфейсом OpenCode. Интерактивный TUI запускайте во вкладке «Shell», для работы с агентом — вкладка «Чат»',6000);return}
+    if(/^opencode(\s+tui)?\s*$/i.test(c)){O.toast('Интерактивный TUI запускайте во вкладке «Shell», для работы с агентом — вкладка «Чат»',6000);return}
     try{const sid=await O.chat.sess();api('POST','/session/'+sid+'/shell',{agent:S.agent,model:S.model,command:c},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}};
   aPane=h('div',{style:{display:'flex',flexDirection:'column',flex:1,minHeight:0}},logEl,h('div',{class:'cmdline'},inp,h('button',{class:'btn pri',onclick:run},O.icon('play'))));
   xhost=h('div',{id:'xterm'});xwrap=h('div',{id:'xwrap'},xhost);

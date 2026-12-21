@@ -7,7 +7,7 @@ const PRESET_DIRS=[
   {label:'Загрузки',icon:'download',path:'/storage/emulated/0/Download'},
   {label:'Документы',icon:'document',path:'/storage/emulated/0/Documents'},
   {label:'Галерея',icon:'image',path:'/storage/emulated/0/DCIM'},
-  {label:'OpenCode',icon:'bot',path:'/storage/emulated/0/OpenCode'},
+  {label:'Liry Code',icon:'bot',path:'/storage/emulated/0/OpenCode'},
   {label:'Дом (/root)',icon:'folder',path:'/root'},
   {label:'SD-карта',icon:'folder',path:'/storage/emulated/0'}
 ];

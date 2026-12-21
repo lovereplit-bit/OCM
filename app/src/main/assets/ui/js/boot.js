@@ -37,7 +37,7 @@ function login(msg){
       h('p',{class:'mut s'},'Почта нужна только для имени профиля. Пароль не требуется, данные не покидают телефон.'),
       emailBox),
     st.googleConfigured?h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:()=>OC.signIn()},O.icon('user'),'Войти через Google'):null,
-    h('span',{class:'mut s',style:{marginTop:'10px'}},'Бесплатные модели работают сразу. Личную квоту Zen можно подключить позже: Настройки → Аккаунт opencode.')))
+    h('span',{class:'mut s',style:{marginTop:'10px'}},'Бесплатные модели работают сразу. Свою квоту можно подключить позже: Настройки → Подписка Go.')))
 }
 function perms(){const render=()=>{const rows=O.permRows();const box=el&&el.querySelector('#pl');if(box){box.textContent='';box.append(...rows)}};permsRender=render;
   screen(h('img',{class:'boot-liry',src:window.OCM_LIRY_ASSETS.poster}),card(

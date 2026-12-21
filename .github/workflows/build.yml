@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/voice-chat]
   workflow_dispatch:
 
 permissions:
@@ -82,7 +82,7 @@ jobs:
             echo "::warning::No keystore in repo or secrets - generated a throwaway one. OTA updates will not install over older builds."
             keytool -genkeypair -alias opencodemob -keyalg RSA -keysize 2048 -validity 36500 \
               -keystore keystore/release.jks -storepass "$PASS" -keypass "$PASS" \
-              -dname "CN=OpenCode Mobile, O=OpenCodeMob, C=RU"
+              -dname "CN=Liry Code, O=LiryCode, C=RU"
           fi
           echo "Register this SHA-1 in the Google Cloud Android OAuth client:"
           keytool -list -v -keystore keystore/release.jks -storepass "$PASS" | grep -E "SHA1:"
@@ -97,7 +97,7 @@ jobs:
           CODE=$((29887625 + GITHUB_RUN_NUMBER))
           set -o pipefail
           gradle :app:assembleRelease --no-daemon --stacktrace -PappVersionName="$VERSION_NAME" -PappVersionCode="$CODE" 2>&1 | tee gradle-build.log
-          cp app/build/outputs/apk/release/app-release.apk "OpenCode-${VERSION_NAME}-${CODE}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Liry-Code-${VERSION_NAME}-${CODE}.apk"
           {
             echo "Liry Code $VERSION_NAME"
             echo
@@ -118,15 +118,6 @@ jobs:
           path: gradle-build.log
           if-no-files-found: ignore
 
-      - name: Downloadable test APK
-        if: github.ref != 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Liry-Code-APK
-          path: OpenCode-*.apk
-          if-no-files-found: error
-          compression-level: 0
-
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -134,5 +125,17 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Liry Code ${{ env.VERSION_NAME }} (build ${{ github.run_number }})
           body_path: notes.md
-          files: OpenCode-*.apk
+          files: Liry-Code-*.apk
           make_latest: true
+
+      # Сборки из рабочей ветки выходят как предрелизы: main и «latest» не трогаются
+      - name: Publish pre-release (branch build)
+        if: github.ref != 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: beta-${{ github.run_number }}
+          name: Liry Code ${{ env.VERSION_NAME }} beta (build ${{ github.run_number }})
+          body_path: notes.md
+          files: Liry-Code-*.apk
+          prerelease: true
+          make_latest: false
