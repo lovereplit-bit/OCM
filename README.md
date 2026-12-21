@@ -1,71 +1,34 @@
-<p align="center">
-  <img src="docs/icon.png" alt="Liry Code" width="96">
-</p>
-<p align="center">Liry Code, AI coding agent for Android. Built on the OpenCode CLI (MIT).</p>
-<p align="center">
-  <a href="https://github.com/lovereplit-bit/OCM/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/lovereplit-bit/OCM?style=flat-square" /></a>
-  <a href="https://github.com/lovereplit-bit/OCM/actions/workflows/build.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/lovereplit-bit/OCM/build.yml?style=flat-square&branch=main" /></a>
-</p>
+<p align="center"><img src="docs/icon.png" width="96" alt="Liry Code"></p>
+<h1 align="center">Liry Code</h1>
+<p align="center">ИИ-агент для программирования на Android. Чат с Лири, терминал, файлы, голос и локальное Linux-окружение — прямо на телефоне.</p>
 
-## Install
+## Возможности
 
-Download `OpenCode-<version>-<build>.apk` from [Releases](https://github.com/lovereplit-bit/OCM/releases/latest).
+- **Чат с агентом.** Агент читает и правит файлы, запускает команды и тесты. Ход работы виден в окне «Что делает Лири».
+- **Лири.** Анимированный маскот: следит за вводом, занимается своими делами, когда вы заняты, и засыпает, если долго тихо.
+- **Голосовой режим.** Офлайн-голос на устройстве, 3D-шар и фон из точек.
+- **Linux на телефоне.** Окружение Ubuntu запускается внутри приложения, root не нужен.
+- **Модели.** Бесплатные и подписочные модели, свои провайдеры, общий API для команды, локальные модели на устройстве.
+- **Лента.** Новости проекта с публикацией для администраторов.
+- **Светлая и тёмная тема.** По умолчанию светлая, ночью включается тёмная. Акцентный цвет настраивается.
 
-- Android 11+, `arm64-v8a`
-- First launch unpacks the local Linux runtime once
-- Updates: **Settings → Updates**
+## Установка
 
-## Features
+Скачайте `Liry-Code-<версия>-<сборка>.apk` из [Releases](https://github.com/lovereplit-bit/OCM/releases/latest).
+Нужен Android 10 или новее, 64-битный процессор ARM, около 1 ГБ свободного места.
 
-- Liquid Glass UI: messenger-style chat, glass bottom navigation, Liry avatar with live agent status
-- News feed tab: posts with photo, title and text
-- Chat, terminal, and file browser in one mobile app
-- Telegram-style voice input with live waveform
-- Custom OpenAI-compatible, Anthropic, Gemini, and Ollama providers
-- Diff stats and file previews inside chat replies
-- MCP servers, plugins, and `AGENTS.md` support
-- Connector catalog (GitHub, Magnific, Meshy, Creative Claw and more) with in-chat connection cards
-
-## Build
+## Сборка
 
 ```bash
-bash scripts/build-runtime.sh
-bash scripts/fetch-ui-deps.sh
-./gradlew assembleRelease
+node tests/unit.js     # проверки интерфейса
+bash tests/run.sh      # сквозные тесты в Chromium
 ```
 
-## Community
+Полная сборка APK идёт в GitHub Actions (`.github/workflows/build.yml`).
+Серверная часть (лента и общий API на Cloudflare Workers) лежит в `cloudflare/hub`, инструкция в `cloudflare/README.md`.
 
-- [Telegram](https://t.me/OpenCodeMob)
+## Лицензия
 
-## Connectors
+MIT, см. [LICENSE](LICENSE). Сторонние компоненты перечислены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-**Settings → Connectors** lists popular services with official remote MCP
-endpoints (GitHub, Magnific, Meshy, Creative Claw, Context7, Figma, Notion,
-Linear, Supabase, Vercel, Stripe, Sentry, Cloudflare, Slack, Atlassian,
-Hugging Face, ElevenLabs, fal.ai, Exa, Tavily). Connecting writes the server
-into `opencode.json` (`mcp.<id>`) and starts the OAuth sign-in when the
-service asks for one; some services can also be connected with an API key /
-PAT from the connector page. **Add your own connector** accepts a remote MCP
-URL (https, http only for localhost) or a local command, an optional auth
-header / environment variables, a logo URL or a monogram. When you type a
-name and move to the next field, the currently selected model (any provider)
-draws a monochrome SVG icon for the connector from its name/description and
-applies it to the preview; editing the description redraws it, a manually
-entered logo is never overwritten, and the generated SVG is sanitized
-(whitelist of shapes, `currentColor` only) before it is stored. The advanced
-**Settings → MCP Servers** screen still edits the same config directly.
-
-The agent can offer a connector right in the chat. It emits a fenced block:
-
-````text
-```ocm-connector
-{"id":"meshy","reason":"Для генерации 3D-модели подключи Meshy"}
-```
-````
-
-The app hides the raw block and renders a card with the service logo,
-description and **Not now** / **Connect** buttons. For catalog ids the
-endpoint always comes from the built-in catalog (the agent cannot substitute
-its own URL); a custom proposal (`{"name":...,"description":...,"url":...}`)
-shows its URL on the card. Nothing connects without the user's tap.
+[Telegram](https://t.me/OpenCodeMob)

@@ -72,7 +72,7 @@ class OpenCodeService : Service() {
                         val lf = File(filesDir, "server.log")
                         if (lf.exists()) lf.readLines().takeLast(8).joinToString("\n") else ""
                     } catch (_: Exception) { "" }
-                    ServerState.error = "OpenCode завершился с ошибкой ($code)" + (if (logTail.isNotEmpty()) ":\n$logTail" else "")
+                    ServerState.error = "Ядро завершилось с ошибкой ($code)" + (if (logTail.isNotEmpty()) ":\n$logTail" else "")
                     // Sanitize broken/corrupt config without discarding valid plugins and providers
                     Runtime.sanitizeConfig(this, uid, forceReset = false)
                 }
@@ -85,7 +85,7 @@ class OpenCodeService : Service() {
                 val lf = File(filesDir, "server.log")
                 if (lf.exists()) lf.readLines().takeLast(8).joinToString("\n") else ""
             } catch (_: Exception) { "" }
-            ServerState.error = "Не удалось запустить сервер OpenCode" + (if (logTail.isNotEmpty()) ":\n$logTail" else "")
+            ServerState.error = "Не удалось запустить сервер" + (if (logTail.isNotEmpty()) ":\n$logTail" else "")
         }
     }
 
@@ -118,10 +118,10 @@ class OpenCodeService : Service() {
         when {
             type == "session.idle" -> {
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastIdle > 3000) { lastIdle = now; Notifier.event(this, Notifier.DONE, "Задача завершена", "OpenCode завершил работу.") }
+                if (now - lastIdle > 3000) { lastIdle = now; Notifier.event(this, Notifier.DONE, "Задача завершена", "Лири завершила работу.") }
             }
             type == "question.asked" || (type.startsWith("permission.") && (type.endsWith("updated") || type.endsWith("asked"))) ->
-                Notifier.event(this, Notifier.ACTION, "Требуется действие", "OpenCode ждёт вашего ответа или подтверждения.")
+                Notifier.event(this, Notifier.ACTION, "Требуется действие", "Лири ждёт вашего ответа или подтверждения.")
             type == "session.error" && quotaRe.containsMatchIn(o.toString()) -> {
                 Notifier.event(this, Notifier.QUOTA, "Квота исчерпана", "Лимит модели исчерпан. Подключите свой ключ или войдите в аккаунт.")
             }

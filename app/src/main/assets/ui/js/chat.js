@@ -605,7 +605,7 @@ function questionCard(q){const qs=q.questions||[];const sel=qs.map(()=>new Set()
     h('div',{class:'hud-dock-header'},
       h('div',{class:'hud-dock-header-left'},
         h('div',{class:'badge-icon'},O.icon('help')),
-        h('b',null,O.tr('OpenCode asks','OpenCode спрашивает'))),
+        h('b',null,O.tr('Liry asks','Лири спрашивает'))),
       h('span',{class:'mut',style:{fontSize:'11.5px',background:'var(--bg3)',padding:'3px 8px',borderRadius:'999px'}},
         qs.length>1?(qs.length+' '+O.tr('questions','вопроса')):(O.tr('Action needed','Требуется выбор')))),
     h('div',{class:'hud-dock-body'},body),

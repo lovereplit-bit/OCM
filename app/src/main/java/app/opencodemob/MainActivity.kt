@@ -91,6 +91,8 @@ class MainActivity : ComponentActivity() {
     private val pathPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { onPathPicked(it) }
     private val microphonePerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { emit("perms", JSONObject()) }
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { emit("perms", JSONObject()) }
+    // Android 10: полного доступа к файлам нет, вместо него обычные разрешения на хранилище
+    private val storagePerm = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { emit("perms", JSONObject()) }
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)); fileCb = null
     }
@@ -135,7 +137,7 @@ class MainActivity : ComponentActivity() {
     private var recMuteSaved: List<RecStreamState> = emptyList() // non-empty while WE hold the mute
     private var recMuteStartedAt = 0L
     private val recMuteTimeout = Runnable { restoreRecognizerMute("timeout") }
-    private val recMuteReadyRestore = Runnable { restoreRecognizerMute("ready+800ms") }
+    private val recMuteReadyRestore = Runnable { restoreRecognizerMute("session end + 700ms") }
 
     private fun recStreamName(stream: Int): String = when (stream) {
         AudioManager.STREAM_MUSIC -> "MUSIC"
@@ -153,7 +155,7 @@ class MainActivity : ComponentActivity() {
             if (recMuteSaved.isNotEmpty()) {
                 Log.i("OCM-VOICE", "recognizer mute already held, extending failsafe")
                 ui.removeCallbacks(recMuteTimeout)
-                ui.postDelayed(recMuteTimeout, 3000)
+                ui.postDelayed(recMuteTimeout, 30000)
                 return
             }
             val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
@@ -195,19 +197,22 @@ class MainActivity : ComponentActivity() {
             })
             // Failsafe: if no callback ever arrives, never leave the device muted.
             ui.removeCallbacks(recMuteTimeout)
-            ui.postDelayed(recMuteTimeout, 3000)
+            ui.postDelayed(recMuteTimeout, 30000)
         }
     }
 
-    /** Ready arrived: the chime may only be starting now, so hold the mute a little longer. */
+    /**
+     * Ready arrived. The mute is NOT released here any more: the recognizer plays its second
+     * chime when the user stops talking, so the silence now lasts for the whole session and is
+     * released shortly after the final result/error (see [finishSpeechRec]).
+     */
     private fun scheduleRecognizerMuteRestore() {
         synchronized(recMuteLock) {
             if (recMuteSaved.isEmpty()) return
-            Log.i("OCM-VOICE", "recognizer ready after ${System.currentTimeMillis() - recMuteStartedAt}ms, holding mute 800ms more")
+            Log.i("OCM-VOICE", "recognizer ready after ${System.currentTimeMillis() - recMuteStartedAt}ms, mute held until the session ends")
             ui.removeCallbacks(recMuteReadyRestore)
-            ui.postDelayed(recMuteReadyRestore, 800)
             ui.removeCallbacks(recMuteTimeout)
-            ui.postDelayed(recMuteTimeout, 1600) // failsafe stays behind the scheduled restore
+            ui.postDelayed(recMuteTimeout, 30000)
         }
     }
 
@@ -267,7 +272,13 @@ class MainActivity : ComponentActivity() {
      */
     private fun finishSpeechRec(rec: SpeechRecognizer) {
         // A late callback from a superseded session must not unmute the new session's start.
-        if (speechRec === rec || speechRec == null) restoreRecognizerMute("finish")
+        // The end-of-input chime can still be playing: release the mute ~0.7 s after the session.
+        if (speechRec === rec || speechRec == null) {
+            ui.removeCallbacks(recMuteReadyRestore)
+            ui.removeCallbacks(recMuteTimeout)
+            ui.postDelayed(recMuteReadyRestore, 700)
+            ui.postDelayed(recMuteTimeout, 2500)
+        }
         if (speechRec === rec) {
             speechRec = null
             try { rec.destroy() } catch (_: Exception) {}
@@ -846,7 +857,8 @@ class MainActivity : ComponentActivity() {
         put("notifications", Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         put("microphone", checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-        put("files", Environment.isExternalStorageManager())
+        put("files", if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+            else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED)
         put("install", packageManager.canRequestPackageInstalls())
         put("battery", (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName))
     }
@@ -1492,7 +1504,8 @@ class MainActivity : ComponentActivity() {
                 when (kind) {
                     "notifications" -> if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
                     "microphone" -> microphonePerm.launch(Manifest.permission.RECORD_AUDIO)
-                    "files" -> startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg))
+                    "files" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg))
+                        else storagePerm.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
                     "install" -> startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg))
                     "battery" -> startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg))
                 }

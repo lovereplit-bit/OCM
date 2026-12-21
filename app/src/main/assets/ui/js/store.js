@@ -291,7 +291,7 @@ O.saveProviderConfig=async(pid,provDef,apiKey)=>{
     const cleanObj=Object.assign({},obj,{provider:Object.assign({},obj.provider)});
     delete cleanObj.provider[pid];
     const pw=O.native.cfgWrite(JSON.stringify(cleanObj,null,2));
-    if(!pw.ok)throw new Error(pw.err||'Ошибка записи opencode.json');
+    if(!pw.ok)throw new Error(pw.err||'Ошибка записи конфигурации');
   }
 
   let hotLoaded=false;
@@ -304,7 +304,7 @@ O.saveProviderConfig=async(pid,provDef,apiKey)=>{
 
   if(!hotLoaded){
     const w=O.native.cfgWrite(JSON.stringify(fullObj,null,2));
-    if(!w.ok)throw new Error(w.err||'Ошибка записи opencode.json');
+    if(!w.ok)throw new Error(w.err||'Ошибка записи конфигурации');
   }
 
   if(apiKey)try{await api('PUT','/auth/'+pid,{type:'api',key:apiKey})}catch(_){}
@@ -376,13 +376,13 @@ O.allModels=()=>{
   const customIds=O.customProviderIds();
   return S.providers.flatMap(p=>{
     const isCustom=(customIds.has(p.id)||p.source==='config')&&p.id!=='opencode';
-    return Object.entries(p.models||{}).map(([k,m])=>({pid:p.id,pname:p.name||p.id,mid:(m&&m.id)||k,name:(m&&(m.name||m.id))||k,isCustom,m}));
+    return Object.entries(p.models||{}).map(([k,m])=>({pid:p.id,pname:O.provLabel(p.id,p.name),mid:(m&&m.id)||k,name:(m&&(m.name||m.id))||k,isCustom,m}));
   });
 };
 O.lockedModels=()=>{
   const have=new Set(S.providers.map(p=>p.id));
   return (S.catalog||[]).filter(p=>!have.has(p.id)).flatMap(p=>Object.entries(p.models||{}).map(([k,m])=>
-    ({pid:p.id,pname:'OpenCode Go',mid:(m&&m.id)||k,name:(m&&(m.name||m.id))||k,locked:true,m})));
+    ({pid:p.id,pname:'Go',mid:(m&&m.id)||k,name:(m&&(m.name||m.id))||k,locked:true,m})));
 };
 O.pickDefaults=()=>{
   const prim=O.primaryAgents();if(!prim.some(a=>a.name===S.agent))S.agent=(prim[0]&&prim[0].name)||'build';
@@ -492,7 +492,9 @@ O.setDir=async(dir)=>{
   await Promise.all([O.loadMeta(),O.loadSessions()]);
   const last=O.store.get('sid.'+dir);const pick=S.sessions.find(x=>x.id===last)||S.sessions[0];
   await O.openSession(pick?pick.id:null);bus.emit('files')};
-O.sessionTitle=s=>s?(s.title&&!/^(New session|Child session|Новая сессия) - /.test(s.title)?s.title:'Новая сессия'):'OpenCode';
+// Как провайдер называется в интерфейсе (id остаются техническими)
+O.provLabel=(id,name)=>({opencode:'Бесплатные','opencode-go':'Go','liry-cloud':'Liry Cloud','liry-device':'На телефоне'}[id]||name||id);
+O.sessionTitle=s=>s?(s.title&&!/^(New session|Child session|Новая сессия) - /.test(s.title)?s.title:'Новая сессия'):'Liry Code';
 O.contextUsage=sid=>{const l=O.visibleMsgs(sid);for(let i=l.length-1;i>=0;i--){const x=l[i].info;if(x.role==='assistant'&&x.tokens&&(x.tokens.input||x.tokens.output)){
   const t=x.tokens,tot=(t.input||0)+(t.output||0)+(t.reasoning||0)+((t.cache&&t.cache.read)||0)+((t.cache&&t.cache.write)||0);
   const mi=O.modelInfo(x.providerID,x.modelID),lim=mi&&mi.limit&&mi.limit.context;return{tot,pct:lim?Math.round(tot*100/lim):null}}}return null};

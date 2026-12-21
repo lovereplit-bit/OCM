@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "app.opencodemob"
-        minSdk = 30
+        minSdk = 29
         targetSdk = 34
         versionCode = appVersionCode
         versionName = appVersionName

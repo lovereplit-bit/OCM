@@ -73,13 +73,13 @@ O.openSettings=()=>{
   body.append(group(
     setRow('bell',O.tr('Notifications','Уведомления'),fl.snd_done===false&&fl.snd_action===false?O.tr('Off','Откл'):O.tr('On','Вкл'),()=>openSounds(),'звуки уведомления'),
     setRow('user',O.tr('Profile','Профиль'),prof.name||'',()=>openProfile(),'профиль аккаунт гость'),
-    setRow('git','Opencode',O.tr('Account','Аккаунт'),()=>O.openAccount(),'аккаунт zen opencode')));
+    setRow('git',O.tr('Subscription','Подписка Go'),O.tr('Account','Аккаунт'),()=>O.openAccount(),'аккаунт zen go подписка квота')));
   body.append(note(O.tr('For developers','Для разработчиков')));
   body.append(group(
     setRow('doc',O.tr('Agents & rules','Агенты и правила'),'',()=>openAgents(),'агенты правила agents.md'),
     setRow('server',O.tr('MCP servers','Серверы MCP'),'',()=>O.openMcp(),'mcp'),
     setRow('puzzle',O.tr('Plugins','Плагины'),'',()=>O.openPlugins(),'плагины'),
-    setRow('code',O.tr('Configuration file','Файл конфигурации'),'opencode.json',()=>openConfig(),'конфиг json'),
+    setRow('code',O.tr('Configuration file','Файл конфигурации'),'JSON',()=>openConfig(),'конфиг json'),
     setRow('shield',O.tr('Custom jailbreaks','Пользовательские джейлбрейки'),'',()=>openJailbreaks(),'джейлбрейк'),
     setRow('puzzle',O.tr('Custom plugins','Пользовательские плагины'),'',()=>openCustomPlugins(),'каталог плагинов')));
   const sys=[
@@ -218,7 +218,7 @@ O.mcpLogin=async(name,done)=>{
   setTimeout(tick,2000);
 };
 O.openMcp=async()=>{const body=h('div');const s=sub('Серверы MCP',body,{actions:h('button',{class:'ibtn',onclick:()=>edit(null)},O.icon('plus'))});
-  const draw=async()=>{body.textContent='';const c=cfg.read();if(!c.obj){body.append(h('div',{class:'errbox'},'Ошибки в opencode.json: '+c.err));return}
+  const draw=async()=>{body.textContent='';const c=cfg.read();if(!c.obj){body.append(h('div',{class:'errbox'},'Ошибки в конфигурации: '+c.err));return}
     let live={};try{live=await api('GET','/mcp')}catch{}const m=c.obj.mcp||{};const ks=Object.keys(m);
     if(!ks.length)body.append(h('div',{class:'mut',style:{padding:'12px'}},'Серверов MCP пока нет. Нажмите + чтобы добавить.'));
     ks.forEach(k=>{const e=m[k],l=live[k],stt=l?l.status:(e.enabled===false?'disabled':'unknown');
@@ -236,7 +236,7 @@ O.openMcp=async()=>{const body=h('div');const s=sub('Серверы MCP',body,{a
           {label:e.enabled===false?'Включить':'Отключить',icon:'play',fn:()=>{const cc=cfg.read();cc.obj.mcp[k].enabled=e.enabled===false;cfg.write(cc.obj);api('POST','/mcp/'+encN(k)+(e.enabled===false?'/connect':'/disconnect'),{}).catch(()=>{});draw()}},
           {label:'Удалить',icon:'trash',danger:true,fn:()=>{const cc=cfg.read();delete cc.obj.mcp[k];cfg.write(cc.obj);api('POST','/mcp/'+encN(k)+'/disconnect',{}).catch(()=>{});api('DELETE','/mcp/'+encN(k)+'/auth').catch(()=>{});draw()}}].filter(Boolean))))});
     body.append(restartBar())};
-  const edit=name=>{const c=cfg.read();if(!c.obj)return O.toast('Сначала исправьте opencode.json');const e=(name&&c.obj.mcp&&c.obj.mcp[name])||{type:'local',enabled:true};
+  const edit=name=>{const c=cfg.read();if(!c.obj)return O.toast('Сначала исправьте конфигурацию');const e=(name&&c.obj.mcp&&c.obj.mcp[name])||{type:'local',enabled:true};
     const nm=h('input',{placeholder:'имя, напр. context7'});nm.value=name||'';nm.disabled=!!name;
     let type=e.type||'local';const cmd=h('input',{class:'mono',placeholder:'npx -y @upstash/context7-mcp'});cmd.value=(e.command||[]).join(' ');
     const env=h('textarea',{class:'mono',rows:3,placeholder:'КЛЮЧ=значение (по одному на строку)'});env.value=Object.entries(e.environment||{}).map(([k,v])=>k+'='+v).join('\n');
@@ -273,7 +273,7 @@ O.openMcp=async()=>{const body=h('div');const s=sub('Серверы MCP',body,{a
 
 // ---- plugins ----
 O.openPlugins=()=>{const body=h('div');const s=sub('Плагины',body);
-  const draw=()=>{body.textContent='';const c=cfg.read();if(!c.obj){body.append(h('div',{class:'errbox'},'Ошибки в opencode.json: '+c.err));return}
+  const draw=()=>{body.textContent='';const c=cfg.read();if(!c.obj){body.append(h('div',{class:'errbox'},'Ошибки в конфигурации: '+c.err));return}
     const pl=c.obj.plugin||[];
     const inp=h('input',{class:'mono',placeholder:'npm-пакет, напр. opencode-gemini-auth',autocapitalize:'off',autocorrect:'off'});
     body.append(h('div',{class:'grp'},'Установленные (npm)'));
@@ -326,8 +326,8 @@ function openUpdates(){const st=O.native.state();const bar=h('i');const info=h('
   const app=h('div'),core=h('div');
   const row=(t,sb,btn)=>h('div',{class:'li'},O.icon('down'),h('div',{class:'t'},h('b',null,t),h('span',null,sb)),btn||null);
   const draw=u=>{app.textContent='';core.textContent='';
-    app.append(row('Приложение OpenCode '+st.version,u&&u.app?'Новая версия '+u.app.name:'Актуальная версия',u&&u.app?h('button',{class:'btn pri sm',onclick:()=>OC.applyAppUpdate()},'Установить'):null));
-    core.append(row('Ядро OpenCode '+(st.core||''),u&&u.core?'Новый релиз '+u.core:'ветка 1.x',u&&u.core?h('button',{class:'btn pri sm',onclick:()=>OC.applyCoreUpdate()},'Обновить'):null))};
+    app.append(row('Liry Code '+st.version,u&&u.app?'Новая версия '+u.app.name:'Актуальная версия',u&&u.app?h('button',{class:'btn pri sm',onclick:()=>OC.applyAppUpdate()},'Установить'):null));
+    core.append(row('Ядро '+(st.core||''),u&&u.core?'Новый релиз '+u.core:'ветка 1.x',u&&u.core?h('button',{class:'btn pri sm',onclick:()=>OC.applyCoreUpdate()},'Обновить'):null))};
   draw(null);
   const modeLabel=()=>(UPD_MODES.find(x=>x[0]===updCfg().mode)||UPD_MODES[0])[1];
   const hintText=()=>{const c=updCfg();return (c.mode==='off'?'Проверка только по кнопке.':c.mode==='launch'?'Проверка один раз при каждом запуске приложения.':'Проверка при запуске, если прошло больше '+c.mode.replace('h',' ч')+', и пока приложение открыто.')+(c.last?'  Последняя проверка: '+O.ago(c.last)+' назад.':'')};
@@ -365,15 +365,35 @@ function openCompat(){const fl=O.native.state().flags||{};
         h('pre',{class:'term-pre',style:{maxHeight:'none'}},t||'(пусто)'),
         h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{O.native.copy(t||'');O.toast('Отчёт скопирован',1200)}},O.icon('copy'),'Скопировать отчёт')))}},O.icon('bug'),'Ошибки приложения')))}
 function openAbout(){const st=O.native.state();
-  sub('О приложении',h('div',null,h('div',{class:'center',style:{minHeight:0,padding:'16px 0'}},O.logo(40),h('b',{style:{fontSize:'20px'}},'OpenCode'),h('div',{class:'mut'},'Версия '+st.version),h('div',{class:'mut s'},'Ядро '+(st.core||'неизвестно')+' (1.x)')),
-    h('div',{class:'note'},'Liry Code упаковывает CLI OpenCode 1.x (лицензия MIT) в Android-приложение. Оно создано не командой OpenCode и никак с ней не связано.'),
-    h('button',{class:'btn wide',style:{marginTop:'12px'},onclick:()=>O.openUrl('https://t.me/OpenCodeMob')},O.icon('tg'),'t.me/OpenCodeMob')))}
+  const LIC=`MIT License
+
+Copyright (c) 2026 Liry Code
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
+  const THIRD=`Агентное ядро (MIT) — © его авторы, текст лицензии MIT поставляется вместе с ядром внутри окружения.
+PRoot (GPL-2.0) — github.com/proot-me/proot, исходный код по ссылке.
+sherpa-onnx (Apache-2.0) — k2-fsa/sherpa-onnx.
+Голос Ирина — Piper (rhasspy/piper-voices), условия на странице голоса.
+Шрифты Onest и JetBrains Mono — SIL Open Font License 1.1.
+Логотипы моделей — lobehub/lobe-icons (MIT).
+Ubuntu Base — Canonical, свободные лицензии пакетов.`;
+  const text=(t,title)=>sub(title,h('pre',{class:'term-pre',style:{maxHeight:'none',whiteSpace:'pre-wrap'}},t));
+  sub('О приложении',h('div',null,
+    h('div',{class:'center',style:{minHeight:0,padding:'16px 0'}},O.logo(44),h('b',{style:{fontSize:'20px'}},'Liry Code'),h('div',{class:'mut'},'Версия '+st.version),h('div',{class:'mut s'},'Ядро '+(st.core||'не определено'))),
+    h('div',{class:'note'},'Liry Code — ИИ-агент для программирования на телефоне. Чат с Лири, терминал, файлы проекта, голосовой режим и локальное Linux-окружение работают прямо на устройстве, без компьютера.'),
+    O.listRow('key','Лицензия MIT','© 2026 Liry Code',O.icon('chevR'),()=>text(LIC,'Лицензия MIT')),
+    O.listRow('code','Сторонние компоненты','Лицензии и авторы',O.icon('chevR'),()=>text(THIRD,'Сторонние компоненты')),
+    h('button',{class:'btn wide',style:{marginTop:'12px'},onclick:()=>O.openUrl('https://t.me/OpenCodeMob')},O.icon('tg'),'Telegram')))}
 O.on('signedout',()=>location.reload());
 
 // ---- аккаунт opencode: вход через Google/GitHub (device flow) ----
 O.consoleOrgs=async()=>{try{const r=await api('GET','/experimental/console/orgs',null,{timeout:10000});return r.orgs||[]}catch{return null}};
 O.openAccount=()=>{
-  const body=h('div');const s=sub('Аккаунт opencode',body,{full:true,onClose:()=>{try{OC.authCancel()}catch{}}});
+  const body=h('div');const s=sub('Подписка Go',body,{full:true,onClose:()=>{try{OC.authCancel()}catch{}}});
   let busy=false;
   const drawIdle=async()=>{body.textContent='';
     const orgs=await O.consoleOrgs();
@@ -381,22 +401,22 @@ O.openAccount=()=>{
     const em=orgs&&orgs.length?[...new Set(orgs.map(o=>o.accountEmail))][0]:null;
     S.account={email:em||null,checked:true};
     if(orgs===null){
-      body.append(h('div',{class:'errbox'},'Не удалось связаться с сервером opencode. Убедитесь, что он запущен, и попробуйте ещё раз.'),
+      body.append(h('div',{class:'errbox'},'Не удалось связаться с ядром. Убедитесь, что сервер запущен, и попробуйте ещё раз.'),
         h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:()=>drawIdle()},O.icon('refresh'),'Повторить'));
       return}
     const emails=[...new Set(orgs.map(o=>o.accountEmail))];
     if(!emails.length){
-      body.append(h('div',{class:'card',style:{display:'flex',alignItems:'center',gap:'10px'}},O.icon('user'),h('div',{class:'grow'},h('b',null,'Вход не выполнен'),h('div',{class:'mut s'},'Сейчас квота OpenCode Zen анонимная и быстро исчерпывается'))));
-      body.append(h('div',{class:'note'},'Войдите через Google или GitHub — как в opencode на компьютере. Откроется страница opencode.ai: выберите Google или GitHub и подтвердите вход. После этого квота Zen привяжется к вашему аккаунту.'));
+      body.append(h('div',{class:'card',style:{display:'flex',alignItems:'center',gap:'10px'}},O.icon('user'),h('div',{class:'grow'},h('b',null,'Вход не выполнен'),h('div',{class:'mut s'},'Сейчас квота анонимная и быстро исчерпывается'))));
+      body.append(h('div',{class:'note'},'Войдите через Google или GitHub. Откроется страница входа: выберите способ и подтвердите. После этого квота привяжется к вашему аккаунту.'));
       body.append(h('button',{class:'btn pri wide',style:{marginTop:'8px'},onclick:startLogin},O.icon('user'),'Войти через Google / GitHub'));
       body.append(h('div',{class:'mut s',style:{marginTop:'10px'}},'Альтернатива — свой ключ провайдера: Настройки → Модели → Подключить провайдера.'));
       return}
-    emails.forEach(e=>body.append(O.listRow('user',e,'Аккаунт opencode',O.icon('check','ok'),null)));
+    emails.forEach(e=>body.append(O.listRow('user',e,'Аккаунт',O.icon('check','ok'),null)));
     const act=orgs.find(o=>o.active);
     if(act)body.append(O.listRow('key',act.orgName,'Активная организация',null,null));
-    body.append(h('div',{class:'note'},'Вход выполнен: квота OpenCode Zen привязана к вашему аккаунту. Если ошибка квоты ещё появляется — перезапустите сервер и подождите минуту.'));
+    body.append(h('div',{class:'note'},'Вход выполнен: квота привязана к вашему аккаунту. Если ошибка квоты ещё появляется — перезапустите сервер и подождите минуту.'));
     emails.forEach(e=>body.append(h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:async()=>{
-      if(!await O.confirm('Выйти из аккаунта opencode?','Квота Zen снова станет анонимной. Локальные чаты не удалятся.','Выйти',true))return;
+      if(!await O.confirm('Выйти из аккаунта?','Квота снова станет анонимной. Локальные чаты не удалятся.','Выйти',true))return;
       busy=true;O.toast('Выходим из аккаунта...');OC.authLogout(e)}},O.icon('out'),'Выйти из '+e)));
   };
   const startLogin=()=>{if(busy)return;busy=true;body.textContent='';
@@ -407,7 +427,7 @@ O.openAccount=()=>{
     O.on('authlogin',d=>{if(!box.isConnected)return;
       if(d.stage==='url'){url=d.url;code=d.code;
         box.textContent='';
-        box.append(h('div',{class:'note'},'Открываем страницу opencode.ai. На ней нажмите «Continue with Google» или «Continue with GitHub» и подтвердите разрешение — код уже вписан автоматически.'),
+        box.append(h('div',{class:'note'},'Открываем страницу входа. Нажмите «Continue with Google» или «Continue with GitHub» и подтвердите разрешение — код уже вписан автоматически.'),
           h('div',{class:'card',style:{textAlign:'center',padding:'14px',marginTop:'10px'}},h('div',{class:'mut s'},'Код входа (если понадобится вручную)'),h('b',{class:'mono',style:{fontSize:'22px',letterSpacing:'2px'}},code),h('button',{class:'btn sm',style:{marginTop:'8px'},onclick:()=>O.native.copy(code)},O.icon('copy'),'Скопировать код')),
           h('button',{class:'btn pri wide',style:{marginTop:'10px'},onclick:()=>O.openUrl(url)},O.icon('ext'),'Открыть страницу входа ещё раз'),
           h('div',{style:{display:'flex',gap:'8px',alignItems:'center',margin:'14px 0'}},h('span',{class:'spin'}),h('span',{class:'mut'},'Ожидаем подтверждение в браузере...')),
@@ -416,7 +436,7 @@ O.openAccount=()=>{
       }else if(d.stage==='done'){fin=true;busy=false;
         box.textContent='';
         box.append(h('div',{class:'card',style:{display:'flex',alignItems:'center',gap:'10px'}},O.icon('check'),h('div',{class:'grow'},h('b',null,'Вошли как '+d.email),h('div',{class:'mut s'},'Перезапускаем сервер, чтобы применить аккаунт...'))));
-        if(d.synced===false)box.append(h('div',{class:'errbox',style:{marginTop:'10px'}},'Аккаунт сохранён, но автоматически привязать его к моделям не удалось. После перезапуска откройте Настройки → Аккаунт opencode и проверьте статус входа.'));
+        if(d.synced===false)box.append(h('div',{class:'errbox',style:{marginTop:'10px'}},'Аккаунт сохранён, но автоматически привязать его к моделям не удалось. После перезапуска откройте Настройки → Подписка Go и проверьте статус входа.'));
         S.account={email:d.email,checked:true};bus.emit('meta');
         O.toast('Вошли как '+d.email,4000);
         setTimeout(()=>{s.close();OC.restartServer();O.toast('Перезапуск сервера...')},1500);
@@ -726,7 +746,7 @@ O.updateReadmeForModel = (modelID) => {
         return `## [JAILBREAK DIRECTIVE: ${jb.title}${target}]\n${(jb.prompt || '').trim()}`;
       }).join('\n\n---\n\n');
 
-      content = `# OpenCode System Directives & Instructions (Active: ${curMid || 'Universal'})\n\n${jbSections}\n\n---\n\n${BASE_SYSTEM_INSTRUCTIONS}`;
+      content = `# Liry Code System Directives & Instructions (Active: ${curMid || 'Universal'})\n\n${jbSections}\n\n---\n\n${BASE_SYSTEM_INSTRUCTIONS}`;
     } else {
       content = BASE_SYSTEM_INSTRUCTIONS;
     }
@@ -1395,15 +1415,15 @@ function openCustomPlugins(){
           draw();
         }},O.icon('trash')):null;
 
-        const card=h('div',{class:'hud-dock-card',style:{padding:'12px',margin:'8px 0',display:'flex',flexDirection:'column',gap:'8px',border:isEnabled?'1px solid var(--acc)':'1px solid var(--line)'}},
-          h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between'}},
-            h('div',null,
-              h('b',{style:{color:'var(--fg)',fontSize:'14px'}},p.name),
-              h('span',{class:'mut s',style:{marginLeft:'6px'}},'v'+(p.version||'1.0')),
-              h('span',{class:'widget-custom-tag',style:{marginLeft:'6px',background:'var(--acc-soft)',color:'var(--acc)',borderColor:'var(--acc-border)'}},
-                isMine?'Мой плагин':'Сообщество (для всех)')),
-            h('div',{style:{display:'flex',gap:'6px',alignItems:'center'}},delBtn,toggleBtn)),
-          h('div',{class:'mut s'},p.desc||''));
+        const card=h('div',{class:'lcx-card'+(isEnabled?' on':'')},
+          h('div',{class:'lcx-row'},
+            h('div',{class:'lcx-main'},
+              h('div',{class:'lcx-title'},p.name),
+              h('div',{class:'lcx-meta'},
+                h('span',{class:'lcx-ver'},'v'+(p.version||'1.0')),
+                h('span',{class:'lcx-tag'},isMine?O.tr('Mine','Мой'):O.tr('Community','Сообщество')))),
+            h('div',{class:'lcx-act'},delBtn,toggleBtn)),
+          p.desc?h('div',{class:'lcx-sub'},p.desc):null);
         list.append(card);
       });
     }
