@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  VERSION_NAME: "2.4.0"
+  VERSION_NAME: "2.5.0"
   SHERPA_VERSION: "1.12.14"
 
 jobs:
@@ -99,21 +99,9 @@ jobs:
           gradle :app:assembleRelease --no-daemon --stacktrace -PappVersionName="$VERSION_NAME" -PappVersionCode="$CODE" 2>&1 | tee gradle-build.log
           cp app/build/outputs/apk/release/app-release.apk "OpenCode-${VERSION_NAME}-${CODE}.apk"
           {
-            echo "OpenCode Mobile ${VERSION_NAME} — Release v2.3.1"
+            echo "Liry Code $VERSION_NAME"
             echo
-            echo "Core: opencode $(grep opencode_core runtime-info.txt | cut -d= -f2) (1.x line) + Linux rootfs proot"
-            echo
-            echo "What's new in v2.3.1:"
-            echo "- Attach files by real path from the phone picker (no base64 upload), with removable chips above the composer"
-            echo "- Images are generated only on explicit request; code-rendered PNGs are attached by path"
-            echo "- Boot screen: detailed rotating ASCII Earth while the Linux environment unpacks"
-            echo "- Agent watchdog: 8-minute silence banner with Wait / Interrupt"
-            echo "- Clickable diff stats open the actual changes of that message"
-            echo "- Settings search: type to filter settings instantly"
-            echo "- Flatter, consistent UI across settings, files, sessions and terminal; command-timeout skill"
-            echo "- Chat: no jitter after sending, soft fade at the bottom, cleaner terminal output card, grey sessions list"
-            echo
-            echo "Telegram: https://t.me/OpenCodeMob"
+            echo "Новый интерфейс, анимированная Лири, лента, голосовой чат и выбор моделей."
           } > notes.md
 
       - name: Report failure details
@@ -130,11 +118,21 @@ jobs:
           path: gradle-build.log
           if-no-files-found: ignore
 
+      - name: Downloadable test APK
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Liry-Code-APK
+          path: OpenCode-*.apk
+          if-no-files-found: error
+          compression-level: 0
+
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: OpenCode ${{ env.VERSION_NAME }} (build ${{ github.run_number }})
+          name: Liry Code ${{ env.VERSION_NAME }} (build ${{ github.run_number }})
           body_path: notes.md
           files: OpenCode-*.apk
           make_latest: true
