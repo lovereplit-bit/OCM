@@ -42,4 +42,18 @@ esac
 fetch llama-b13559.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b13559/llama-b13559-bin-ubuntu-arm64.tar.gz 26f4b72cd67496696aa20777aa7920829bc33f42b44e5841a2d013d00f2e9500
 tar xzf llama-b13559.tar.gz
 export LD_LIBRARY_PATH="$PWD/llama-b13559"
-exec llama-b13559/llama-server -m "$1.gguf" --host 127.0.0.1 --port 18592 --alias "$1" --api-key "$2" -c 8192 -t 3 -np 1 --jinja
+# Wait for the model itself, not just for the HTTP socket to be bound.
+llama-b13559/llama-server -m "$1.gguf" --host 127.0.0.1 --port 18592 --alias "$1" --api-key "$2" -c 8192 -t 3 -np 1 --jinja &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+for ((i=0;i<180;i++)); do
+  kill -0 "$server" || exit 1
+  if curl -fs --max-time 2 -H "Authorization: Bearer $2" http://127.0.0.1:18592/health >/dev/null; then
+    echo LLAMA_READY
+    wait "$server"
+    exit $?
+  fi
+  sleep 1
+done
+echo "Не удалось запустить локальную модель за три минуты."
+exit 1

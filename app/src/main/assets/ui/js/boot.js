@@ -1,13 +1,13 @@
 // Первый запуск: разрешения → выбор языка + распаковка Linux (параллельно) →
 // профиль → запуск. Всё на стекле, по-русски, без технического мусора.
 (function(){
-const O=window.OCM,h=O.h;let el=null,entered=false,permsRender=null,waitT=null,globeStop=null,inst=null;
+const O=window.OCM,h=O.h;let el=null,entered=false,permsRender=null,waitT=null,inst=null;
 const screen=(...k)=>{if(!el){el=h('div',{id:'boot'});document.body.append(el)}
-  if(globeStop){globeStop();globeStop=null}
+
   el.textContent='';el.append(h('div',{class:'center'},...k.flat()));return el};
 
-const globe=()=>O.bootfx.create(440);
-O.bootHide=()=>{if(globeStop){globeStop();globeStop=null}if(el){el.remove();el=null}};
+
+O.bootHide=()=>{if(el){el.remove();el=null}};
 const logo=()=>[h('img',{class:'boot-liry',src:window.OCM_LIRY_ASSETS.poster}),h('b',{style:{fontSize:'22px'}},'Liry Code')];
 
 // Универсальная стеклянная карточка-экран онбординга.
@@ -40,8 +40,8 @@ function login(msg){
     h('span',{class:'mut s',style:{marginTop:'10px'}},'Бесплатные модели работают сразу. Личную квоту Zen можно подключить позже: Настройки → Аккаунт opencode.')))
 }
 function perms(){const render=()=>{const rows=O.permRows();const box=el&&el.querySelector('#pl');if(box){box.textContent='';box.append(...rows)}};permsRender=render;
-  screen(logo(),card(
-    h('b',{style:{fontSize:'20px',textAlign:'center',display:'block'}},'Привет, я Лири'),
+  screen(h('img',{class:'boot-liry',src:window.OCM_LIRY_ASSETS.poster}),card(
+    h('b',{class:'welcome-h'},'Привет, я Лири'),
     h('p',{class:'mut',style:{textAlign:'center',margin:'0 0 12px'}},'Чтобы работать с проектами и слышать вас, мне нужны разрешения.'),
     h('div',{id:'pl'},...O.permRows()),
     h('button',{class:'btn pri wide',style:{marginTop:'14px'},onclick:()=>{O.store.set('permsSeen',true);permsRender=null;next()}},'Продолжить')))}
@@ -55,7 +55,7 @@ function langInstall(){
   const statusLine=h('p',{class:'mut s',style:{margin:'8px 2px 0',textAlign:'left',display:'flex',alignItems:'center',gap:'6px'}},h('span',{class:'spin',style:{width:'11px',height:'11px'}}),status);
   const langBtn=(code,label)=>{
     const b=h('button',{onclick:()=>{
-      O.store.set('lang',code);
+      O.store.set('lang',code);cont.textContent=O.tr('Continue','Продолжить');
       [...langSeg.children].forEach(x=>x.classList.toggle('on',x===b));
     }},label);
     if(code===cur)b.classList.add('on');
@@ -77,6 +77,7 @@ O.on('install',d=>{if(!inst||!el)return;
     if(!el.querySelector('.retry'))el.firstChild.append(h('button',{class:'btn retry',onclick:langInstall},O.icon('refresh'),O.tr('Retry','Повторить')));
     if(!el.querySelector('.reset'))el.firstChild.append(h('button',{class:'btn reset',style:{marginTop:'8px'},onclick:()=>OC.resetInstall()},O.icon('trash'),O.tr('Reset and install again','Сбросить и установить заново')))}
   else if(d.done){
+    inst.bar.style.width='100%';inst.pct.textContent='100%';
     const c=inst.cont,line=inst.line;inst=null;
     c.disabled=false;
     const sp=line.querySelector('.spin');if(sp)sp.remove();
@@ -87,10 +88,10 @@ O.on('install',d=>{if(!inst||!el)return;
 function start(){
   const msg=h('p',{class:'mut'},'Запускаем агента'),err=h('p',{class:'err'}),extra=h('div');
   const spin=h('span',{class:'spin'});
-  const g=globe();
+
   screen(logo(),card(
     h('div',{style:{display:'flex',gap:'8px',alignItems:'center',justifyContent:'center'}},spin,msg),err,extra));
-  globeStop=g._stop;
+
   OC.start();clearTimeout(waitT);
   waitT=setTimeout(()=>{
     if(el&&!entered){
@@ -106,7 +107,7 @@ function start(){
   },4000);
 }
 function next(){const st=O.native.state(),p=st.perms||{};
-  if(!O.store.get('permsSeen')&&!(p.notifications&&p.files&&p.battery&&p.install))return perms();
+  if(!O.store.get('permsSeen')&&!(p.notifications&&p.microphone&&p.files&&p.battery&&p.install))return perms();
   if(!st.installed)return langInstall();
   if(!st.user)return login();
   start()}

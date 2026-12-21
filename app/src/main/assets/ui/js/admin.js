@@ -131,7 +131,7 @@ O.openAdminPanel=()=>{
     cloudUrl,cloudTok,
     h('button',{class:'btn pri',onclick:()=>{O.newsCfg.set({url:cloudUrl.value.trim(),token:cloudTok.value.trim()});O.toast(O.tr('Saved','Сохранено'),1500)}},O.tr('Save','Сохранить')));
   const voiceCard=h('div',{class:'settings-card'},
-    O.listRow('wave',O.tr('Voice of Lira','Голос Лир'),O.tr('Voice, rate, test','Голос, скорость, проверка'),O.icon('chevR'),()=>O.openVoiceSettings()));
+    O.listRow('wave',O.tr('Voice of Lira','Голос Лири'),O.tr('Voice, rate, test','Голос, скорость, проверка'),O.icon('chevR'),()=>O.openVoiceSettings()));
 
   const sysCard=h('div',{class:'settings-card'},
     O.listRow('refresh',O.tr('Restart the server','Перезапустить сервер'),O.tr('If the agent stopped responding','Если агент перестал отвечать'),null,()=>{try{OC.restartServer();O.toast(O.tr('Restarting…','Перезапускаю…'),2000)}catch(e){}}),

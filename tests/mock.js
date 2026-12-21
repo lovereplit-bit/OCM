@@ -1,6 +1,6 @@
 (function(){
 const srv={sessions:[],msgs:{},calls:[],config:{provider:{}},mcp:{ctx7:{status:'connected'},broken:{status:'failed',error:'spawn error'}}};window.__srv=srv;
-const DEF={version:'1.0.8',code:1,user:'dev@example.com',name:'Dev',guest:false,googleConfigured:true,installed:true,core:'v1.18.5',perms:{notifications:true,files:true,install:true,battery:false},flags:{snd_done:true,snd_action:true,snd_quota:false,noseccomp:false},ready:true,online:true};
+const DEF={version:'1.0.8',code:1,user:'dev@example.com',name:'Dev',guest:false,googleConfigured:true,installed:true,core:'v1.18.5',perms:{microphone:true,notifications:true,files:true,install:true,battery:false},flags:{snd_done:true,snd_action:true,snd_quota:false,noseccomp:false},ready:true,online:true};
 const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;const parsedBody=body?JSON.parse(body):null;srv.calls.push({method,p,q:u.search,body:parsedBody});
  if(p==='/global/config'&&method==='PATCH'&&parsedBody){
   if(parsedBody.provider){srv.config.provider=Object.assign(srv.config.provider||{},parsedBody.provider)}
