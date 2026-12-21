@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { Pool, News } from '../src/worker.js';
+
+function makeEnv() {
+  const mem = () => { const m = new Map(); return { get: async k => m.get(k), put: async (k, v) => void m.set(k, structuredClone(v)), delete: async k => void m.delete(k),
+    list: async ({ prefix }) => new Map([...m].filter(([k]) => k.startsWith(prefix))) }; };
+  const env = { ADMIN_TOKEN: 'admin-secret-token-123456' };
+  const ns = (Cls) => { let inst; const storage = mem(); return { idFromName: n => n, get: () => ({ fetch: (url, init) => {
+    inst ||= new Cls({ storage, blockConcurrencyWhile: f => f() }, env); return inst.fetch(new Request(url, init)); } }) }; };
+  env.POOL = ns(Pool); env.NEWS = ns(News);
+  return env;
+}
+const USER = 'u_abcdefghijklmnopqrstuvwx';
+const req = (env, path, { method = 'GET', token = env.ADMIN_TOKEN, body } = {}) =>
+  worker.fetch(new Request('https://hub.test' + path, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }), env);
+const ok = (j = {}) => Response.json({ choices: [{ message: { content: 'OK' } }], ...j });
+
+test('доступ: без токена нельзя, пользователь не видит админку', async () => {
+  const env = makeEnv();
+  assert.equal((await req(env, '/v1/models', { token: '' })).status, 401);
+  assert.equal((await req(env, '/admin/state', { token: USER })).status, 403);
+  assert.equal((await req(env, '/admin/state')).status, 200);
+});
+
+test('ротация: ключ с суточным лимитом отключается, запрос уходит на другой', async t => {
+  const env = makeEnv(), calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const k = init.headers.Authorization.slice(7); calls.push(k);
+    if (k === 'key-A') return new Response('{"error":{"message":"Rate limit on tokens per day (TPD) reached"}}', { status: 429, headers: { 'retry-after': '7200' } });
+    return ok();
+  });
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'key-A\nkey-B' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'groq', model: 'llama', name: 'Llama' }] } });
+  const list = await (await req(env, '/v1/models', { token: USER })).json();
+  assert.deepEqual(list.data.map(m => m.id), ['groq/llama']);
+  for (let i = 0; i < 4; i++) {
+    const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/llama', messages: [{ role: 'user', content: 'hi' }] } });
+    assert.equal(r.status, 200, 'пользователь не видит ошибку лимита');
+  }
+  const st = await (await req(env, '/admin/state')).json();
+  const a = st.keys.find(k => k.status === 'exhausted');
+  assert.ok(a && a.until > Date.now() + 7000e3);
+  assert.equal(calls.filter(k => k === 'key-A').length <= 1, true, 'ключ с лимитом больше не дёргают');
+  assert.ok(!JSON.stringify(st).includes('key-B'), 'ключи не раскрываются');
+});
+
+test('если все ключи провайдера исчерпаны, модели скрываются', async t => {
+  const env = makeEnv();
+  t.mock.method(globalThis, 'fetch', async () => new Response('daily quota', { status: 429 }));
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'only' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'groq', model: 'llama' }] } });
+  const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/llama', messages: [] } });
+  assert.equal(r.status, 503);
+  assert.deepEqual((await (await req(env, '/v1/models', { token: USER })).json()).data, []);
+});
+
+test('проверка раз в 5 минут: модель без ответа скрывается, потом возвращается', async t => {
+  const env = makeEnv(); let healthy = false;
+  t.mock.method(globalThis, 'fetch', async () => healthy ? ok() : new Response('boom', { status: 500 }));
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'k1,k2' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'small' }] } });
+  const visible = async () => (await (await req(env, '/v1/models', { token: USER })).json()).data.length;
+  assert.equal(await visible(), 1);
+  await req(env, '/admin/probe', { method: 'POST' });
+  const poolState = async () => (await (await req(env, '/admin/state')).json()).models[0];
+  assert.equal((await poolState()).fails, 1);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.tick(11 * 60e3);
+  await req(env, '/admin/probe', { method: 'POST' });
+  assert.equal((await poolState()).fails, 2);
+  assert.equal(await visible(), 0, 'после двух неудач модель скрыта');
+  healthy = true;
+  t.mock.timers.tick(11 * 60e3);
+  await req(env, '/admin/probe', { method: 'POST' });
+  assert.equal(await visible(), 1, 'после ответа модель снова видна');
+});
+
+test('лента: читать может любой, писать только админ', async () => {
+  const env = makeEnv();
+  const post = { title: 'Привет', text: 'Первый пост', author: { name: 'Liry' } };
+  assert.equal((await req(env, '/news/p1', { method: 'PUT', token: USER, body: post })).status, 403);
+  assert.equal((await req(env, '/news/p1', { method: 'PUT', body: post })).status, 200);
+  const list = await (await req(env, '/news', { token: '' })).json();
+  assert.equal(list.length, 1); assert.equal(list[0].title, 'Привет');
+  assert.equal((await req(env, '/news/p1', { method: 'DELETE', token: USER })).status, 403);
+  assert.equal((await req(env, '/news/p1', { method: 'DELETE' })).status, 200);
+  assert.deepEqual(await (await req(env, '/news', { token: '' })).json(), []);
+});
+
+test('прозвон своего API и защита от http-адресов', async t => {
+  const env = makeEnv();
+  t.mock.method(globalThis, 'fetch', async (url) => { assert.equal(url, 'https://api.example.com/v1/models'); return Response.json({ data: [{ id: 'm1' }, { id: 'text-embedding-3' }, { id: 'm2' }] }); });
+  const good = await (await req(env, '/admin/ping', { method: 'POST', body: { base: 'https://api.example.com/v1/', key: 'abc' } })).json();
+  assert.equal(good.ok, true); assert.deepEqual(good.models, ['m1', 'm2']);
+  assert.equal((await req(env, '/admin/ping', { method: 'POST', body: { base: 'http://api.example.com/v1', key: 'abc' } })).status, 400);
+  assert.equal((await req(env, '/admin/ping', { method: 'POST', body: { base: 'https://localhost/v1', key: 'abc' } })).status, 400);
+});
+
+test('лимит пользователя в минуту', async t => {
+  const env = makeEnv(); env.USER_PER_MIN = '2';
+  t.mock.method(globalThis, 'fetch', async () => ok());
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'k' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'groq', model: 'l' }] } });
+  const go = () => req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/l', messages: [] } }).then(r => r.status);
+  assert.deepEqual([await go(), await go(), await go()], [200, 200, 429]);
+});

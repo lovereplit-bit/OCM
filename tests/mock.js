@@ -74,7 +74,19 @@ window.OC={
  resetInstall(){window.__resetInstall=1;OCEvent('install',{pct:30});setTimeout(()=>OCEvent('install',{done:true}),20)},
  start(){setTimeout(()=>OCEvent('ready',{}),10)},restartServer(){window.__restarted=1},resetConfig(){window.__resetConfig=1},minimize(){},grant(k){window.__granted=k},setFlag(k,v){(window.__flags=window.__flags||{})[k]=v},testSound(){},notify(k,t,m){(window.__notified=window.__notified||[]).push([k,t,m])},setVoiceChatActive(v){window.__voiceChatActive=!!v},
  http(id,m,p,b){const delay=(window.__httpDelayFor&&window.__httpDelayFor(m,p))||4;setTimeout(()=>{try{OCEvent('http',{id,status:200,ct:'application/json',body:JSON.stringify(route(m,p,b))})}catch(e){OCEvent('http',{id,status:500,ct:'text/plain',body:String(e)})}},delay)},
- extHttp(id,m,u,h,b){setTimeout(()=>OCEvent('exthttp',{id,ok:false,status:0,ct:'',body:'',err:'mock offline'}),4)},
+ extHttp(id,m,u,h,b){const hub=/^https:\/\/hub\.test(\/.*)$/.exec(u);
+  if(hub){const H=window.__hub=window.__hub||{keys:[],models:[{id:'groq/llama-3.3-70b-versatile',provider:'groq',model:'llama-3.3-70b-versatile',base:'',name:'Llama 3.3 70B',enabled:true,available:true}]};
+   window.__hubCalls=(window.__hubCalls||[]).concat([m+' '+hub[1]]);
+   const P=hub[1],body=b?JSON.parse(b):{};let out={status:200},code=200;
+   const auth=JSON.parse(h||'{}').Authorization||'';
+   if(P==='/v1/models')out={object:'list',data:H.models.filter(x=>x.available&&x.enabled).map(x=>({id:x.id,name:x.name,provider:x.provider}))};
+   else if(P==='/admin/state'){if(auth!=='Bearer adm'){code=403;out={error:'forbidden'}}else out={providers:{groq:{name:'Groq',models:['llama'],keyHint:''},gemini:{name:'Google Gemini',models:[],keyHint:''},custom:{name:'Свой API',models:[],keyHint:'',custom:true}},keys:H.keys,models:H.models,settings:{}}}
+   else if(P==='/admin/keys'&&m==='POST'){const ks=String(body.keys).split(/\n/).filter(Boolean);ks.forEach((k,i)=>H.keys.push({id:'g_'+H.keys.length,provider:body.provider,group:body.provider,base:'',label:'',key:k.slice(0,3)+'…'+k.slice(-4),status:i?'exhausted':'ok',until:Date.now()+3600e3,reason:i?'daily':'',used:0,dayUsed:0}));out={added:ks.length,dup:0}}
+   else if(P==='/admin/discover'){out={ok:true,models:['llama-3.3-70b-versatile','llama-3.1-8b-instant'],fallback:false}}
+   else if(P==='/admin/models'){H.models=body.models.map(x=>Object.assign({id:x.provider+'/'+x.model,available:true},x));out={ok:true}}
+   else if(P==='/admin/ping'){out={ok:true,ms:120,status:200,kind:'ok',models:['m1','m2']}}
+   setTimeout(()=>OCEvent('exthttp',{id,ok:code<300,status:code,ct:'application/json',body:JSON.stringify(out)}),6);return}
+  setTimeout(()=>OCEvent('exthttp',{id,ok:false,status:0,ct:'',body:'',err:'mock offline'}),4)},
  drop(){},sseStart(){sse=true;setTimeout(()=>OCEvent('sse',{t:'open'}),5)},sseStop(){},wsOpen(id){setTimeout(()=>{OCEvent('ws',{id,t:'open'});OCEvent('ws',{id,t:'msg',d:'root@phone:~# '})},5)},wsSend(id,t){(window.__wsSent=window.__wsSent||[]).push(t)},wsClose(){},
  ls:p=>JSON.stringify({ok:true,path:p,items:[{name:'app',dir:true},{name:'notes.txt',dir:false}]}),fs:()=>JSON.stringify({ok:true}),readText:p=>JSON.stringify(/\.py$/.test(p)?{ok:true,text:'import os\nimport sys\n\ndef main():\n    print("hi")\n    return 0\n\nclass A:\n    pass\n\nif __name__ == "__main__":\n    main()\n'}:{ok:true,text:'abc'}),writeText:()=>JSON.stringify({ok:true}),
  cfgRead:()=>window.__cfg||'{\n // comment\n "plugin":["a"],\n "mcp":{"ctx7":{"type":"remote","url":"https://m.example/mcp","enabled":true},"pin":{"type":"remote","url":"https://api.pinterest.com/mcp","enabled":true}}\n}',cfgWrite(t){window.__cfg=t;return JSON.stringify({ok:true})},readLog:()=>'log line',
