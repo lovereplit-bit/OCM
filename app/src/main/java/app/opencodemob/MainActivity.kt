@@ -1161,9 +1161,10 @@ class MainActivity : ComponentActivity() {
             val context = this@MainActivity
             Thread({
                 val key = java.util.UUID.randomUUID().toString()
-                fun report(state: String, message: String = "") {
+                fun report(state: String, message: String = "", done: Long = -1, total: Long = 0) {
                     if (modelGeneration.get() != generation) return
                     val event = JSONObject().put("id", id).put("state", state).put("message", message)
+                    if (done >= 0) event.put("done", done).put("total", total)
                     if (state == "ready") event.put("key", key)
                     emit("local_model", event)
                 }
@@ -1174,17 +1175,20 @@ class MainActivity : ComponentActivity() {
                     modelProcess = process
                     var announced = false
                     var last = ""
-                    var update = 0L
                     process.inputStream.bufferedReader().useLines { lines ->
                         lines.forEach { line ->
                             if (!announced) {
-                                last = line.replace(key, "***").takeLast(160)
                                 if (line == "IMAGE_READY" || line == "LLAMA_READY") {
                                     announced = true
                                     report(if (isImage) "image" else "ready")
-                                } else if (System.currentTimeMillis() > update) {
-                                    report("loading", last)
-                                    update = System.currentTimeMillis() + 700
+                                } else if (line.startsWith("PROGRESS|")) {
+                                    // PROGRESS|что качается|скачано байт|всего байт
+                                    val p = line.split('|')
+                                    if (p.size == 4) report("loading", p[1], p[2].toLongOrNull() ?: 0, p[3].toLongOrNull() ?: 0)
+                                } else if (line.startsWith("STEP|")) {
+                                    report("loading", line.substringAfter('|'))
+                                } else if (line.isNotBlank()) {
+                                    last = line.replace(key, "***").takeLast(160) // только для текста ошибки
                                 }
                             }
                         }
