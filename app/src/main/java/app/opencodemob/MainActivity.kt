@@ -1323,9 +1323,14 @@ class MainActivity : ComponentActivity() {
 
     inner class Bridge {
         @JavascriptInterface fun localModel(id: String) {
-            if (id !in listOf("stop", "coder", "qwen", "sd")) return
+            // "hf:владелец/репозиторий:файл.gguf:sha256" (текст) или "sdhf:…" (картинки)
+            val custom = Regex("^(hf|sdhf):([A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}):([A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.gguf):([0-9a-f]{64})$").matchEntire(id)
+            if (custom == null && id !in listOf("stop", "coder", "qwen", "sd")) return
             stopModel()
             if (id == "stop") return
+            val kind = custom?.groupValues?.get(1) ?: id
+            val extra = custom?.groupValues?.drop(2) ?: emptyList()
+            val isImage = kind == "sd" || kind == "sdhf"
             val generation = modelGeneration.get()
             val userId = ensureUid()
             val context = this@MainActivity
@@ -1339,7 +1344,7 @@ class MainActivity : ComponentActivity() {
                 }
                 try {
                     val script = context.assets.open("local-model.sh").bufferedReader().use { it.readText() }
-                    val process = Runtime.prootCmd(context, userId, listOf("/bin/bash", "-c", script, "local-model", id, key))
+                    val process = Runtime.prootCmd(context, userId, listOf("/bin/bash", "-c", script, "local-model", kind, key) + extra)
                     if (generation != modelGeneration.get()) { process.destroy(); return@Thread }
                     modelProcess = process
                     var announced = false
@@ -1351,7 +1356,7 @@ class MainActivity : ComponentActivity() {
                                 last = line.replace(key, "***").takeLast(160)
                                 if (line == "IMAGE_READY" || line == "LLAMA_READY") {
                                     announced = true
-                                    report(if (id == "sd") "image" else "ready")
+                                    report(if (isImage) "image" else "ready")
                                 } else if (System.currentTimeMillis() > update) {
                                     report("loading", last)
                                     update = System.currentTimeMillis() + 700
@@ -1360,7 +1365,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     val result = process.waitFor()
-                    if (!announced || id != "sd" || result != 0) report("error", "Код $result · $last")
+                    if (!announced || !isImage || result != 0) report("error", "Код $result · $last")
                 } catch (e: Exception) {
                     report("error", e.message ?: "Не удалось запустить модель")
                 }
