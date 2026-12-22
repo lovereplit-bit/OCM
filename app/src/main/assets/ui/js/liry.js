@@ -396,7 +396,16 @@ function playActive() {
   }
 }
 
+var mediaTimer = 0, mediaFirst = true;
+// Быстрая череда состояний (например «читаю» → «пишу» за доли секунды) не должна мигать чужими клипами:
+// показываем только последнее, которое продержалось 140 мс. Самый первый клип и повтор текущего идут сразу.
 function showMedia(media) {
+  var key = media.kind + ':' + media.name + (media.nonce || '');
+  if (key === currentMedia || mediaFirst) { mediaFirst = false; clearTimeout(mediaTimer); showMediaNow(media); return; }
+  clearTimeout(mediaTimer);
+  mediaTimer = setTimeout(function () { showMediaNow(media); }, 140);
+}
+function showMediaNow(media) {
   var key = media.kind + ':' + media.name + (media.nonce || '');
   if (key === currentMedia) { playActive(); return; }
   currentMedia = key;
@@ -443,7 +452,9 @@ function showMedia(media) {
   }
   if (reduced && reduced.matches) { reveal(); pauseVideos(-1); return; }
   v.addEventListener('playing', reveal, { once: true });
-  setTimeout(reveal, 650); // never leave a stale frame if 'playing' is late
+  // запасной показ только если кадр уже декодирован; иначе ждём ещё, но не дольше 2 с (прежний клип остаётся на экране)
+  setTimeout(function () { if (v.readyState >= 2) reveal(); }, 650);
+  setTimeout(reveal, 2000);
   if (canPlay()) {
     var p = v.play();
     if (p && p.catch) p.catch(function () { reveal(); });

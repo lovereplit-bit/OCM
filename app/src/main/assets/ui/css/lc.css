@@ -657,3 +657,24 @@ html:root .msg.user .m-body,html:root .msg.assistant .m-body>.part,html:root .co
 .lcx-line{padding:8px 4px;border-bottom:1px solid var(--lc-ln)}
 .lcx-err{color:var(--lc-no);font-size:14px}
 .lcx-title.mono{font-family:var(--lc-mono);font-size:13px}
+
+/* Лири в круглом окне из жидкого стекла (сама Лири не размыта) */
+html:root .liry-ring{width:78px;height:78px;padding:5px;box-sizing:border-box;position:relative;overflow:visible;
+  background:linear-gradient(145deg,rgba(255,255,255,calc(var(--lc-glass-a) + .06)),rgba(255,255,255,calc(var(--lc-glass-a) - .28)));
+  border:1px solid var(--lc-gb) !important;box-shadow:var(--lc-sh2),inset 0 1px 0 var(--lc-sh),inset 0 -6px 12px rgba(255,255,255,.08) !important;
+  -webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5)}
+html[data-theme="opencode"]:root .liry-ring{background:linear-gradient(145deg,rgba(255,255,255,.2),rgba(255,255,255,.06))}
+html:root .liry-ring::before{display:block !important;content:'';position:absolute;left:12%;top:5%;width:46%;height:22%;border-radius:50%;
+  background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,0));pointer-events:none;z-index:3;opacity:.8}
+html:root .liry-inner{border-radius:50%;overflow:hidden;background:var(--lc-av);box-shadow:inset 0 0 0 1px rgba(20,20,30,.08)}
+html:root .liry-pill{margin-top:-14px !important}
+
+/* окно поста: кнопка всегда видна, в том числе с клавиатурой */
+html:root .news-form{display:flex;flex-direction:column;gap:10px;min-width:0}
+html:root .news-form textarea{resize:none;flex:none}
+html:root .news-form>.btn{position:sticky;bottom:0;z-index:2;flex:none;box-shadow:var(--lc-sh2) !important}
+@media (max-height:600px){
+  html:root .news-form .news-pick{min-height:56px;height:56px;flex:none;flex-direction:row;gap:8px}
+  html:root .news-form .news-pick img{display:none}
+  html:root .news-form textarea{min-height:84px;height:84px}
+}
