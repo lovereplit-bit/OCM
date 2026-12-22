@@ -456,7 +456,7 @@ html[data-anim=on] #main>.show{animation:pane-rise .42s var(--lc-ease)}
 .lc-models .group-card{background:none!important;border:none!important;box-shadow:none!important}
 .lc-models .model-row{display:flex;align-items:center;gap:9px;border-radius:0!important;min-height:60px;background:none!important;border-bottom:1px solid var(--lc-ln)!important;padding:9px 1px!important}
 .brand{width:32px;height:32px;padding:7px;border-radius:12px;background:var(--lc-ch)}
-html[data-theme=opencode] .brand{filter:invert(1)}
+html[data-theme=opencode] .brand.mono{filter:invert(1)}
 .lc-models .model-row-left{flex:1;min-width:0}
 .lc-models .model-row-title{font:550 15px var(--lc-font);overflow-wrap:anywhere}
 .lc-models .model-row-sub,.lc-theme small{color:var(--lc-m);font-size:12px}
