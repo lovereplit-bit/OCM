@@ -481,11 +481,20 @@ html[data-theme=opencode] .brand.mono{filter:invert(1)}
 #boot .lang-seg button{padding:20px;background:var(--lc-g);color:var(--lc-t);border-radius:22px;box-shadow:var(--lc-gs)}
 #boot .lang-seg .on{outline:2px solid var(--lc-pr)}
 .teaser-sheet .sh-b{padding:0!important}
-.desktop-teaser{text-align:center;position:relative;padding:10px;overflow:hidden}
-.desktop-teaser img{width:100%;border-radius:22px;display:block;margin-bottom:18px;animation:pane-rise .7s var(--lc-ease)}
-.desktop-teaser button{position:absolute;right:18px;top:18px;background:var(--lc-g);border-radius:50%;backdrop-filter:blur(14px)}
-.desktop-teaser b{font-size:23px;letter-spacing:-.7px}
-.desktop-teaser p{font-size:14px;color:var(--lc-m);margin:5px 0 18px}
+.desktop-teaser{text-align:center;position:relative;padding:12px;overflow:hidden}
+.desktop-teaser .dt-bar{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding-left:4px}
+.desktop-teaser .dt-bar>span{height:28px;padding:0 13px;border-radius:14px;background:var(--lc-pr);color:var(--lc-av);font:600 12.5px/28px var(--lc-font)}
+html:root .desktop-teaser .dt-bar button{width:38px;height:38px;min-width:0;border-radius:50%;background:var(--lc-ch) !important;color:var(--lc-t) !important;box-shadow:none !important;display:grid;place-items:center;padding:0}
+html:root .desktop-teaser .dt-bar button svg{width:18px;height:18px;color:var(--lc-t);stroke:currentColor;fill:none}
+.desktop-teaser .dt-shot{position:relative;border-radius:20px;overflow:hidden;box-shadow:var(--lc-sh2);animation:dtFloat 5s ease-in-out infinite}
+.desktop-teaser .dt-shot img{width:100%;display:block}
+.desktop-teaser .dt-shot i{position:absolute;top:0;bottom:0;width:45%;left:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-120%) skewX(-12deg);animation:dtShine 4.2s 1s ease-in-out infinite}
+@keyframes dtFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes dtShine{0%{transform:translateX(-130%) skewX(-12deg)}45%,100%{transform:translateX(330%) skewX(-12deg)}}
+.desktop-teaser b{display:block;margin-top:16px;font-size:18px;letter-spacing:-.4px;text-wrap:balance}
+.desktop-teaser p{font-size:14px;color:var(--lc-m);margin:6px 0 14px}
+@media (prefers-reduced-motion:reduce){.desktop-teaser .dt-shot,.desktop-teaser .dt-shot i{animation:none}.desktop-teaser .dt-shot i{display:none}}
 html[data-anim=off] *,html[data-anim=off] *::before,html[data-anim=off] *::after{transition-duration:0s!important;animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important}}
 .lc-play,.lc-preview{padding:10px 14px 14px;border-radius:26px;margin:12px auto;width:100%;max-width:420px;animation:pane-rise .46s var(--lc-ease);color:var(--lc-t)}
