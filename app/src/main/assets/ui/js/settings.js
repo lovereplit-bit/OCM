@@ -45,8 +45,23 @@ const note=t=>h('div',{class:'lcs-note'},t);
 O.openSettings=()=>{
   const st=O.native.state(),fl=st.flags||{};
   const body=h('div',{class:'lcs'});
+  // поиск по названиям, значениям и ключевым словам строк
+  const search=h('input',{class:'lcs-search',type:'search',placeholder:O.tr('Search settings','Поиск по настройкам'),autocapitalize:'off',spellcheck:false});
+  const empty=h('p',{class:'lcs-empty hide'},O.tr('Nothing found','Ничего не найдено'));
+  search.addEventListener('input',()=>{
+    const q=search.value.trim().toLowerCase().replace(/ё/g,'е');let hit=0;
+    body.querySelectorAll('.lcs-grp:not(.lcs-head)').forEach(g=>{
+      let n=0;
+      g.querySelectorAll('.lcs-row').forEach(r=>{
+        const ok=!q||((r.textContent+' '+(r.dataset.kw||'')).toLowerCase().replace(/ё/g,'е')).includes(q);
+        r.classList.toggle('hide',!ok);if(ok)n++});
+      g.classList.toggle('hide',!n);hit+=n;
+    });
+    body.querySelectorAll('.lcs-head,.lcs-note').forEach(x=>x.classList.toggle('hide',!!q));
+    empty.classList.toggle('hide',!q||hit>0);
+  });
   const back=h('button',{class:'lcs-back','aria-label':O.tr('Back','Назад'),onclick:()=>s.close()},SVG('<path d="M15 6l-6 6 6 6"/>'));
-  const s=O.sheet('',h('div',null,back,h('h1',{class:'lcs-h1'},O.tr('Settings','Настройки')),body),{full:true,bare:true,page:true});
+  const s=O.sheet('',h('div',null,back,h('h1',{class:'lcs-h1'},O.tr('Settings','Настройки')),search,empty,body),{full:true,bare:true,page:true});
   const prof=O.profile?O.profile():{name:st.name||'Liry',avatar:''};
   const poster=(window.OCM_LIRY_ASSETS&&window.OCM_LIRY_ASSETS.poster)||'';
   const ver=(O.native.version&&O.native.version())||'';
