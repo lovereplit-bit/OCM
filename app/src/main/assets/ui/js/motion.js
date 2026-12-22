@@ -41,7 +41,7 @@
   };
   document.addEventListener('pointerdown',e=>{
     if(!motion()||O.S.opts.glass===false)return;
-    const panel=e.target.closest('.glass-tabs,.cbox,.top-right-pill,.liry-pill,.top-menu-btn,.news-card,.lcd-prof,.go-card');
+    const panel=e.target.closest('.glass-tabs,.cbox,.top-right-pill,.liry-pill,.top-menu-btn,.news-card,.lcd-prof');
     if(!panel)return;
     const r=panel.getBoundingClientRect();
     const gleam=h('i',{class:'lc-glint',style:{background:'radial-gradient(ellipse 120px 62px at '+(e.clientX-r.left)+'px '+(e.clientY-r.top)+'px,#fff9,transparent)'}});

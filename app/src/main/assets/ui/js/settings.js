@@ -86,8 +86,7 @@ O.openSettings=()=>{
     setRow('folder',O.tr('Storage & environment','Хранилище и окружение'),'',()=>O.openStatus(),'хранилище окружение linux сервер')));
   body.append(group(
     setRow('bell',O.tr('Notifications','Уведомления'),fl.snd_done===false&&fl.snd_action===false?O.tr('Off','Откл'):O.tr('On','Вкл'),()=>openSounds(),'звуки уведомления'),
-    setRow('user',O.tr('Profile','Профиль'),prof.name||'',()=>openProfile(),'профиль аккаунт гость'),
-    setRow('git',O.tr('Subscription','Подписка Go'),O.tr('Account','Аккаунт'),()=>O.openAccount(),'аккаунт zen go подписка квота')));
+    setRow('user',O.tr('Profile','Профиль'),prof.name||'',()=>openProfile(),'профиль аккаунт гость')));
   body.append(note(O.tr('For developers','Для разработчиков')));
   body.append(group(
     setRow('doc',O.tr('Agents & rules','Агенты и правила'),'',()=>openAgents(),'агенты правила agents.md'),
@@ -404,64 +403,6 @@ Ubuntu Base — Canonical, свободные лицензии пакетов.`;
     h('button',{class:'btn wide',style:{marginTop:'12px'},onclick:()=>O.openUrl('https://t.me/OpenCodeMob')},O.icon('tg'),'Telegram')))}
 O.on('signedout',()=>location.reload());
 
-// ---- аккаунт opencode: вход через Google/GitHub (device flow) ----
-O.consoleOrgs=async()=>{try{const r=await api('GET','/experimental/console/orgs',null,{timeout:10000});return r.orgs||[]}catch{return null}};
-O.openAccount=()=>{
-  const body=h('div');const s=sub('Подписка Go',body,{full:true,onClose:()=>{try{OC.authCancel()}catch{}}});
-  let busy=false;
-  const drawIdle=async()=>{body.textContent='';
-    const orgs=await O.consoleOrgs();
-    // remember the state: hints in chat and «Подключить провайдера» больше не предлагают войти, если уже вошли
-    const em=orgs&&orgs.length?[...new Set(orgs.map(o=>o.accountEmail))][0]:null;
-    S.account={email:em||null,checked:true};
-    if(orgs===null){
-      body.append(h('div',{class:'errbox'},'Не удалось связаться с ядром. Убедитесь, что сервер запущен, и попробуйте ещё раз.'),
-        h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:()=>drawIdle()},O.icon('refresh'),'Повторить'));
-      return}
-    const emails=[...new Set(orgs.map(o=>o.accountEmail))];
-    if(!emails.length){
-      body.append(h('div',{class:'card',style:{display:'flex',alignItems:'center',gap:'10px'}},O.icon('user'),h('div',{class:'grow'},h('b',null,'Вход не выполнен'),h('div',{class:'mut s'},'Сейчас квота анонимная и быстро исчерпывается'))));
-      body.append(h('div',{class:'note'},'Войдите через Google или GitHub. Откроется страница входа: выберите способ и подтвердите. После этого квота привяжется к вашему аккаунту.'));
-      body.append(h('button',{class:'btn pri wide',style:{marginTop:'8px'},onclick:startLogin},O.icon('user'),'Войти через Google / GitHub'));
-      body.append(h('div',{class:'mut s',style:{marginTop:'10px'}},'Альтернатива — свой ключ провайдера: Настройки → Модели → Подключить провайдера.'));
-      return}
-    emails.forEach(e=>body.append(O.listRow('user',e,'Аккаунт',O.icon('check','ok'),null)));
-    const act=orgs.find(o=>o.active);
-    if(act)body.append(O.listRow('key',act.orgName,'Активная организация',null,null));
-    body.append(h('div',{class:'note'},'Вход выполнен: квота привязана к вашему аккаунту. Если ошибка квоты ещё появляется — перезапустите сервер и подождите минуту.'));
-    emails.forEach(e=>body.append(h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:async()=>{
-      if(!await O.confirm('Выйти из аккаунта?','Квота снова станет анонимной. Локальные чаты не удалятся.','Выйти',true))return;
-      busy=true;O.toast('Выходим из аккаунта...');OC.authLogout(e)}},O.icon('out'),'Выйти из '+e)));
-  };
-  const startLogin=()=>{if(busy)return;busy=true;body.textContent='';
-    const box=h('div',null,h('div',{style:{display:'flex',gap:'8px',alignItems:'center',padding:'6px 0'}},h('span',{class:'spin'}),h('span',{class:'mut'},'Готовим код входа... Это займёт несколько секунд')));
-    body.append(box);
-    let url=null,code=null,fin=false;
-    const cancel=()=>{if(!fin){fin=true;busy=false;try{OC.authCancel()}catch{};drawIdle()}};
-    O.on('authlogin',d=>{if(!box.isConnected)return;
-      if(d.stage==='url'){url=d.url;code=d.code;
-        box.textContent='';
-        box.append(h('div',{class:'note'},'Открываем страницу входа. Нажмите «Continue with Google» или «Continue with GitHub» и подтвердите разрешение — код уже вписан автоматически.'),
-          h('div',{class:'card',style:{textAlign:'center',padding:'14px',marginTop:'10px'}},h('div',{class:'mut s'},'Код входа (если понадобится вручную)'),h('b',{class:'mono',style:{fontSize:'22px',letterSpacing:'2px'}},code),h('button',{class:'btn sm',style:{marginTop:'8px'},onclick:()=>O.native.copy(code)},O.icon('copy'),'Скопировать код')),
-          h('button',{class:'btn pri wide',style:{marginTop:'10px'},onclick:()=>O.openUrl(url)},O.icon('ext'),'Открыть страницу входа ещё раз'),
-          h('div',{style:{display:'flex',gap:'8px',alignItems:'center',margin:'14px 0'}},h('span',{class:'spin'}),h('span',{class:'mut'},'Ожидаем подтверждение в браузере...')),
-          h('button',{class:'btn wide',onclick:cancel},'Отменить вход'));
-        O.openUrl(url);
-      }else if(d.stage==='done'){fin=true;busy=false;
-        box.textContent='';
-        box.append(h('div',{class:'card',style:{display:'flex',alignItems:'center',gap:'10px'}},O.icon('check'),h('div',{class:'grow'},h('b',null,'Вошли как '+d.email),h('div',{class:'mut s'},'Перезапускаем сервер, чтобы применить аккаунт...'))));
-        if(d.synced===false)box.append(h('div',{class:'errbox',style:{marginTop:'10px'}},'Аккаунт сохранён, но автоматически привязать его к моделям не удалось. После перезапуска откройте Настройки → Подписка Go и проверьте статус входа.'));
-        S.account={email:d.email,checked:true};bus.emit('meta');
-        O.toast('Вошли как '+d.email,4000);
-        setTimeout(()=>{s.close();OC.restartServer();O.toast('Перезапуск сервера...')},1500);
-      }else if(d.stage==='error'){fin=true;busy=false;
-        box.textContent='';
-        box.append(h('div',{class:'errbox'},d.error||'Не удалось войти'),
-          h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:startLogin},O.icon('refresh'),'Повторить вход'),
-          h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:drawIdle},'Назад'))}});
-    try{OC.authLogin()}catch(e){fin=true;busy=false;box.textContent='';box.append(h('div',{class:'errbox'},e.message||'Не удалось запустить вход'))}
-  };
-  drawIdle()};
 // ---- Community Jailbreaks & Custom Plugins System ----
 const getAuthorToken=()=>{
   let tok=O.store.get('author_token');
