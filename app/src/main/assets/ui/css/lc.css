@@ -61,7 +61,7 @@ code,pre,kbd,samp,.mono{font-family:var(--lc-mono)}
 body{background:var(--bg)}
 
 /* ---------- стекло ---------- */
-.lc-gl,.top-menu-btn,.top-right-pill,.glass-tabs,.cbox,.go-card,.news-card,.glass-card{
+.lc-gl,.top-menu-btn,.top-right-pill,.glass-tabs,.cbox,.news-card,.glass-card{
   background:var(--lc-g) !important;border:1px solid var(--lc-gb) !important;
   box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh) !important;
   -webkit-backdrop-filter:blur(22px) saturate(1.5) !important;backdrop-filter:blur(22px) saturate(1.5) !important}
@@ -462,9 +462,6 @@ html[data-theme=opencode] .brand.mono{filter:invert(1)}
 .lc-models .model-row-sub,.lc-theme small{color:var(--lc-m);font-size:12px}
 .lc-models .badge-model{margin-left:auto;font:600 10px var(--lc-font);background:var(--lc-ch);color:var(--lc-m)}
 .lc-models .badge-free{color:var(--lc-ok)}
-.lc-models .go-card{width:100%;margin:16px 0;padding:19px;border-radius:25px;display:grid;gap:6px;text-align:left;background:linear-gradient(135deg,#141416,#353539)!important;color:white!important}
-.lc-models .go-card span{color:white}
-.lc-models .go-card .go-b{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;background:white;color:#171719;border-radius:24px;margin-top:8px}
 .lc-models .go-t{font-size:20px;font-weight:650}
 .lc-models .go-k{font-size:11px;letter-spacing:1.4px}
 .lc-models .go-s{font-size:13px;opacity:.76}
@@ -574,7 +571,7 @@ html:not([data-immersive="0"]) #boot{scrollbar-width:none}
      фон-масса без blur-фильтров, всё остальное на transform и opacity
    ====================================================================== */
 :root{--gl-blur:blur(12px);--gl-blur-strong:blur(16px)}
-:is(.settings-card,.news-card,.glass-card,.go-card,.lcs-grp,.lcs-back,.news-menu,.tsub button,.cmdline input,#keys button,.desktop-teaser button,
+:is(.settings-card,.news-card,.glass-card,.lcs-grp,.lcs-back,.news-menu,.tsub button,.cmdline input,#keys button,.desktop-teaser button,
  .stuck-banner,.vc-chip,.vc-btn.sm,.pill-ibtn,.sh-back,.lcd-gear,.liry-think-q,.liry-think-gear,.liry-badge,.mat,#pane-news .news-card,
  .msg.assistant .m-body > .part,#boot .glass-card){-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
 .top-menu-btn,.top-right-pill,.glass-tabs,.cbox,.liry-pill,.sheet,.lc-sheet,.vc-dock{-webkit-backdrop-filter:blur(14px) !important;backdrop-filter:blur(14px) !important}

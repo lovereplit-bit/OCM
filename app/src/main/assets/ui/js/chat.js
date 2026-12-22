@@ -618,25 +618,19 @@ function questionCard(q){const qs=q.questions||[];const sel=qs.map(()=>new Set()
 let quotaModalOpen=false;
 O.showQuotaAccountModal=msg=>{
   if(quotaModalOpen)return;
-  if(S.account&&S.account.email){
-    O.toast(O.tr('Quota limit reached for this model. Switch to another model or connect your provider key: Settings → Providers.','Квота для этой модели исчерпана. Выберите другую модель или подключите свой ключ: Настройки → Провайдеры.'),6000);
-    return;
-  }
   quotaModalOpen=true;
   const content=h('div',{class:'quota-compact'},
     h('div',{class:'quota-compact-badge'},O.icon('zap'),h('span',null,O.tr('Quota limit','Лимит квоты'))),
     h('p',{class:'mut',style:{fontSize:'12.5px',lineHeight:'1.45',margin:'0 0 12px',textAlign:'center'}},
-      O.tr('Sign in for personal free quota or connect your own API key.','Войдите для персональной квоты или подключите свой API-ключ.')
+      O.tr('Pick another model or add your own API key.','Выберите другую модель или добавьте свой API-ключ.')
     ),
-    h('button',{class:'btn pri wide',style:{marginBottom:'8px'},onclick:()=>{s.close();O.openAccount()}},O.icon('user'),O.tr('Sign in','Войти')),
+    h('button',{class:'btn pri wide',style:{marginBottom:'8px'},onclick:()=>{s.close();O.openModels()}},O.icon('cpu'),O.tr('Choose model','Выбрать модель')),
     h('button',{class:'btn wide',onclick:()=>{s.close();O.openConnect()}},O.icon('key'),O.tr('Add API key','Свой API-ключ'))
   );
-  const s=O.sheet(O.tr('OpenCode Quota','Квота OpenCode'),content,{hud:true,onClose:()=>{quotaModalOpen=false}});
+  const s=O.sheet(O.tr('Limit reached','Лимит исчерпан'),content,{hud:true,onClose:()=>{quotaModalOpen=false}});
 };
 
-const quotaHint=()=>S.account&&S.account.email
-  ?'Квота этой модели исчерпана. Перезапустите сервер (Настройки → Совместимость), выберите другую модель или подключите свой ключ: Настройки → Модели → Подключить провайдера'
-  :'Квота исчерпана. Войдите в аккаунт opencode (Google/GitHub): Настройки → Аккаунт opencode — или подключите свой ключ: Настройки → Модели → Подключить провайдера';
+const quotaHint=()=>'Квота этой модели исчерпана. Выберите другую модель или подключите свой ключ: Настройки → Модели → Подключить провайдера';
 let voiceOv=null;
 O.openVoiceModal=function(opts){
   opts=opts||{};

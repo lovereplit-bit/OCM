@@ -124,7 +124,7 @@ O.openModels=()=>{
   function draw(){
     listEl.textContent='';
     const all=O.allModels().filter(O.modelOnline);
-    if(!all.length&&!O.lockedModels().length){
+    if(!all.length){
       listEl.append(h('div',{class:'mut',style:{padding:'24px 16px',textAlign:'center'}},
         h('p',null,O.tr('No models available. Check runtime or connect a provider.','Моделей пока нет. Дождитесь запуска сервера или подключите провайдера.')),
         h('button',{class:'btn pri sm',style:{marginTop:'8px'},onclick:()=>{s.close();O.openConnect()}},O.icon('key'),O.tr('Connect provider','Подключить'))
@@ -135,8 +135,6 @@ O.openModels=()=>{
     let items=all;
     if(onlyFree){
       items=items.filter(x=>O.isModelFree(x)||x.isCustom);
-    }else{
-      items=items.concat(O.lockedModels());
     }
     if(filterText){
       const f=filterText.toLowerCase();
@@ -156,7 +154,6 @@ O.openModels=()=>{
       const aOn=(a.pid+'/'+a.mid)===activeKey;
       const bOn=(b.pid+'/'+b.mid)===activeKey;
       if(aOn!==bOn)return aOn?-1:1;
-      if(Boolean(a.locked)!==Boolean(b.locked))return a.locked?1:-1;
       if(Boolean(a.isCustom)!==Boolean(b.isCustom))return a.isCustom?-1:1;
       return (a.name||a.mid).localeCompare(b.name||b.mid);
     });
@@ -166,10 +163,9 @@ O.openModels=()=>{
       const isSel=activeKey===(x.pid+'/'+x.mid);
       const isFree=O.isModelFree(x);
       const isCust=Boolean(x.isCustom);
-      const isLock=Boolean(x.locked);
-      const badgeCls=isLock?'badge-go':(isCust?'badge-custom':(isFree?'badge-free':'badge-paid'));
-      const badgeTxt=isLock?'Go':(isCust?'API':(isFree?'FREE':O.tr('Paid','Платная')));
-      const badge=h('span',{class:'badge-model '+badgeCls},isLock?O.icon('lock'):null,badgeTxt);
+      const badgeCls=isCust?'badge-custom':(isFree?'badge-free':'badge-paid');
+      const badgeTxt=isCust?'API':(isFree?'FREE':O.tr('Paid','Платная'));
+      const badge=h('span',{class:'badge-model '+badgeCls},badgeTxt);
 
       const ctx=x.m&&x.m.limit&&x.m.limit.context,parts=[];
       parts.push(x.pname||x.pid);
@@ -180,10 +176,9 @@ O.openModels=()=>{
       if(!isFree&&!isCust&&x.m&&x.m.cost&&typeof x.m.cost.input==='number'&&x.m.cost.input>0){
         parts.push('$'+x.m.cost.input+'/1M');
       }
-      const sub=isLock?O.tr('Included in Go','Входит в подписку Go'):parts.join(' · ');
+      const sub=parts.join(' · ');
 
-      const row=h('button',{class:'model-row'+(isSel?' on':'')+(isCust?' model-row-custom':'')+(isLock?' model-row-locked':''),onclick:()=>{
-        if(isLock){O.openGoUpsell(x);return}
+      const row=h('button',{class:'model-row'+(isSel?' on':'')+(isCust?' model-row-custom':''),onclick:()=>{
         O.setModel(x.pid,x.mid);
         s.close();
         O.toast(O.tr('Selected: ','Выбрана: ')+(x.name||x.mid),1500);
@@ -200,39 +195,12 @@ O.openModels=()=>{
       groupCard.append(row);
     });
     listEl.append(groupCard);
-    if(O.lockedModels().length){
-      listEl.append(h('button',{class:'go-card',onclick:()=>O.openGoUpsell()},
-        h('span',{class:'go-k'},'OPENCODE GO'),
-        h('span',{class:'go-t'},O.tr('More models with a subscription','Больше моделей по подписке')),
-        h('span',{class:'go-s'},O.tr(O.lockedModels().length+' models are locked until you connect Go',O.lockedModels().length+' моделей откроются после подключения Go')),
-        h('span',{class:'go-b'},O.tr('Get Go','Оформить Go'),O.icon('chevR'))));
-    }
   }
   draw();
   bus.on('meta',()=>{if(s.root.isConnected)draw()});
 };
 
 O.openAllModelsCatalog=()=>O.openModels();
-
-// Окно подписки OpenCode Go: что даёт, как оформить, как подключить уже оплаченную.
-O.openGoUpsell=(x)=>{
-  const n=O.lockedModels().length;
-  const body=h('div',{class:'go-sheet'},
-    h('div',{class:'go-hero'},
-      h('span',{class:'go-k'},'OPENCODE GO'),
-      h('div',{class:'go-t2'},x?(x.name||x.mid):O.tr('Paid models in one subscription','Платные модели по одной подписке')),
-      h('div',{class:'go-s2'},x
-        ?O.tr('This model is part of OpenCode Go. Subscribe and connect your account to use it.','Эта модель входит в подписку OpenCode Go. Оформите её и подключите аккаунт, чтобы пользоваться.')
-        :O.tr('Open coding models with monthly usage limits. After the limit you can keep using free models.','Открытые модели для кода с месячными лимитами. Когда лимит кончится, останутся бесплатные модели.'))),
-    h('div',{class:'go-facts'},
-      h('div',null,h('b',null,String(n||'40+')),h('span',null,O.tr('models','моделей'))),
-      h('div',null,h('b',null,O.tr('from $10','от $10')),h('span',null,O.tr('per month','в месяц'))),
-      h('div',null,h('b',null,'5 ч'),h('span',null,O.tr('limit window','окно лимита')))),
-    h('button',{class:'btn pri wide',onclick:()=>O.openUrl('https://opencode.ai/go')},O.tr('Get Go','Оформить Go')),
-    h('button',{class:'btn wide',style:{marginTop:'8px'},onclick:()=>{s.close();O.openConnect()}},O.icon('key'),O.tr('I already have a subscription','У меня уже есть подписка')),
-    h('div',{class:'mut s',style:{marginTop:'10px',textAlign:'center'}},O.tr('Plans and limits are set by OpenCode and may change.','Тарифы и лимиты задаёт OpenCode, они могут меняться.')));
-  const s=O.sheet('OpenCode Go',body);
-};
 
 O.openAgents=()=>{const ags=O.primaryAgents();
   const card=h('div',{class:'group-card'},ags.map(a=>h('button',{class:'model-row',onclick:()=>{O.setAgent(a.name);s.close()}},
@@ -248,31 +216,24 @@ const POP=['opencode','anthropic','openai','github-copilot','google','openrouter
 O.openConnect=async()=>{
   const body=h('div',null,h('div',{class:'mut'},'Загрузка...'));const s=O.sheet('Подключить провайдера',body,{full:true});
   let all=[],conn=new Set(),auth={};
-  try{const r=await api('GET','/provider');all=r.all||[];conn=new Set(r.connected||[]);try{auth=await api('GET','/provider/auth')}catch{}}catch(e){body.textContent=e.message;return}
-  const name=p=>p.id==='opencode'?'OpenCode Zen':(p.name||p.id);
+  try{const r=await api('GET','/provider');all=(r.all||[]).filter(p=>p.id!=='opencode-go');conn=new Set(r.connected||[]);try{auth=await api('GET','/provider/auth')}catch{}}catch(e){body.textContent=e.message;return}
+  const name=p=>p.id==='opencode'?'Zen':(p.name||p.id);
   const q=search('Поиск провайдеров',()=>draw()),list=h('div');
   const draw=()=>{list.textContent='';const f=q.value.toLowerCase();
     const sorted=[...all].sort((a,b)=>{const ca=conn.has(a.id)?0:1,cb=conn.has(b.id)?0:1;if(ca!==cb)return ca-cb;const pa=POP.indexOf(a.id),pb=POP.indexOf(b.id);return(pa<0?99:pa)-(pb<0?99:pb)||name(a).localeCompare(name(b))});
     sorted.filter(p=>!f||(name(p)+p.id).toLowerCase().includes(f)).forEach(p=>list.append(O.listRow('cloud',name(p),p.id==='opencode'?'Бесплатные модели без ключа — добавьте ключ Zen для платных':p.id,conn.has(p.id)?O.icon('check','ok'):null,()=>pick(p))))};
   body.textContent='';
-  if(S.account&&S.account.email){
-    body.append(O.listRow('user',S.account.email,'Аккаунт opencode подключён — квота Zen персональная',O.icon('check','ok'),()=>{s.close();O.openAccount()}));
-    body.append(h('div',{class:'note',style:{margin:'10px 0'}},'Вы уже вошли. Модели OpenCode Zen работают под вашей личной квотой. Ниже можно подключить и других провайдеров своим ключом.'));
-  }else{
-    body.append(h('button',{class:'btn pri wide',onclick:()=>{s.close();O.openAccount()}},O.icon('user'),'Войти через Google / GitHub (аккаунт opencode)'),
-      h('div',{class:'note',style:{margin:'10px 0'}},'Вход в аккаунт opencode делает квоту Zen персональной — как в opencode на компьютере. Либо подключите провайдера своим ключом ниже.'));
-  }
   body.append(h('button',{class:'btn wide',style:{margin:'8px 0'},onclick:()=>O.openCustomProvider(s)},O.icon('cpu'),'Свой провайдер / Прозвон моделей'));
   body.append(q,list);draw();
   const after=async()=>{try{await api('POST','/instance/dispose',null)}catch{}await O.loadMeta();O.toast('Подключено');s.close()};
-  const pick=p=>{const ms=(auth[p.id]||[]).map((m,i)=>({m,i}));if(!ms.length)ms.push({m:{type:'api',label:'API-ключ'},i:0});
+  const pick=p=>{const ms=(auth[p.id]||[]).map((m,i)=>({m,i})).filter(x=>p.id!=='opencode'||x.m.type!=='oauth');if(!ms.length)ms.push({m:{type:'api',label:'API-ключ'},i:0});
     const go=x=>x.m.type==='oauth'?oauth(p,x):keyForm(p);
     if(ms.length===1&&!conn.has(p.id))return go(ms[0]);
     O.actions(name(p),[...ms.map(x=>({label:x.m.label||(x.m.type==='oauth'?'Войти':'API-ключ'),icon:x.m.type==='oauth'?'user':'key',fn:()=>go(x)})),
       conn.has(p.id)?{label:'Отключить',icon:'trash',danger:true,fn:()=>disconnect(p)}:null])};
   const keyForm=p=>{const inp=h('input',{type:'password',placeholder:'Вставьте API-ключ',autocapitalize:'off',autocorrect:'off'});
     const sh=O.sheet(name(p),h('div',null,h('div',{class:'field'},h('label',null,'API-ключ'),inp),
-      p.id==='opencode'?h('div',{class:'note',style:{margin:'8px 0'}},'Получите ключ Zen на opencode.ai/zen. Бесплатные модели работают и без него.'):null,
+      p.id==='opencode'?h('div',{class:'note',style:{margin:'8px 0'}},'Бесплатные модели Zen работают и без ключа.'):null,
       h('button',{class:'btn pri wide',onclick:async()=>{
         const key=inp.value.trim();if(!key)return;
         try{

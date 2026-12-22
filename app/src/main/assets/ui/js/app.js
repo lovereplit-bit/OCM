@@ -227,7 +227,6 @@ O.enter=async opt=>{
   S.up=false;
   updateBanner();
   OC.sseStart();
-  if(O.checkAccount)O.checkAccount();
   await O.setDir(O.store.get('dir','/root'));
   updateBanner();
   updateTop();

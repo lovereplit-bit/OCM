@@ -147,12 +147,16 @@ try:
     pg.evaluate("OCM.setTab('chat');OCM.openModels()")
     pg.wait_for_timeout(900)
     chk('model list','Big Pickle' in pg.inner_text('.sh-root'))
-    # 10b. Paid Go models are visible (locked) once the free-only filter is off, and tapping one opens the Go sheet
+    # 10b. Подписку Go не продаём и не показываем, входа в аккаунт нет; бесплатные модели Zen остаются
     pg.evaluate("OCM.store.set('onlyFreeModels',false)")
     close_sheets(pg); pg.evaluate("OCM.openModels()"); pg.wait_for_timeout(900)
-    chk('locked Go models listed',pg.locator('.model-row-locked').count()>=2)
-    pg.locator('.model-row-locked').first.click(); pg.wait_for_timeout(600)
-    chk('Go upsell sheet opens','Оформить Go' in pg.locator('.sh-root').last.inner_text())
+    txt=pg.locator('.sh-root').last.inner_text()
+    chk('no Go models or upsell in the picker','Оформить Go' not in txt and 'OPENCODE GO' not in txt and pg.locator('.model-row-locked,.go-card').count()==0)
+    chk('Zen free models stay','Big Pickle' in txt)
+    close_sheets(pg); pg.evaluate("OCM.openConnect()"); pg.wait_for_timeout(900)
+    txt=pg.locator('.sh-root').last.inner_text()
+    chk('connect screen has no account login','Google / GitHub' not in txt and 'OpenCode Go' not in txt)
+    chk('account screen is gone',pg.evaluate("!OCM.openAccount&&!OCM.openGoUpsell"))
     pg.evaluate("OCM.store.set('onlyFreeModels',true)")
     close_sheets(pg)
 

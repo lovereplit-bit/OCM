@@ -34,7 +34,7 @@ for m in sorted(used):
     if m not in mock_methods:
         fail.append(f'mock.js has no {m}() - e2e would crash on OC.{m}()')
 # 2. kotlin sanity: the bridge methods we rely on
-for need in ['signInGuest', 'resetInstall', 'authLogin', 'authLogout', 'signInEmail', 'signOut']:
+for need in ['signInGuest', 'resetInstall', 'signInEmail', 'signOut']:
     if need not in kt_methods:
         fail.append(f'MainActivity.kt is missing the {need} bridge')
 # 3. leftover markers in the UI

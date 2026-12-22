@@ -253,19 +253,13 @@ O.on('sse',d=>{if(d.t==='data')O.onServerEvent(d.d);else if(d.t==='open'){if(upT
   else if(d.t==='close'){S.up=false;if(!upT)upT=setTimeout(()=>{upT=null;if(!S.up)bus.emit('conn')},5000)}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!S.up){try{OC.sseStart()}catch(e){}}if(isViewing(S.sid))O.markSessionRead(S.sid)}});
 
-// ---- opencode account (Zen) status: known once checked, so hints never nag after a login ----
-O.checkAccount=async()=>{try{const r=await api('GET','/experimental/console/orgs',null,{timeout:10000});
-  const em=r&&r.orgs&&r.orgs.length?[...new Set(r.orgs.map(o=>o.accountEmail))][0]:null;
-  S.account={email:em||null,checked:true};bus.emit('meta')}catch{S.account.checked=true}};
-
+// Подписка Go в приложении не продаётся и не показывается; бесплатные модели Zen — провайдер 'opencode'.
+const notGo=p=>p.id!=='opencode-go';
 // ---- loaders (network first, IndexedDB fallback) ----
 O.loadMeta=async()=>{
   const [cp,ag,cm,cf,pr,br]=await Promise.allSettled([api('GET','/config/providers'),api('GET','/agent'),api('GET','/command'),api('GET','/config'),api('GET','/project',null,{dir:false}),api('GET','/vcs')]);
-  if(cp.status==='fulfilled'){S.providers=cp.value.providers||[];S.defaults=cp.value.default||{};O.kv.set('providers',cp.value)}
-  else{const c=await O.kv.get('providers');if(c){S.providers=c.providers||[];S.defaults=c.default||{}}}
-  // Платные модели Go лежат в каталоге /provider, но не в /config/providers, пока подписка не подключена.
-  api('GET','/provider').then(pv=>{S.catalog=(pv.all||[]).filter(p=>p.id==='opencode-go');O.kv.set('catalog',S.catalog);bus.emit('meta')})
-    .catch(async()=>{S.catalog=(await O.kv.get('catalog'))||[]});
+  if(cp.status==='fulfilled'){S.providers=(cp.value.providers||[]).filter(notGo);S.defaults=cp.value.default||{};O.kv.set('providers',cp.value)}
+  else{const c=await O.kv.get('providers');if(c){S.providers=(c.providers||[]).filter(notGo);S.defaults=c.default||{}}}
   if(ag.status==='fulfilled'){S.agents=ag.value;O.kv.set('agents',ag.value)}else S.agents=(await O.kv.get('agents'))||[];
   if(cm.status==='fulfilled'){S.commands=cm.value;O.kv.set('commands',cm.value)}else S.commands=(await O.kv.get('commands'))||[];
   if(cf.status==='fulfilled'){S.cfg=cf.value;O.kv.set('cfg',cf.value)}else S.cfg=(await O.kv.get('cfg'))||{};
@@ -379,11 +373,6 @@ O.allModels=()=>{
     return Object.entries(p.models||{}).map(([k,m])=>({pid:p.id,pname:O.provLabel(p.id,p.name),mid:(m&&m.id)||k,name:(m&&(m.name||m.id))||k,isCustom,m}));
   });
 };
-O.lockedModels=()=>{
-  const have=new Set(S.providers.map(p=>p.id));
-  return (S.catalog||[]).filter(p=>!have.has(p.id)).flatMap(p=>Object.entries(p.models||{}).map(([k,m])=>
-    ({pid:p.id,pname:'Go',mid:(m&&m.id)||k,name:(m&&(m.name||m.id))||k,locked:true,m})));
-};
 O.pickDefaults=()=>{
   const prim=O.primaryAgents();if(!prim.some(a=>a.name===S.agent))S.agent=(prim[0]&&prim[0].name)||'build';
   const ok=m=>m&&(!O.modelOnline||O.modelOnline({pid:m.providerID,mid:m.modelID}))&&O.modelInfo(m.providerID,m.modelID);
@@ -493,7 +482,7 @@ O.setDir=async(dir)=>{
   const last=O.store.get('sid.'+dir);const pick=S.sessions.find(x=>x.id===last)||S.sessions[0];
   await O.openSession(pick?pick.id:null);bus.emit('files')};
 // Как провайдер называется в интерфейсе (id остаются техническими)
-O.provLabel=(id,name)=>({opencode:'Бесплатные','opencode-go':'Go','liry-cloud':'Liry Cloud','liry-device':'На телефоне'}[id]||name||id);
+O.provLabel=(id,name)=>({opencode:'Бесплатные','liry-cloud':'Liry Cloud','liry-device':'На телефоне'}[id]||name||id);
 O.sessionTitle=s=>s?(s.title&&!/^(New session|Child session|Новая сессия) - /.test(s.title)?s.title:'Новая сессия'):'Liry Code';
 O.contextUsage=sid=>{const l=O.visibleMsgs(sid);for(let i=l.length-1;i>=0;i--){const x=l[i].info;if(x.role==='assistant'&&x.tokens&&(x.tokens.input||x.tokens.output)){
   const t=x.tokens,tot=(t.input||0)+(t.output||0)+(t.reasoning||0)+((t.cache&&t.cache.read)||0)+((t.cache&&t.cache.write)||0);
