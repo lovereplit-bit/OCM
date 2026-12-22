@@ -59,6 +59,7 @@ try:
     chk('tool cards are not shown in chat',pg.locator('.msg .part.tool:not(.tool-hidden):not(.tool-media)').count()==0)
     chk('gray status line under the answer',pg.locator('.msg.assistant .st-line').count()>=1)
     chk('thinking is not shown in chat',not pg.locator('.msg.assistant .part.think').first.is_visible() if pg.locator('.msg.assistant .part.think').count() else True)
+    chk('one status line for the whole answer',pg.locator('.msg.assistant .st-line').count()==1)
     chk('permission card patterns','rm -rf build' in pg.inner_text('#dock'))
     pg.click('text=Разрешить раз')
     pg.wait_for_timeout(400)
@@ -147,6 +148,24 @@ try:
     pg.evaluate("OCM.setTab('chat');OCM.openModels()")
     pg.wait_for_timeout(900)
     chk('model list','Big Pickle' in pg.inner_text('.sh-root'))
+    # 9b. Много шагов одного ответа: строка действия одна, просмотренное фото не попадает в чат
+    pg.evaluate("""()=>{const sid=OCM.S.sid,P=p=>__push({type:'message.part.updated',properties:{part:Object.assign({sessionID:sid},p)}});
+      const M=(id,extra)=>__push({type:'message.updated',properties:{info:Object.assign({id,sessionID:sid,role:'assistant',time:{created:Date.now()}},extra||{})}});
+      for(let i=1;i<=6;i++){const id='msg_zz'+i;M(id,{time:{created:Date.now(),completed:Date.now()}});
+        P({id:'prt_zz'+i,messageID:id,type:'tool',tool:'bash',state:{status:'completed',input:{command:'echo '+i},output:String(i)}})}
+      M('msg_zz7',{time:{created:Date.now(),completed:Date.now()}});
+      P({id:'prt_zz7',messageID:'msg_zz7',type:'tool',tool:'read',state:{status:'completed',input:{filePath:'/root/shot.png'},output:'Image read successfully',
+        attachments:[{type:'file',mime:'image/png',url:'data:image/png;base64,iVBORw0KGgo=',filename:'shot.png'}]}});
+      __push({type:'session.status',properties:{sessionID:sid,status:{type:'idle'}}});}""")
+    pg.evaluate("OCM.setTab('chat')"); pg.wait_for_timeout(900)
+    turn=pg.evaluate("""()=>{const a=[...document.querySelectorAll('#msgs .msg')];let k=a.length-1;const t=[];while(k>=0&&a[k].classList.contains('assistant'))t.push(a[k--]);
+      return {lines:t.reduce((n,e)=>n+e.querySelectorAll('.st-line').length,0),imgs:t.reduce((n,e)=>n+e.querySelectorAll('img,.ocm-media-card').length,0),
+        text:(t[0].querySelector('.st-line')||{}).textContent||'',hidden:t.filter(e=>e.classList.contains('msg-empty')).length}}""")
+    chk('seven steps give one action line',turn['lines']==1)
+    chk('viewed photo is not attached to chat',turn['imgs']==0)
+    chk('line says the photo was viewed','росмотрела фото' in turn['text'])
+    chk('empty steps take no space',turn['hidden']>=5)
+
     # 10b. Подписку Go не продаём и не показываем, входа в аккаунт нет; бесплатные модели Zen остаются
     pg.evaluate("OCM.store.set('onlyFreeModels',false)")
     close_sheets(pg); pg.evaluate("OCM.openModels()"); pg.wait_for_timeout(900)

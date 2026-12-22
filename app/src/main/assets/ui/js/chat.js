@@ -51,7 +51,7 @@ O.chatInit=root=>{
   bus.on('part',(sid,m)=>{if(sid!==S.sid)return;const was=stick;ensureMsg(m);if(was)scrollEnd()});
   bus.on('msg-removed',(sid,id)=>{const e=msgEls.get(id);if(e){e.remove();msgEls.delete(id)}});
   bus.on('part-removed',(sid,m,pid)=>{const e=partEls.get(pid);if(e){e.remove();partEls.delete(pid)}});
-  bus.on('status',sid=>{if(sid===S.sid){renderStatus();updateSend()}});
+  bus.on('status',sid=>{if(sid===S.sid){renderStatus();updateSend();refreshStatusLine()}});
   let game;
   const syncGame=()=>{
     const last=O.visibleMsgs(S.sid).slice().reverse().find(m=>m.info.role==='user');
@@ -130,7 +130,9 @@ function ensureMsg(m){
   let el=msgEls.get(m.info.id);
   if(!el){const e=msgsEl.querySelector('.empty');if(e)e.remove();if(chatRoot)chatRoot.classList.remove('is-empty');el=buildMsg(m);el.classList.add('msg-new');
     let before=null;for(const c of msgsEl.children){if(c.dataset.id&&c.dataset.id>m.info.id){before=c;break}}
-    msgsEl.insertBefore(el,before)}
+    msgsEl.insertBefore(el,before);
+    const prev=el.previousElementSibling; // новый вопрос: строка прошлого ответа больше не «живая»
+    if(m.info.role==='user'&&prev&&prev.classList.contains('assistant')){const pm=O.visibleMsgs(S.sid).find(x=>x.info.id===prev.dataset.id);if(pm)updateStatusLine(prev,pm)}}
   else{syncParts(el,m);metaUpdate(el,m)}}
 function buildMsg(m){
   const el=h('div',{class:'msg '+m.info.role,'data-id':m.info.id},h('div',{class:'m-body'}),h('div',{class:'m-meta'}));
@@ -331,54 +333,100 @@ function metaUpdate(el,m){
         O.notifyLimit(O.tr('Limit Reached','Лимит исчерпан'),O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'));
         O.showQuotaAccountModal(em);
       }
-      el.firstChild.append(h('div',{class:'errbox'},em))}
+      el.firstChild.append(h('div',{class:'errbox'},em));el.classList.remove('msg-empty')}
     else if(i.error)meta.append(h('span',{class:'warn'},'прервано'))}
   meta.append(h('span',{class:'grow'}),h('button',{class:'ibtn s',onclick:()=>msgActions(m)},O.icon('dots')))}
 // ---- серая строка статуса под ответом: что делает агент сейчас и что сделал ----
+const VIEW_TOOLS=/^(read|view|view_image|look_at|open)$/i;
 const DONE_LABEL={search:'Поиск завершён',terminal:'Команда выполнена',code:'Правки внесены',files:'Файлы просмотрены',helpers:'Помощники закончили',connector:'Сервис ответил',plan:'План обновлён',skill:'Навык загружен',question:'Вопрос задан',working:'Готово'};
 const TEST_RE=/\b(pytest|jest|vitest|mocha|phpunit|unittest|(npm|yarn|pnpm|bun)\s+(run\s+)?test|go\s+test|cargo\s+test|gradlew?\s+\S*test|mvn\s+\S*test|rspec|tox)\b/i;
-function statusInfo(m){
-  const tools=m.parts.filter(p=>p.type==='tool');
-  if(!tools.length){
-    const lastP=m.parts[m.parts.length-1],live=!(m.info.time&&m.info.time.completed);
-    if(live&&lastP&&lastP.type==='reasoning')return{live:true,label:'Думаю',detail:'',kind:'run',think:true};
-    return null}
+// Один ответ агента приходит несколькими сообщениями (шаг за шагом) — это один «ход».
+// Строка статуса у хода одна, под последним сообщением.
+function turnOf(m){
+  const list=O.visibleMsgs(S.sid),i=list.findIndex(x=>x.info.id===m.info.id);
+  if(i<0)return{msgs:[m],last:true,newest:false};
+  let a=i,b=i;
+  while(a>0&&list[a-1].info.role==='assistant')a--;
+  while(b<list.length-1&&list[b+1].info.role==='assistant')b++;
+  return{msgs:list.slice(a,b+1),last:i===b,newest:b===list.length-1};
+}
+const IMG_RE=/\.(png|jpe?g|webp|gif|bmp|avif|heic)$/i;
+const toolPath=p=>{const i=(p.state&&p.state.input)||{};return String(i.filePath||i.path||i.file||'')};
+const isPhotoView=p=>VIEW_TOOLS.test(p.tool||'')&&IMG_RE.test(toolPath(p));
+function statusInfo(turn){
+  const msgs=turn.msgs,lastM=msgs[msgs.length-1],all=msgs.flatMap(x=>x.parts);
+  const tools=all.filter(p=>p.type==='tool');
+  const sess=S.status[S.sid];
+  const live=turn.newest&&!lastM.info.error&&(sess?sess.type!=='idle':!(lastM.info.time&&lastM.info.time.completed));
   const ls=O.liryState||{};
-  const running=[...tools].reverse().find(p=>p.state&&(p.state.status==='running'||p.state.status==='pending'));
-  if(running){
-    const a=ls.classifyTool?ls.classifyTool(running.tool):null,t=toolMeta(running);
-    return{live:true,label:(a&&a.label)||'Работает',detail:String(t.s||'').slice(0,60),kind:'run'}}
-  const last=tools[tools.length-1],a=ls.classifyTool?ls.classifyTool(last.tool):null;
+  const classify=p=>ls.classifyTool?ls.classifyTool(p.tool):null;
+  if(live){
+    const running=[...tools].reverse().find(p=>p.state&&(p.state.status==='running'||p.state.status==='pending'));
+    if(running){
+      if(isPhotoView(running))return{live:true,label:'Смотрю фото',detail:O.basename(toolPath(running)),kind:'run'};
+      const a=classify(running),t=toolMeta(running);
+      return{live:true,label:(a&&a.label)||'Работаю',detail:String(t.s||'').slice(0,60),kind:'run'}}
+    const lp=lastM.parts[lastM.parts.length-1];
+    if(lp&&lp.type==='text')return{live:true,label:'Пишу ответ',detail:'',kind:'run'};
+    return{live:true,label:'Думаю',detail:'',kind:'run',think:true}}
+  if(!tools.length)return null;
+  const last=tools[tools.length-1];
   const ts=[...tools].reverse().find(p=>p.tool==='bash'&&TEST_RE.test(String((p.state&&p.state.input&&p.state.input.command)||'')));
-  const diff=getMsgDiff(m);
-  let label=(a&&DONE_LABEL[a.activity])||'Готово',kind='ok';
+  const diff={found:false,added:0,deleted:0};
+  msgs.forEach(x=>{const d=getMsgDiff(x);if(d.found){diff.found=true;diff.added+=d.added;diff.deleted+=d.deleted}});
+  const changed=diff.found&&(diff.added||diff.deleted),photos=tools.filter(isPhotoView).length;
+  const a=classify(last);
+  let label=(a&&DONE_LABEL[a.activity])||'Готово',kind='ok',detail='';
   if(ts){const md=(ts.state&&ts.state.metadata)||{};const bad=(md.exit!=null&&md.exit!==0)||(ts.state&&ts.state.status==='error');label=bad?'Тесты не прошли':'Тесты прошли';kind=bad?'err':'ok'}
   else if(last.state&&last.state.status==='error'){label='Ошибка';kind='err'}
-  let detail='';
-  if(diff.found&&(diff.added||diff.deleted)){
-    const f=m.parts.find(p=>p.type==='tool'&&p.state&&p.state.input&&(p.state.input.filePath||p.state.input.path)&&(p.tool==='edit'||p.tool==='write'||p.tool==='apply_patch'||p.tool==='patch'));
-    detail=f?O.basename(f.state.input.filePath||f.state.input.path):''}
+  else if(changed)label=DONE_LABEL.code;
+  else if(photos)label='Просмотрела фото';
+  if(changed){
+    const f=tools.find(p=>/^(edit|multiedit|write|apply_patch|patch)$/.test(p.tool)&&toolPath(p));
+    detail=f?O.basename(toolPath(f)):''}
+  else if(label==='Просмотрела фото')detail=photos>1?String(photos):'';
   else detail=tools.length>1?(tools.length+' '+O.tr('actions','действий')):'';
-  return{live:false,label,detail,kind,diff:diff.found&&(diff.added||diff.deleted)?diff:null}}
-function updateStatusLine(el,m){
-  const body=el.firstChild;let st=body.querySelector(':scope>.st-line');
-  const info=m.info.role==='assistant'?statusInfo(m):null;
-  if(!info){if(st)st.remove();return}
-  if(!st){st=h('div',{class:'st-line',role:'button',tabindex:0},h('i',{class:'st-dot'}),h('b',{class:'st-t'}),h('span',{class:'st-d'}),h('span',{class:'st-c'}));
-    st.onclick=e=>{e.stopPropagation();const cur=st._m;if(cur&&st._diff)O.showMessageDiff(cur);else if(O.liryOpenDetails)O.liryOpenDetails()};body.append(st)}
-  st._m=m;st._diff=!!info.diff;st._think=!!info.think;
+  if(photos&&label!=='Просмотрела фото')detail=(detail?detail+' · ':'')+'просмотрела фото';
+  return{live:false,label,detail,kind,diff:changed?diff:null}}
+// Текст строки меняется только в «тёмной» точке мигания: фаза общая для всех строк.
+const BLINK=1500;
+function paintStatus(st){
+  const info=st._info;if(!info)return;
   st.classList.toggle('live',info.live);st.dataset.kind=info.kind;
-  const key=info.label+'|'+info.detail;
-  const t=st.querySelector('.st-t'),d=st.querySelector('.st-d'),c=st.querySelector('.st-c');
-  if(st._key!==key){
-    t.textContent=info.label+(info.live&&info.detail?'':'');
-    d.textContent=info.detail?'· '+info.detail:'';
-    if(st._key!=null){st.classList.remove('swap');void st.offsetWidth;st.classList.add('swap')}
-    st._key=key}
-  c.textContent='';
+  st.querySelector('.st-t').textContent=info.label;
+  st.querySelector('.st-d').textContent=info.detail?'· '+info.detail:'';
+  const c=st.querySelector('.st-c');c.textContent='';
   if(info.diff){c.append(h('span',{class:'diff-stat-val add'},'+'+info.diff.added),h('span',{class:'diff-stat-val del'},'\u2212'+info.diff.deleted))}
-  // st-line всегда последний в теле сообщения
-  if(body.lastChild!==st)body.append(st)}
+  st._shown=info.label+'|'+info.detail}
+function updateStatusLine(el,m){
+  if(!m||m.info.role!=='assistant')return;
+  const turn=turnOf(m),lastM=turn.msgs[turn.msgs.length-1];
+  if(!turn.last){const lastEl=msgEls.get(lastM.info.id);if(lastEl&&lastEl!==el)updateStatusLine(lastEl,lastM);else markEmpty(el);return}
+  const body=el.firstChild;let st=body.querySelector(':scope>.st-line');
+  // забираем строку у прошлых шагов этого же ответа
+  for(const x of turn.msgs){if(x===lastM)continue;const e=msgEls.get(x.info.id),old=e&&e.firstChild.querySelector(':scope>.st-line');
+    if(old){if(st)old.remove();else{st=old;body.append(st)}}}
+  const info=statusInfo(turn);
+  if(!info){if(st){clearTimeout(st._tm);st.remove()}}
+  else{
+    if(!st){st=h('div',{class:'st-line',role:'button',tabindex:0},h('i',{class:'st-dot'}),h('b',{class:'st-t'}),h('span',{class:'st-d'}),h('span',{class:'st-c'}));
+      st.onclick=e=>{e.stopPropagation();const cur=st._m;if(cur&&st._info&&st._info.diff)O.showMessageDiff(cur);else if(O.liryOpenDetails)O.liryOpenDetails()}}
+    st._m={info:lastM.info,parts:turn.msgs.flatMap(x=>x.parts),sessionID:lastM.info.sessionID,id:lastM.info.id};
+    st._info=info;st._think=!!info.think;
+    const blink=info.live&&st.classList.contains('live')&&S.opts.anim!==false&&st._shown!=null;
+    if(!blink){clearTimeout(st._tm);st._tm=null;paintStatus(st)}
+    else if(st._shown!==info.label+'|'+info.detail&&!st._tm)st._tm=setTimeout(()=>{st._tm=null;paintStatus(st)},BLINK-(performance.now()%BLINK));
+    // st-line всегда последний в теле сообщения
+    if(body.lastChild!==st){body.append(st)}
+    st.style.setProperty('--blink-at',-(performance.now()%BLINK)+'ms')}
+  turn.msgs.forEach(x=>{const e=msgEls.get(x.info.id);if(e)markEmpty(e)})}
+// Шаг без видимого содержимого не должен занимать место в ленте.
+function markEmpty(el){
+  const vis=[...el.firstChild.children].some(c=>!c.classList.contains('tool-hidden')&&!c.classList.contains('think'));
+  el.classList.toggle('msg-empty',!vis)}
+function refreshStatusLine(){
+  const list=S.sid?O.visibleMsgs(S.sid):[],m=list[list.length-1];
+  if(m&&m.info.role==='assistant'){const el=msgEls.get(m.info.id);if(el)updateStatusLine(el,m)}}
 function msgText(m){return m.parts.filter(p=>p.type==='text'&&!p.synthetic).map(p=>p.text).join('\n')}
 // Put a sent user message back into the composer; attached paths return as chips, not as text.
 function reuseUserText(m){
@@ -470,6 +518,9 @@ function extractToolMedia(p){
     if(!isImg)return;
     seen.add(u);res.push({rawSrc:u,filename:fname||O.basename(u.split('?')[0])||'image.png',caption:cap||''});
   };
+  let m;const re=/^MEDIA_SAVED:([^\r\n]+)/gm;
+  while((m=re.exec(out))!==null)add(m[1].trim());
+  if(VIEW_TOOLS.test(p.tool||'')||/^(glob|grep|list|ls)$/i.test(p.tool||''))return res;
   if(Array.isArray(st.attachments))st.attachments.forEach(a=>{if(a&&(a.url||a.uri||a.path))add(a.url||a.uri||a.path,a.filename||a.name,a.description||a.caption)});
   if(Array.isArray(st.content))st.content.forEach(c=>{if(c&&(c.type==='file'||c.type==='image')&&(c.url||c.uri||c.data)){
     const mime=c.mime||c.mimeType||'image/png';
@@ -477,8 +528,6 @@ function extractToolMedia(p){
     if(mime.startsWith('image/')||src.startsWith('data:image/'))add(src,c.filename||c.name);
   }});
   [md.outputPaths,md.files,md.attachments].forEach(arr=>{if(Array.isArray(arr))arr.forEach(x=>add(typeof x==='string'?x:(x&&(x.url||x.path))))});
-  let m;const re=/^MEDIA_SAVED:([^\r\n]+)/gm;
-  while((m=re.exec(out))!==null)add(m[1].trim());
   return res;
 }
 function fillTool(el,p){
@@ -514,9 +563,10 @@ function renderTodos(){const t=(S.todos[S.sid]||[]);todoEl.textContent='';
   const list=h('div',{class:'hide',style:{marginTop:'6px'}},t.map(x=>h('div',{class:'todo-i'+(x.status==='completed'?' done':'')},O.icon(x.status==='completed'?'check':'chevR'),x.content)));
   todoEl.append(h('div',{class:'card',style:{padding:'8px 12px'}},h('button',{style:{display:'flex',alignItems:'center',gap:'8px',width:'100%'},onclick:()=>list.classList.toggle('hide')},O.icon('list'),h('b',{class:'grow',style:{textAlign:'left'}},'Задачи '+done+'/'+t.length),O.icon('chevD')),list))}
 function renderStatus(){const s=S.status[S.sid];statusEl.textContent='';
-  if(!s||s.type==='idle'){statusEl.classList.add('hide');return}
-  statusEl.classList.remove('hide');const mName=S.model&&S.model.modelID?(' · '+S.model.modelID):'';
-  statusEl.append(h('span',{class:'spin'}),h('span',null,s.type==='retry'?('Повтор (попытка '+s.attempt+')'+(s.message?': '+s.message:'')):('Генерация ответа'+mName)))}
+  const lm=S.sid&&O.visibleMsgs(S.sid).slice(-1)[0];
+  if(!s||s.type==='idle'||(s.type!=='retry'&&lm&&lm.info.role==='assistant')){statusEl.classList.add('hide');return}
+  statusEl.classList.remove('hide');
+  statusEl.append(h('span',{class:'spin'}),h('span',null,s.type==='retry'?('Повтор (попытка '+s.attempt+')'+(s.message?': '+s.message:'')):'Думаю'))}
 function renderDock(){dockEl.textContent='';
   const curPerms=S.perms.filter(p=>p.sessionID===S.sid);
   const curQuestions=S.questions.filter(q=>q.sessionID===S.sid);
