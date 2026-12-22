@@ -20,16 +20,43 @@
   const nameOf=id=>{const m=/^(?:hf|sdhf):([^:]+):([^:]+):/.exec(id);return m?m[2].replace(/\.gguf$/i,''):id};
   const aliasOf=id=>nameOf(id);
   const mine=()=>O.store.get('local_models',[]);
-  const remember=(id,title,mb,kind)=>O.store.set('local_models',[{id,title,mb,kind},...mine().filter(x=>x.id!==id)].slice(0,12));
+  const remember=(id,title,mb,kind)=>{const old=mine().find(x=>x.id===id);O.store.set('local_models',[{id,title,mb,kind,done:!!old?.done},...mine().filter(x=>x.id!==id)].slice(0,12))};
+  const markDone=id=>O.store.set('local_models',mine().map(x=>x.id===id?{...x,done:true}:x));
   let running='', label='', active='';
-  const update=text=>{label=text;document.querySelectorAll('.local-state').forEach(el=>el.textContent=text)};
+  // Ход загрузки: что качается, сколько МБ из скольких и с какой скоростью.
+  let prog=null, redraw=null;
+  const MB=b=>Math.round(b/1048576);
+  function paint(box){
+    box.hidden=!prog&&!label;
+    if(!prog){box.replaceChildren(h('p',{class:'local-state mut s'},label));return}
+    const {name,what,done,total,speed}=prog, pct=total>0?Math.min(100,Math.floor(done*100/total)):null;
+    box.replaceChildren(
+      h('div',{class:'lm-head'},h('b',null,name),pct!=null?h('span',null,pct+'%'):null),
+      h('div',{class:'lm-step mut s'},what),
+      h('div',{class:'lm-bar'+(pct==null?' wait':'')},h('i',{style:{transform:'scaleX('+(pct==null?.3:pct/100)+')'}})),
+      done!=null?h('div',{class:'lm-nums'},h('span',null,total>0?MB(done)+' МБ из '+MB(total)+' МБ':MB(done)+' МБ скачано'),speed?h('span',{class:'mut'},speed+' МБ/с'):null):null,
+      h('button',{class:'btn wide',onclick:stop},O.tr('Stop','Остановить')));
+  }
+  const paintAll=()=>document.querySelectorAll('.local-prog').forEach(paint);
+  const update=text=>{label=text;prog=null;paintAll();if(redraw)redraw()};
+  function loading(d){
+    const name=mine().find(x=>x.id===running)?.title||nameOf(running);
+    if(d.done==null){prog={name,what:d.message||'Подготовка…'};return paintAll()}
+    const now=Date.now(), same=prog&&prog.part===d.message&&prog.done!=null;
+    let speed=same?prog.speed:null;
+    if(same&&now>prog.at+400&&d.done>=prog.done)speed=((d.done-prog.done)/1048576/((now-prog.at)/1000)).toFixed(1);
+    const what=d.message==='Движок'?'Шаг 2 из 2: скачиваю движок для запуска':d.message==='Модель'?'Шаг 1 из 2: скачиваю модель':d.message;
+    prog={name,what,part:d.message,done:d.done,total:d.total,speed,at:now};paintAll();
+  }
+  function stop(){OC.localModel('stop');active=running='';resetSelection();update('Остановлено. Скачанная часть сохранена, загрузка продолжится с того же места.');O.bus.emit('meta')}
   O.modelOnline=x=>x.pid!=='liry-device'||x.mid===active;
   const resetSelection=()=>{ if(O.S.model?.providerID==='liry-device'){O.pickDefaults();O.bus.emit('meta')} };
   O.on('local_model',async d=>{
     if(d.id!==running)return;
-    if(d.state==='loading')return update(d.message);
+    if(d.state==='loading')return loading(d);
     if(d.state==='error'){active='';running='';resetSelection();update(d.message);O.toast(d.message);O.bus.emit('meta');return}
-    if(d.state==='image'){O.store.set('localImage',true);running='';update('Модель готова. Попросите Лири нарисовать картинку.');return}
+    if(d.state==='image'){markDone(d.id);O.store.set('localImage',true);running='';update('Модель готова. Попросите Лири нарисовать картинку.');return}
+    markDone(d.id);
     const alias=aliasOf(d.id), title=mine().find(x=>x.id===d.id)?.title||alias;
     try{
       active=alias;
@@ -56,7 +83,9 @@
   }
 
   function start(id,title,mb,kind){
-    remember(id,title,mb,kind);running=id;active='';resetSelection();update('Подготовка…');OC.localModel(id);
+    remember(id,title,mb,kind);running=id;active='';resetSelection();label='';
+    prog={name:title,what:'Подготовка…'};paintAll();if(redraw)redraw();OC.localModel(id);
+    document.querySelector('.local-prog')?.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
   async function confirmStart(id,title,mb,kind){
     const extra=kind==='image'?'При первом запуске соберётся sd-cli: нужно несколько ГБ и много времени.':'Модели нужен свободный объём памяти примерно в полтора раза больше веса.';
@@ -78,7 +107,7 @@
 
   O.openLocalModels=()=>{
     let images=false,seq=0;
-    const list=h('div'), found=h('div'), saved=h('div'), status=h('p',{class:'local-state mut s'},label);
+    const list=h('div'), found=h('div'), saved=h('div'), status=h('div',{class:'local-prog'});
     const limit=h('input',{type:'range',min:400,max:4000,step:100,value:2500,oninput:()=>draw()});
     const caption=h('span'), tabs=h('div',{class:'lc-choice'});
     const q=h('input',{type:'search',placeholder:'Поиск на Hugging Face',autocapitalize:'off',spellcheck:false});
@@ -103,14 +132,18 @@
       const kind=images?'image':'text';
       search.style.display=images?'none':'';
       const own=mine().filter(x=>x.kind===kind);
-      saved.replaceChildren(...(own.length?[h('div',{class:'lcx-label'},'Скачанные'),...own.map(x=>O.listRow('cpu',x.title,x.mb+' МБ',O.icon('chevR'),()=>start(x.id,x.title,x.mb,x.kind)))]:[]));
+      saved.replaceChildren(...(own.length?[h('div',{class:'lcx-label'},'Мои модели'),...own.map(x=>{
+        const on=active&&nameOf(x.id)===active, busy=running===x.id;
+        const state=busy?'загружается':on?'работает сейчас':x.done?'скачана · нажмите, чтобы запустить':'не докачана · нажмите, чтобы продолжить';
+        return O.listRow(on?'check':x.done?'cpu':'download',x.title,x.mb+' МБ · '+state,O.icon('chevR'),()=>{if(!busy)start(x.id,x.title,x.mb,x.kind)})})]:[]));
       const rows=PICKS.filter(p=>p[3]===kind&&p[2]<=max);
       list.replaceChildren(h('div',{class:'lcx-label'},'Подборка'),...(rows.length?rows.map(([repo,title,mb,,note])=>O.listRow('download',title,'≈ '+mb+' МБ · '+note,O.brandIcon(repo)||O.icon('chevR'),()=>chooseFile(repo,title,kind,max))):[h('p',{class:'mut'},'Увеличьте лимит размера')]));
     }
-    draw();
-    O.sheet(O.tr('Local models','Локальные модели'),h('div',{class:'lc-catalog'},tabs,
-      h('label',{class:'lc-range'},caption,limit),saved,list,search,status,
+    redraw=()=>{if(list.isConnected)draw()};draw();paint(status);
+    O.sheet(O.tr('Local models','Локальные модели'),h('div',{class:'lc-catalog'},
+      h('p',{class:'mut s lm-how'},'Выберите модель, дождитесь загрузки — Лири переключится на неё сама.'),status,tabs,
+      h('label',{class:'lc-range'},caption,limit),saved,list,search,
       h('p',{class:'mut s'},'GGUF · ARM64. Файлы остаются на телефоне. Маленькие модели слабее облачных и не всегда справляются с инструментами.'),
-      h('button',{class:'btn wide',onclick:()=>{OC.localModel('stop');active=running='';resetSelection();update('Остановлено');O.bus.emit('meta')}},O.tr('Stop','Остановить'))),{hud:true});
+      h('button',{class:'btn wide',onclick:stop},O.tr('Stop model','Выключить локальную модель'))),{hud:true});
   };
 })();
