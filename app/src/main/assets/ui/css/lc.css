@@ -678,3 +678,10 @@ html:root .news-form>.btn{position:sticky;bottom:0;z-index:2;flex:none;box-shado
   html:root .news-form .news-pick img{display:none}
   html:root .news-form textarea{min-height:84px;height:84px}
 }
+
+/* поиск в настройках */
+html:root .lcs-search{width:100%;box-sizing:border-box;height:46px;padding:0 18px;margin:0 0 12px;border-radius:23px;
+  background:var(--lc-g);border:1px solid var(--lc-gb);box-shadow:var(--lc-sh1);color:var(--lc-t);font:500 15px var(--lc-font);outline:none}
+html:root .lcs-search:focus{border-color:var(--lc-t)}
+html:root .lcs-empty{margin:18px 4px;text-align:center;color:var(--lc-m)}
+html:root .lcs .hide,html:root .lcs-empty.hide{display:none !important}
