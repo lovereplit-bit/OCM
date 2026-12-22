@@ -50,10 +50,11 @@
   },{passive:true});
   O.desktopTeaser=()=>{
     const s=O.sheet('',h('div',{class:'desktop-teaser'},
-      h('img',{src:'desktop.webp',alt:'Liry Code · Desktop'}),
-      h('button',{class:'ibtn','aria-label':O.tr('Close','Закрыть'),onclick:()=>s.close()},O.icon('x')),
-      h('b',null,O.tr('Liry Code is coming to desktop','Скоро на компьютерах')),
-      h('p',null,O.tr('A larger workspace for your projects.','Liry Code на большом экране'))),
+      h('div',{class:'dt-bar'},h('span',null,O.tr('Soon','Скоро')),
+        h('button',{class:'ibtn','aria-label':O.tr('Close','Закрыть'),onclick:()=>s.close()},O.icon('x'))),
+      h('div',{class:'dt-shot'},h('img',{src:'desktop.webp',alt:'Liry Code · Desktop'}),h('i',{'aria-hidden':'true'})),
+      h('b',null,O.tr('Liry Code is coming to desktop','Liry Code скоро на компьютерах')),
+      h('p',null,O.tr('The same agent, a bigger screen.','Тот же агент, только на большом экране.'))),
       {bare:true,onClose:()=>O.store.set('desktopSeen',true)});
     s.box.classList.add('teaser-sheet');
   };

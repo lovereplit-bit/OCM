@@ -25,7 +25,7 @@ bash tests/run.sh      # сквозные тесты в Chromium
 ```
 
 Полная сборка APK идёт в GitHub Actions (`.github/workflows/build.yml`).
-Серверная часть (лента и общий API на Cloudflare Workers) лежит в `cloudflare/hub`, инструкция в `cloudflare/README.md`.
+Серверная часть (лента и общий API на Cloudflare Workers) лежит в `cloudflare/hub`, инструкция в `cloudflare/hub/README.md`.
 
 ## Лицензия
 
