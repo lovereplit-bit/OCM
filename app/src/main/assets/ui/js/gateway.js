@@ -112,7 +112,7 @@ O.openSharedApi=()=>{
     function drawModels(){
       const mine=st.models.filter(m=>m.provider===pid);
       models.replaceChildren(...(mine.length?mine.map(m=>h('div',{class:'lcx-row lcx-line'},
-        h('div',{class:'lcx-main'},h('div',{class:'lcx-title'},m.name),h('div',{class:'lcx-meta'},h('span',{class:'lcx-tag '+(!m.enabled?'':m.available?'ok':'err')},!m.enabled?'Выключена':m.available?'В списке':'Скрыта: нет ответа'))),
+        O.brandIcon&&O.brandIcon(m.model),h('div',{class:'lcx-main'},h('div',{class:'lcx-title'},m.name),h('div',{class:'lcx-meta'},h('span',{class:'lcx-tag '+(!m.enabled?'':m.available?'ok':'err')},!m.enabled?'Выключена':m.available?'В списке':'Скрыта: нет ответа'))),
         h('button',{class:'ibtn s',onclick:()=>save(st.models.filter(x=>x.id!==m.id))},O.icon('trash')))):[h('p',{class:'mut s'},'Модели не выбраны.')]));
     }
     const asList=arr=>arr.map(m=>({provider:m.provider,base:m.base||'',model:m.model,name:m.name,enabled:m.enabled!==false}));

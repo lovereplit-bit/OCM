@@ -94,12 +94,7 @@ O.openModels=()=>{
       }},label)));
   };
   filters();
-  const brand=x=>{
-    const id=x.mid.toLowerCase().split('/').pop();
-    const names={gpt:'openai',o1:'openai',o3:'openai',o4:'openai',claude:'claude',gemini:'gemini',qwen:'qwen',deepseek:'deepseek',mistral:'mistral',llama:'meta',grok:'grok'};
-    const key=Object.keys(names).find(n=>id.startsWith(n));
-    return key?h('img',{class:'brand',alt:'',src:'brands/'+names[key]+'.svg'}):null;
-  };
+  const brand=x=>O.brandIcon(x.mid);
 
   let curEffort=O.store.get('effort','Default');
   const effortTxt=h('span',null,curEffort+' ›');
