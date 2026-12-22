@@ -19,7 +19,8 @@ O.chatInit=root=>{
     const wrap=msgsEl.parentElement;
     if(wrap)wrap.classList.toggle('fog-active',botOn);
   };
-  msgsEl=h('div',{id:'msgs',class:'sel',onscroll:()=>{stick=nearBottom();jumpEl.classList.toggle('hide',stick);syncMsgFade()}});
+  msgsEl=h('div',{id:'msgs',class:'sel',onscroll:onMsgsScroll});
+  watchFinger(msgsEl);
   O.syncMsgFade=syncMsgFade;
   jumpEl=h('button',{id:'jump',class:'hide',onclick:()=>scrollEnd(true)},O.icon('chevD'));
   revEl=h('div',{class:'hide',style:{padding:'0 10px 6px'}});
@@ -59,7 +60,7 @@ O.chatInit=root=>{
     const model=S.model&&O.modelInfo(S.model.providerID,S.model.modelID);
     const image=model?.modalities?.output?.includes('image')||/^(?:пожалуйста,? )?(нарисуй|создай (?:мне )?(?:изображение|картин|фото|логотип)|сгенерируй (?:мне )?(?:изображение|картин|фото|логотип)|draw |generate (?:an? )?(image|photo|picture))/i.test(text.trim());
     if(!busy()||!image){game?.remove();game=null;return}
-    if(!game){game=O.imageGame();msgsEl.append(game);scrollEnd(true)}
+    if(!game){game=O.imageGame();msgsEl.append(game);scrollEnd()}
   };
   bus.on('status',sid=>{if(sid===S.sid)syncGame()});
   bus.on('open',()=>{game?.remove();game=null;syncGame()});
@@ -111,15 +112,32 @@ O.notifyLimit=(title,text)=>{
   try{if(window.OC&&OC.testSound)OC.testSound('quota')}catch(_){}
   try{if(O.native&&O.native.notify)O.native.notify('quota',title||O.tr('Limit Reached','Лимит исчерпан'),text||O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'))}catch(_){}
 };
-const nearBottom=()=>msgsEl.scrollHeight-msgsEl.scrollTop-msgsEl.clientHeight<140;
-const scrollEnd=f=>{requestAnimationFrame(()=>{msgsEl.scrollTop=msgsEl.scrollHeight;if(f){stick=true;jumpEl.classList.add('hide')}if(O.syncMsgFade)O.syncMsgFade()})};
+// Автопрокрутка не спорит с пальцем: любое движение вверх сразу отключает её,
+// включается снова только когда человек сам вернулся вниз (или нажал стрелку).
+let lastTop=0,touching=false,touchY=0;
+const gapBottom=()=>msgsEl.scrollHeight-msgsEl.scrollTop-msgsEl.clientHeight;
+function onMsgsScroll(){
+  const top=msgsEl.scrollTop,gap=gapBottom();
+  if(gap<4)stick=true;else if(top<lastTop-1)stick=false;else if(top>lastTop+1&&gap<80)stick=true;
+  lastTop=top;jumpEl.classList.toggle('hide',stick||gap<80);if(O.syncMsgFade)O.syncMsgFade()}
+function watchFinger(el){
+  el.addEventListener('touchstart',e=>{touching=true;touchY=e.touches[0].clientY},{passive:true});
+  el.addEventListener('touchmove',e=>{const y=e.touches[0].clientY;if(y>touchY+2)stick=false;touchY=y},{passive:true});
+  const end=()=>{touching=false};
+  el.addEventListener('touchend',end,{passive:true});el.addEventListener('touchcancel',end,{passive:true});
+  el.addEventListener('wheel',e=>{if(e.deltaY<0)stick=false},{passive:true})}
+const scrollEnd=f=>{requestAnimationFrame(()=>{if(!f&&(!stick||touching))return;msgsEl.scrollTop=msgsEl.scrollHeight;if(f){stick=true;jumpEl.classList.add('hide')}if(O.syncMsgFade)O.syncMsgFade()})};
 const revisionKey=()=>{const s=cur();return s&&s.revert?s.revert.messageID:''};
 
+let shownSid=null;
 function renderAll(){
+  // перерисовка того же чата (переподключение, синхронизация) не должна уносить читающего вниз
+  const keep=shownSid===S.sid&&!stick&&msgsEl.childElementCount?msgsEl.scrollTop:null;shownSid=S.sid;
   msgsEl.innerHTML='';msgEls.clear();partEls.clear();revKey=revisionKey();
   const list=S.sid?O.visibleMsgs(S.sid):[];
   if(!list.length)showEmpty();else{if(chatRoot)chatRoot.classList.remove('is-empty','chat-launching');const fr=document.createDocumentFragment();list.forEach(m=>{const e=buildMsg(m);fr.append(e)});msgsEl.append(fr)}
-  scrollEnd(true);renderDock();renderStatus();renderRevert();renderTodos();updateSend();updateChips()}
+  if(keep!=null){msgsEl.scrollTop=keep;lastTop=keep}else scrollEnd(true);
+  renderDock();renderStatus();renderRevert();renderTodos();updateSend();updateChips()}
 function showEmpty(){
   if(chatRoot)chatRoot.classList.add('is-empty');
   const wm=h('div',{class:'watermark-box'},h('div',{class:'hub-title'},'Liry Code'));

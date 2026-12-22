@@ -166,6 +166,22 @@ try:
     chk('line says the photo was viewed','росмотрела фото' in turn['text'])
     chk('empty steps take no space',turn['hidden']>=5)
 
+    # 9c. Прокрутка вверх во время работы агента с первого раза: новые кусочки ответа не тянут вниз
+    pg.evaluate("""()=>{__push({type:'session.status',properties:{sessionID:OCM.S.sid,status:{type:'busy'}}});
+      const long=Array.from({length:60},(_,i)=>'строка '+i).join('\\n\\n');
+      __push({type:'message.part.updated',properties:{part:{id:'prt_long',sessionID:OCM.S.sid,messageID:'msg_zz7',type:'text',text:long}}});}""")
+    pg.wait_for_timeout(700)
+    before=pg.evaluate("()=>{const m=document.querySelector('#msgs');m.scrollTop=m.scrollHeight;return m.scrollTop}")
+    pg.wait_for_timeout(200)
+    pg.evaluate("()=>{const m=document.querySelector('#msgs');m.scrollTop-=60}")  # чуть-чуть вверх, меньше старого порога 140px
+    pg.wait_for_timeout(150)
+    for i in range(4):
+      pg.evaluate("i=>__push({type:'message.part.updated',properties:{part:{id:'prt_more'+i,sessionID:OCM.S.sid,messageID:'msg_zz7',type:'text',text:'ещё '+i}}})",i)
+      pg.wait_for_timeout(200)
+    after=pg.evaluate("document.querySelector('#msgs').scrollTop")
+    chk('small scroll up is not undone by new output',before>100 and abs(after-(before-60))<4)
+    pg.evaluate("__push({type:'session.status',properties:{sessionID:OCM.S.sid,status:{type:'idle'}}})")
+
     # 10b. Подписку Go не продаём и не показываем, входа в аккаунт нет; бесплатные модели Zen остаются
     pg.evaluate("OCM.store.set('onlyFreeModels',false)")
     close_sheets(pg); pg.evaluate("OCM.openModels()"); pg.wait_for_timeout(900)
