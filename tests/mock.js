@@ -74,7 +74,12 @@ window.OC={
  resetInstall(){window.__resetInstall=1;OCEvent('install',{pct:30});setTimeout(()=>OCEvent('install',{done:true}),20)},
  start(){setTimeout(()=>OCEvent('ready',{}),10)},restartServer(){window.__restarted=1},resetConfig(){window.__resetConfig=1},minimize(){},grant(k){window.__granted=k},setFlag(k,v){(window.__flags=window.__flags||{})[k]=v},testSound(){},notify(k,t,m){(window.__notified=window.__notified||[]).push([k,t,m])},setVoiceChatActive(v){window.__voiceChatActive=!!v},
  http(id,m,p,b){const delay=(window.__httpDelayFor&&window.__httpDelayFor(m,p))||4;setTimeout(()=>{try{OCEvent('http',{id,status:200,ct:'application/json',body:JSON.stringify(route(m,p,b))})}catch(e){OCEvent('http',{id,status:500,ct:'text/plain',body:String(e)})}},delay)},
- extHttp(id,m,u,h,b){const hub=/^https:\/\/hub\.test(\/.*)$/.exec(u);
+ extHttp(id,m,u,h,b){const hfm=/^https:\/\/huggingface\.co\/api\/models(.*)$/.exec(u);
+  if(hfm){const sha='a'.repeat(64);const out=/\/tree\/main$/.test(hfm[1])
+     ?[{type:'file',path:'model-q4_k_m.gguf',size:900*1048576,lfs:{oid:sha,size:900*1048576}},{type:'file',path:'model-q8_0.gguf',size:9000*1048576,lfs:{oid:sha,size:9000*1048576}},{type:'file',path:'README.md',size:10}]
+     :[{id:'author/Found-Model-GGUF',downloads:42}];
+   setTimeout(()=>OCEvent('exthttp',{id,ok:true,status:200,ct:'application/json',body:JSON.stringify(out)}),6);return}
+  const hub=/^https:\/\/hub\.test(\/.*)$/.exec(u);
   if(hub){const H=window.__hub=window.__hub||{keys:[],models:[{id:'groq/llama-3.3-70b-versatile',provider:'groq',model:'llama-3.3-70b-versatile',base:'',name:'Llama 3.3 70B',enabled:true,available:true}]};
    window.__hubCalls=(window.__hubCalls||[]).concat([m+' '+hub[1]]);
    const P=hub[1],body=b?JSON.parse(b):{};let out={status:200},code=200;
