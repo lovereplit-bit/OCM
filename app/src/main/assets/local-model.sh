@@ -75,7 +75,7 @@ echo "STEP|Запускаю модель"
 tar xzf llama-b13559.tar.gz
 export LD_LIBRARY_PATH="$PWD/llama-b13559"
 # Wait for the model itself, not just for the HTTP socket to be bound.
-llama-b13559/llama-server -m "$model" --host 127.0.0.1 --port 18592 --alias "$alias_name" --api-key "$2" -c 8192 -t 3 -np 1 --jinja &
+llama-b13559/llama-server -m "$model" --host 127.0.0.1 --port 18592 --alias "$alias_name" --api-key "$2" -c 16384 -t 3 -np 1 --jinja &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
 for ((i=0;i<180;i++)); do

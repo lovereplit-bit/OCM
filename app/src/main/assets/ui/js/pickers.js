@@ -202,7 +202,7 @@ O.openModels=()=>{
 
 O.openAllModelsCatalog=()=>O.openModels();
 
-O.openAgents=()=>{const ags=O.primaryAgents();
+O.openAgents=()=>{const ags=O.primaryAgents().filter(a=>a.name!=='liry-local');
   const card=h('div',{class:'group-card'},ags.map(a=>h('button',{class:'model-row',onclick:()=>{O.setAgent(a.name);s.close()}},
     h('div',{class:'model-row-left'},
       h('span',{class:'model-row-title'},a.name.charAt(0).toUpperCase()+a.name.slice(1)),

@@ -401,6 +401,34 @@ object Runtime {
         return out.toString().trim()
     }
 
+    /** Промпт Лири вместо стандартного промпта ядра. Свой промпт пользователя не заменяется. */
+    fun applyLiryAgents(c: Context, uid: String) {
+        try {
+            val file = File(home(c, uid), ".config/opencode/opencode.json")
+            val json = org.json.JSONObject(if (file.exists()) file.readText().ifBlank { "{}" } else "{}")
+            fun asset(name: String) = c.assets.open(name).bufferedReader().use { it.readText() }
+            val main = asset("liry-prompt.txt")
+            val agents = json.optJSONObject("agent") ?: org.json.JSONObject()
+            fun setPrompt(name: String, text: String): org.json.JSONObject {
+                val a = agents.optJSONObject(name) ?: org.json.JSONObject()
+                val old = a.optString("prompt")
+                if (old.isEmpty() || old.startsWith("<!-- liry-prompt -->")) a.put("prompt", text)
+                agents.put(name, a)
+                return a
+            }
+            setPrompt("build", main)
+            setPrompt("plan", main)
+            // Лёгкий агент для моделей на телефоне: короткий промпт и только основные инструменты.
+            val tools = org.json.JSONObject().put("*", false)
+            listOf("read", "write", "edit", "bash", "glob", "grep").forEach { tools.put(it, true) }
+            setPrompt("liry-local", asset("liry-local-prompt.txt")).put("mode", "primary")
+                .put("description", "Для моделей на телефоне").put("tools", tools)
+            json.put("agent", agents)
+            file.parentFile?.mkdirs()
+            file.writeText(json.toString(2))
+        } catch (_: Exception) {}
+    }
+
     fun sanitizeConfig(c: Context, uid: String, forceReset: Boolean = false) {
         try {
             val home = home(c, uid)
@@ -501,6 +529,7 @@ object Runtime {
     fun ensureDefaults(c: Context, uid: String) {
         try {
             sanitizeConfig(c, uid)
+            applyLiryAgents(c, uid)
             val root = rootfs(c)
             val home = home(c, uid)
             val cfg = File(home, ".config/opencode").apply { mkdirs() }
