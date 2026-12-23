@@ -3,7 +3,7 @@ const O=window.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
 let msgsEl,dockEl,popEl,ta,sendBtn,agentChip,modelChip,varChip,attsEl,jumpEl,statusEl,todoEl,revEl,fileIn,nokeyEl,comp,projChip,vcsChip,projTxt,vcsTxt,footerPrompt,chatRoot;
 const onDevice=()=>S.model&&S.model.providerID==='liry-device';
 const sendAgent=()=>onDevice()&&S.agent==='build'&&S.agents.some(a=>a.name==='liry-local')?'liry-local':S.agent;
-const selfCheck=()=>O.store.get('selfCheck',true)&&S.agent==='build'?'Self-check is on: after finishing a task that changed files, test the result yourself, fix the bugs you find, then make one round of improvements within the scope of the request before answering.':'';
+const selfCheck=()=>!O.voiceChatActive&&O.store.get('selfCheck',true)&&S.agent==='build'?'Self-check is on: after finishing a task that changed files, test the result yourself, fix the bugs you find, then make one round of improvements within the scope of the request before answering.':'';
 const msgEls=new Map(),partEls=new Map(),open=new Set(),timers=new Map();
 let atts=[],pathAtts=[],mentions=[],stick=true,revKey='',trail=[],lastModelKey='',wdNudges=0,attSeq=0;
 O.rel=p=>{p=String(p||'');return S.dir&&p.startsWith(S.dir+'/')?p.slice(S.dir.length+1):p};
@@ -1126,6 +1126,7 @@ async function onSend(opts){
     const sc=(S.commands||[]).find(c=>c.name===cm[1]);
     if(sc){if(!S.model)return O.openConnect();clear();try{const sid=await sess();api('POST','/session/'+sid+'/command',{command:sc.name,arguments:cm[2]||'',agent:S.agent,model:modelStr()},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}}
 
+  if(!S.up&&!(O.native.state()||{}).ready){O.toast(O.tr('The local server is still starting. Your message is kept.','Локальный сервер ещё запускается. Сообщение сохранено в поле ввода.'),4000);return false}
   if(!S.model){O.toast('Подключите провайдера, чтобы выбрать модель');O.openConnect();return false}
   if(!O.modelOnline({pid:S.model.providerID,mid:S.model.modelID})){
     O.toast(O.tr('This model is offline. Select another one.','Модель недоступна. Выберите другую.'));
@@ -1151,7 +1152,7 @@ async function onSend(opts){
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));bus.emit('msg',sid,m);scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:voiceVariant()||S.variant||undefined,system:onDevice()?undefined:[selfCheck(),'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?undefined:[selfCheck(),'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
     return true;
   }catch(e){
     const s=O.msgs(S.sid);s.list=s.list.filter(x=>x.info.id!==mid);s.idx.delete(mid);const el=msgEls.get(mid);if(el){el.remove();msgEls.delete(mid)}
@@ -1172,7 +1173,7 @@ function voiceVariant(){
   const mi=O.modelInfo(S.model.providerID,S.model.modelID);
   const vs=mi&&mi.variants?Object.keys(mi.variants):[];
   if(!vs.length)return null;
-  for(const k of ['none','minimal','off','low','instant','fast'])if(vs.includes(k))return k;
+  for(const k of ['none','off','minimal','low','instant','fast','light','small'])if(vs.includes(k))return k;
   return null;
 }
 async function sendVoice(text){

@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
  */
 object Net {
     private val http = OkHttpClient.Builder()
+        .proxy(java.net.Proxy.NO_PROXY) // локальный сервер: прокси VPN не должен перехватывать 127.0.0.1
         .connectTimeout(5, TimeUnit.SECONDS).readTimeout(15, TimeUnit.MINUTES).writeTimeout(60, TimeUnit.SECONDS).build()
     private val extHttp = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)

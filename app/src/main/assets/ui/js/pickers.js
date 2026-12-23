@@ -20,7 +20,7 @@ O.openSessions=()=>{
   const pc=h('div',{class:'lcd-prof'},ava,h('div',{class:'lcd-pt'},nameEl,h('span',null,O.tr('Profile','Профиль'))),gear);
   if(O.attachAdminGesture)O.attachAdminGesture(pc);
   bus.on('profile',()=>{drawAva();const p2=O.profile&&O.profile();if(p2)nameEl.textContent=p2.name||'Liry'});
-  const s=O.sheet('',h('div',{class:'lcd'},h('div',{class:'lcd-row'},srch,plus),list,pc),{drawer:true,bare:true});
+  const s=O.sheet('',h('div',{class:'lcd'},h('div',{class:'lcd-row'},srch,plus),h('button',{class:'lcd-it lcd-pj',onclick:()=>{s.close();O.openProjects()}},O.icon('folder'),h('span',{class:'lcd-t'},O.tr('Projects','Проекты'))),list,pc),{drawer:true,bare:true});
   const busyCheck=id=>O.isSessionBusy?O.isSessionBusy(id):!!(S.status[id]&&S.status[id].type!=='idle');
   const unreadCheck=id=>O.hasUnreadMessages?O.hasUnreadMessages(id):Number((S.unread&&S.unread[id])||0);
   const dayKey=t=>{const d=new Date(t),n=new Date(),a=new Date(n.getFullYear(),n.getMonth(),n.getDate()).getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),diff=Math.round((a-b)/864e5);return diff<=0?0:diff===1?1:2};
@@ -663,7 +663,7 @@ O.openThemes=()=>{
      ['aura','cpu',O.tr('Live background','Живой фон'),O.tr('Soft gray shape while the agent works','Серая масса, пока агент работает')]
     ].forEach(([k,ic,t,sub])=>fx.append(O.toggleRow(ic,t,sub,S.opts[k]!==false,v=>{S.opts[k]=v;O.saveOpts()})));
     fx.children[0].after(h('label',{class:'lc-range'},O.tr('Opacity','Плотность стекла'),
-      h('input',{type:'range',min:22,max:95,value:S.opts.frost||62,oninput:e=>{S.opts.frost=+e.target.value;O.applyAppearance()},onchange:()=>O.saveOpts()})));
+      h('input',{type:'range',min:78,max:98,value:Math.max(78,S.opts.frost||90),oninput:e=>{S.opts.frost=+e.target.value;O.applyAppearance()},onchange:()=>O.saveOpts()})));
     box.append(fx);
 
     box.append(h('div',{class:'grp'},O.tr('Accent Color','Акцентный цвет')));

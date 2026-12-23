@@ -31,11 +31,26 @@ fetch() { # файл, адрес, sha256, что это
     mv "$1.part" "$1"
   fi
 }
+# Если установка пакетов когда-то оборвалась (приложение закрыли), dpkg сначала надо доделать,
+# иначе apt отказывается работать с кодом 100.
+apt_repair() {
+  dpkg --force-confold --force-confdef --configure -a || true
+  apt-get -y -o Dpkg::Options::=--force-confold -f install || true
+}
+apt_install() {
+  export DEBIAN_FRONTEND=noninteractive
+  apt_repair
+  apt-get update
+  apt_repair
+  if ! apt-get install -y --no-install-recommends "$@"; then
+    echo "STEP|Чиню прерванную установку и пробую ещё раз"
+    apt_repair
+    apt-get install -y --no-install-recommends "$@"
+  fi
+}
 build_sd() {
   echo "STEP|Устанавливаю инструменты сборки (несколько минут)"
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update
-  apt-get install -y --no-install-recommends build-essential cmake
+  apt_install build-essential cmake
   echo "STEP|Скачиваю исходники генератора картинок"
   if [ ! -d sd/.git ]; then git init sd; fi
   git -C sd fetch --depth 1 https://github.com/leejet/stable-diffusion.cpp.git f5917dd27b6297f65683d1d8aaabf1990dc21e60

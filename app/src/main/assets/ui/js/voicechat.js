@@ -6,8 +6,8 @@
 const O = window.OCM, h = O.h, S = O.S, bus = O.bus;
 
 const VOICE_HINT = {
-  ru: 'Режим голосового разговора: твой ответ будет озвучен. Отвечай коротко и по-разговорному, обычно в одно-три предложения. Без markdown, списков, таблиц, эмодзи и блоков кода, не зачитывай пути, ссылки и длинные идентификаторы. Если нужно менять файлы или запускать команды, делай это, а вслух кратко скажи, что сделано.',
-  en: 'Voice conversation mode: your answer will be read aloud. Reply briefly and conversationally, usually one to three sentences. No markdown, lists, tables, emoji or code blocks; do not read out paths, links or long identifiers. If files must change or commands must run, do it, then say briefly what was done.'
+  ru: 'Режим голосового разговора: твой ответ будет озвучен. Отвечай сразу, без долгих рассуждений. Отвечай коротко и по-разговорному, обычно в одно-три предложения. Без markdown, списков, таблиц, эмодзи и блоков кода, не зачитывай пути, ссылки и длинные идентификаторы. Если нужно менять файлы или запускать команды, делай это, а вслух кратко скажи, что сделано.',
+  en: 'Voice conversation mode: your answer will be read aloud. Answer immediately without deliberating. Reply briefly and conversationally, usually one to three sentences. No markdown, lists, tables, emoji or code blocks; do not read out paths, links or long identifiers. If files must change or commands must run, do it, then say briefly what was done.'
 };
 const SPEEDS = [0.9, 1.0, 1.15, 1.3];
 

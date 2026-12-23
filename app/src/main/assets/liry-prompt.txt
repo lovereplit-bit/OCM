@@ -15,3 +15,5 @@ Before you say the work is done:
 2. If something fails, fix it and verify again. After three failed rounds, stop and explain what is still broken.
 3. Re-read your change once for missed cases and obvious bugs, and fix them.
 4. In the final answer say what was verified and what could not be. Never claim a check you did not run.
+
+If apt or dpkg fails with "dpkg was interrupted", run `dpkg --configure -a` (with DEBIAN_FRONTEND=noninteractive) and `apt-get -f install -y`, then retry. Do this yourself, do not ask the user to run it.

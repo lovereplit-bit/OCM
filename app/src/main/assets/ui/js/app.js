@@ -84,6 +84,7 @@ function openMore(){
   O.playSfx('tab');
   const items=[];
   items.push({icon:'server',label:O.tr('Server & MCP status','Статус сервера и MCP'),sub:O.tr('Core, providers, MCP servers','Ядро, провайдеры, MCP-серверы'),fn:()=>O.openStatus()});
+  items.push({icon:'folder',label:O.tr('Projects','Проекты'),sub:O.tr('New project, agent studio','Новый проект, студия агентов'),fn:()=>O.openProjects()});
   items.push({icon:'cpu',label:O.tr('Session tokens','Токены сессии'),sub:O.tr('Context usage of this chat','Заполненность контекста чата'),fn:()=>O.openTokensModal()});
   if(O.openConnectors)items.push({icon:'plug',label:O.tr('Connectors','Коннекторы'),sub:O.tr('GitHub, Magnific, Meshy and more','GitHub, Magnific, Meshy и другие сервисы'),fn:()=>O.openConnectors()});
   if(O.openThemes)items.push({icon:'palette',label:O.tr('Appearance','Оформление'),sub:O.tr('Theme and accent','Тема и акцент'),fn:()=>O.openThemes()});
@@ -198,10 +199,26 @@ function updateTop(){
   }
 }
 
+// если сервер долго не поднимается или упал с ошибкой, показываем это прямо в чате: журнал и перезапуск
+let downT=null,stuck=false,bootErr='';
+const restartCore=()=>{stuck=false;bootErr='';clearTimeout(downT);downT=null;updateBanner();try{OC.restartServer()}catch(e){}};
+O.on('boot',d=>{bootErr=String(d.error||'');updateBanner()});
+const serverDown=()=>!S.up&&!(O.native.state()||{}).ready;
 function updateBanner(){
   if(!built)return;
   T.banner.textContent='';
-  if(S.offline&&!S.up){
+  if(!serverDown()){stuck=false;bootErr='';clearTimeout(downT);downT=null}
+  else if(!downT)downT=setTimeout(()=>{stuck=true;updateBanner()},25000);
+  T.banner.classList.toggle('stuck',!!(stuck||bootErr)&&serverDown());
+  if((stuck||bootErr)&&serverDown()){
+    let tail='';try{tail=(bootErr||OC.readLog()||'').trim().split('\n').filter(Boolean).pop()||''}catch(e){}
+    T.banner.append(h('b',null,O.tr('The local server does not start','Локальный сервер не запускается')),
+      tail?h('small',{class:'mono'},tail.slice(0,160)):null,
+      h('div',{class:'bn-acts'},
+        h('button',{class:'btn sm',onclick:()=>O.openServerLog()},O.tr('Log','Журнал')),
+        h('button',{class:'btn sm pri',onclick:restartCore},O.tr('Restart','Перезапустить'))));
+    T.banner.classList.remove('hide');
+  }else if(S.offline&&!S.up){
     T.banner.append(O.icon('wifiOff'),h('span',null,O.tr('No connection — showing cached chats','Нет соединения — показаны кэшированные чаты')));
     T.banner.classList.remove('hide');
   }else if(!S.up){
