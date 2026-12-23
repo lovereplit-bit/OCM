@@ -94,10 +94,11 @@ O.openVoiceSettings=()=>{
   O.sheet(O.tr('Voice','Голос'),card,{onClose:unsubscribe});
 };
 
+O.openServerLog=openServerLog;
 function openServerLog(){
   let text='';
   try{text=(window.OC&&OC.readLog?OC.readLog():'')||''}catch(e){}
-  O.sheet(O.tr('Server log','Лог сервера'),h('pre',{class:'mono',style:{fontSize:'11px',whiteSpace:'pre-wrap',userSelect:'text',WebkitUserSelect:'text',maxHeight:'60vh',overflow:'auto'}},text||'—'));
+  O.sheet(O.tr('Server log','Лог сервера'),h('div',null,h('button',{class:'btn wide',onclick:()=>{try{OC.copy(text)}catch(e){navigator.clipboard&&navigator.clipboard.writeText(text)}O.toast(O.tr('Copied','Скопировано'))}},O.icon('copy'),O.tr('Copy the log','Скопировать лог')),h('pre',{class:'mono',style:{fontSize:'11px',whiteSpace:'pre-wrap',userSelect:'text',WebkitUserSelect:'text',maxHeight:'60vh',overflow:'auto'}},text||'—')));
 }
 
 function openErrLog(){

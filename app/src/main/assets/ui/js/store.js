@@ -69,7 +69,7 @@ O.applyAppearance=()=>{
   root.style.setProperty('--fs',((S.opts&&S.opts.fs)||14)+'px');
   const raw=parseHex(O.resolveAccentHex())||{r:161,g:161,b:170,hex:'#a1a1aa'};
   const lum=relLum(raw);
-  root.style.setProperty('--frost',String((S.opts.frost||62)/100));
+  root.style.setProperty('--frost',String(Math.max(78,S.opts.frost||90)/100));
   const custom=S.opts.accent!=='auto';
   root.style.setProperty('--lc-pr',custom?raw.hex:'');
   root.style.setProperty('--lc-op',custom?(lum>.179?'#08080a':'#fff'):'');

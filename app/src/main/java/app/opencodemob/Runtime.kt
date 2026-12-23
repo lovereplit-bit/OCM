@@ -275,7 +275,7 @@ object Runtime {
         if (!ServerState.ready || ServerState.port <= 0) return
         kotlin.concurrent.thread(isDaemon = true) {
             try {
-                val con = URL("http://127.0.0.1:${ServerState.port}/instance/dispose").openConnection() as HttpURLConnection
+                val con = URL("http://127.0.0.1:${ServerState.port}/instance/dispose").openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection
                 con.requestMethod = "POST"
                 con.connectTimeout = 2500
                 con.readTimeout = 4000
@@ -287,7 +287,7 @@ object Runtime {
                 con.disconnect()
 
                 // Warm up provider registry right away so SessionPrompt.getModel sees new models
-                val warm = URL("http://127.0.0.1:${ServerState.port}/config/providers").openConnection() as HttpURLConnection
+                val warm = URL("http://127.0.0.1:${ServerState.port}/config/providers").openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection
                 warm.connectTimeout = 2500
                 warm.readTimeout = 5000
                 warm.setRequestProperty("Authorization", basic(ServerState.password))
@@ -401,6 +401,24 @@ object Runtime {
         return out.toString().trim()
     }
 
+    /** Запасной запуск: убирает наши агенты из настроек, если ядро с ними не поднялось. */
+    fun removeLiryAgents(c: Context, uid: String) {
+        try {
+            val file = File(home(c, uid), ".config/opencode/opencode.json")
+            val json = org.json.JSONObject(file.readText().ifBlank { "{}" })
+            val agents = json.optJSONObject("agent") ?: return
+            agents.keys().asSequence().toList().forEach { name ->
+                val a = agents.optJSONObject(name) ?: return@forEach
+                if (a.optString("prompt").startsWith("<!-- liry-prompt -->")) {
+                    a.remove("prompt")
+                    if (name.startsWith("liry-") || a.length() == 0) agents.remove(name)
+                }
+            }
+            if (agents.length() == 0) json.remove("agent")
+            file.writeText(json.toString(2))
+        } catch (_: Exception) {}
+    }
+
     /** Промпт Лири вместо стандартного промпта ядра. Свой промпт пользователя не заменяется. */
     fun applyLiryAgents(c: Context, uid: String) {
         try {
@@ -423,6 +441,18 @@ object Runtime {
             listOf("read", "write", "edit", "bash", "glob", "grep").forEach { tools.put(it, true) }
             setPrompt("liry-local", asset("liry-local-prompt.txt")).put("mode", "primary")
                 .put("description", "Для моделей на телефоне").put("tools", tools)
+            // Студия: ведущий агент и пять исполнителей для игр, карт и 3D.
+            setPrompt("liry-studio", asset("studio-prompt.txt")).put("mode", "primary").put("description", "Студия: команда агентов для игр и карт")
+            listOf(
+                "liry-modeler" to "Makes 3D models with headless Blender Python scripts and exports glTF. Original work only.",
+                "liry-level" to "Designs maps and places objects: layout files, coordinates, scale, navigation.",
+                "liry-physics" to "Implements collisions, movement and physics, and verifies them with small tests.",
+                "liry-code" to "Writes game logic, UI and build scripts.",
+                "liry-tester" to "Runs the project, checks results against the plan and reports concrete bugs with fixes."
+            ).forEach { (name, role) ->
+                setPrompt(name, "<!-- liry-prompt -->\nYou are a member of the Liry Code studio. Your role: $role Do only the task you were given, then report briefly what files you changed and what is still wrong.")
+                    .put("mode", "subagent").put("description", role)
+            }
             json.put("agent", agents)
             file.parentFile?.mkdirs()
             file.writeText(json.toString(2))
@@ -526,10 +556,10 @@ object Runtime {
         return changed
     }
 
-    fun ensureDefaults(c: Context, uid: String) {
+    fun ensureDefaults(c: Context, uid: String, plain: Boolean = false) {
         try {
             sanitizeConfig(c, uid)
-            applyLiryAgents(c, uid)
+            if (plain) removeLiryAgents(c, uid) else applyLiryAgents(c, uid)
             val root = rootfs(c)
             val home = home(c, uid)
             val cfg = File(home, ".config/opencode").apply { mkdirs() }
@@ -877,9 +907,9 @@ For example:
         if (activeServerProc === p) activeServerProc = null
     }
 
-    fun startServer(c: Context, uid: String, port: Int, password: String, noSeccomp: Boolean): Process {
+    fun startServer(c: Context, uid: String, port: Int, password: String, noSeccomp: Boolean, plain: Boolean = false): Process {
         stopActiveServer()
-        ensureDefaults(c, uid)
+        ensureDefaults(c, uid, plain)
         updateDns(c)
         val lib = c.applicationInfo.nativeLibraryDir
         val ptmp = File(c.filesDir, "proot-tmp").apply { mkdirs() }
@@ -916,7 +946,7 @@ For example:
         while (System.currentTimeMillis() < end) {
             if (proc != null && !proc.isAlive) return false
             try {
-                val con = URL("http://127.0.0.1:$port/global/health").openConnection() as HttpURLConnection
+                val con = URL("http://127.0.0.1:$port/global/health").openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection
                 con.connectTimeout = 800; con.readTimeout = 1500
                 con.setRequestProperty("Authorization", basic(password))
                 val code = con.responseCode

@@ -104,7 +104,7 @@ function start(){
         }},O.icon('refresh'),'Сбросить конфигурацию и перезапустить')
       );
     }
-  },4000);
+  },12000);
 }
 function next(){const st=O.native.state(),p=st.perms||{};
   if(!O.store.get('permsSeen')&&!(p.notifications&&p.microphone&&p.files&&p.battery&&p.install))return perms();

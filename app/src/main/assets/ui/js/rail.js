@@ -15,8 +15,10 @@
     const el = cur; if (!el || !el.isConnected) return;
     const vh = el.clientHeight, sh = el.scrollHeight;
     if (sh <= vh + 4) { rail.classList.remove('on'); return; }
-    const r = el.getBoundingClientRect();
-    const top = Math.max(r.top, 0) + 14, bottom = Math.min(r.bottom, innerHeight) - 14;
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    // отступы контейнера уходят под шапку и панель ввода: ползунок туда не заезжает
+    const top = Math.max(r.top + (parseFloat(cs.paddingTop) || 0), 0) + 6;
+    const bottom = Math.min(r.bottom - (parseFloat(cs.paddingBottom) || 0), innerHeight) - 6;
     const track = Math.max(40, bottom - top);
     const th = Math.max(34, Math.min(track, track * vh / sh));
     const p = Math.min(1, Math.max(0, el.scrollTop / (sh - vh)));
