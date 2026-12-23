@@ -2,6 +2,21 @@
 <h1 align="center">Liry Code</h1>
 <p align="center">ИИ-агент для программирования на Android. Чат с Лири, терминал, файлы, голос и локальное Linux-окружение — прямо на телефоне.</p>
 
+## Liry Code 2.5 redesign
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/lovereplit-bit/OCM/main/docs/2.5/Liry-Code-2.5.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/2.5/Liry-Code-2.5.jpg">
+      <img src="docs/2.5/Liry-Code-2.5.webp" width="720" alt="From OpenCode Mobile to Liry Code 2.5 — redesigned chat, live activity, voice and themes">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/lovereplit-bit/OCM/main/docs/2.5/Liry-Code-2.5.mp4"><strong>Скачать видео с русской озвучкой</strong></a> · 43 секунды · 1080p · MP4
+</p>
+
 ## Возможности
 
 - **Чат с агентом.** Агент читает и правит файлы, запускает команды и тесты. Ход работы виден в окне «Что делает Лири».
