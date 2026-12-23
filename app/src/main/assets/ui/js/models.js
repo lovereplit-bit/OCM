@@ -17,10 +17,10 @@
     ['bartowski/Phi-3.5-mini-instruct-GGUF','Phi 3.5 mini',2400,'text','рассуждения'],
     ['second-state/stable-diffusion-v1-5-GGUF','Stable Diffusion 1.5',1567,'image','картинки']
   ];
-  const nameOf=id=>{const m=/^(?:hf|sdhf):([^:]+):([^:]+):/.exec(id);return m?m[2].replace(/\.gguf$/i,''):id};
+  const nameOf=id=>{const m=/^(?:hf|sdhf):([^:]+):([^:]+):/.exec(id);return m?m[2].replace(/\.(gguf|safetensors)$/i,''):id};
   const aliasOf=id=>nameOf(id);
   const mine=()=>O.store.get('local_models',[]);
-  const remember=(id,title,mb,kind)=>{const old=mine().find(x=>x.id===id);O.store.set('local_models',[{id,title,mb,kind,done:!!old?.done},...mine().filter(x=>x.id!==id)].slice(0,12))};
+  const remember=(id,title,mb,kind)=>{const old=mine().find(x=>x.id===id);O.store.set('local_models',[{id,title,mb,kind,done:!!old?.done,started:!!old?.started},...mine().filter(x=>x.id!==id)].slice(0,12))};
   const markDone=id=>O.store.set('local_models',mine().map(x=>x.id===id?{...x,done:true}:x));
   let running='', label='', active='';
   // Ход загрузки: что качается, сколько МБ из скольких и с какой скоростью.
@@ -65,7 +65,7 @@
         models:{[alias]:{name:title,tool_call:true,limit:{context:8192,output:2048},cost:{input:0,output:0}}}},d.key);
       if(running!==d.id)return;
       if(!result.loaded)throw Error('Модель загружена. Перезапустите сервер и откройте её снова.');
-      O.setModel('liry-device',alias);update(title+' · на телефоне');O.toast(label);
+      O.store.set('local_last',d.id);O.setModel('liry-device',alias);update(title+' · на телефоне');O.toast(label);
     }catch(e){update(e.message)}
   });
 
@@ -76,17 +76,71 @@
   }
   const SAFE=/^[A-Za-z0-9._-]{1,120}$/;
   /** GGUF-файлы репозитория с размером и контрольной суммой. */
-  async function files(repo){
+  async function files(repo,kind){
+    const ext=kind==='image'?/\.(gguf|safetensors)$/i:/\.gguf$/i;
     const list=await hf('/api/models/'+repo+'/tree/main');
-    return (Array.isArray(list)?list:[]).filter(f=>f.type==='file'&&SAFE.test(f.path)&&/\.gguf$/i.test(f.path)&&!/mmproj|-of-\d{5}/i.test(f.path)&&/^[0-9a-f]{64}$/.test(f.lfs?.oid||''))
+    return (Array.isArray(list)?list:[]).filter(f=>f.type==='file'&&SAFE.test(f.path)&&ext.test(f.path)&&!(kind==='image'&&/(^|[-_.])(vae|lora|unet|clip|t5xxl|text_encoder)([-_.]|$)/i.test(f.path))&&!/mmproj|-of-\d{5}/i.test(f.path)&&/^[0-9a-f]{64}$/.test(f.lfs?.oid||''))
       .map(f=>({file:f.path,sha:f.lfs.oid,mb:Math.round((f.lfs.size||f.size)/1048576)})).sort((a,b)=>a.mb-b.mb);
   }
 
   function start(id,title,mb,kind){
-    remember(id,title,mb,kind);running=id;active='';resetSelection();label='';
+    remember(id,title,mb,kind);O.store.set('local_models',mine().map(x=>x.id===id?{...x,started:true}:x));running=id;active='';resetSelection();label='';
     prog={name:title,what:'Подготовка…'};paintAll();if(redraw)redraw();OC.localModel(id);
     document.querySelector('.local-prog')?.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
+  // Ссылка на Hugging Face: репозиторий или конкретный файл.
+  O.parseModelLink=t=>{t=String(t||'').trim().replace(/[?#].*$/,'').replace(/\/+$/,'');
+    const m=/^(?:https?:\/\/)?(?:www\.)?huggingface\.co\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)(?:\/(?:blob|resolve|tree)\/main(?:\/([A-Za-z0-9._-]+))?)?$/i.exec(t)
+      ||/^([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)$/.exec(t);
+    return m?{repo:m[1],file:m[2]||''}:null};
+  async function addByLink(text){
+    const link=O.parseModelLink(text);
+    if(!link)return O.toast('Это не ссылка на модель Hugging Face');
+    try{
+      const info=await hf('/api/models/'+link.repo), tree=await hf('/api/models/'+link.repo+'/tree/main');
+      const names=(Array.isArray(tree)?tree:[]).map(f=>f.path);
+      const image=info.pipeline_tag==='text-to-image'||(info.tags||[]).some(x=>/stable-diffusion|text-to-image/i.test(x))
+        ||(!names.includes('config.json')&&!names.some(n=>/\.gguf$/i.test(n))&&names.some(n=>/\.safetensors$/i.test(n)));
+      const kind=image?'image':'text';
+      let found=await files(link.repo,kind);
+      if(link.file)found=found.filter(f=>f.file===link.file);
+      const big=found.length;found=found.filter(f=>f.mb<=4000);
+      if(!found.length&&big)return O.toast('Файлы модели больше 4 ГБ — телефон их не потянет');
+      if(!found.length)return O.toast(image?'В репозитории нет файла модели (.gguf или .safetensors)':'Для текстовой модели нужен репозиторий с файлами .gguf');
+      const take=async f=>{
+        const id=(image?'sdhf':'hf')+':'+link.repo+':'+f.file+':'+f.sha, title=f.file.replace(/\.(gguf|safetensors)$/i,'');
+        remember(id,title,f.mb,kind);if(redraw)redraw(kind);
+        await confirmStart(id,title,f.mb,kind);
+      };
+      if(found.length===1)return take(found[0]);
+      const sh=O.sheet(link.repo.split('/')[1],h('div',{class:'lcx-page'},h('p',{class:'mut s'},'Какой файл добавить?'),
+        ...found.map(f=>O.listRow('download',f.file,f.mb+' МБ',O.icon('chevR'),()=>{sh.close();take(f)}))),{hud:true});
+    }catch(e){O.toast(e.message)}
+  }
+  // Офлайн: без сети включаем последнюю скачанную модель, с сетью возвращаем прежнюю.
+  let before=null, warned=false, wasOnline=true;
+  function offlineCheck(){
+    if(!O.store.get('offlineAuto',true))return;
+    const online=O.native.isOnline(), cur=O.S.model;
+    if(online){
+      warned=false;
+      if(before){O.setModel(before.providerID,before.modelID);before=null;O.toast('Сеть есть — вернула прежнюю модель')}
+      return;
+    }
+    if(running||(active&&cur?.providerID==='liry-device'))return;
+    const ready=mine().filter(x=>x.done&&x.kind==='text');
+    const m=ready.find(x=>x.id===O.store.get('local_last'))||ready[0];
+    if(!m){if(!warned){warned=true;O.toast('Нет сети. Скачайте модель в «Локальные модели», чтобы Лири работала офлайн')}return}
+    if(cur&&cur.providerID!=='liry-device')before={...cur};
+    if(active)return O.setModel('liry-device',active);
+    O.toast('Нет сети — запускаю модель на телефоне');start(m.id,m.title,m.mb,m.kind);
+  }
+  O.offlineCheck=offlineCheck;
+  const watch=()=>{const on=O.native.isOnline();if(on!==wasOnline){wasOnline=on;offlineCheck()}};
+  window.addEventListener('online',watch);window.addEventListener('offline',watch);setInterval(watch,15000);
+  let booted=false;
+  O.bus.on('meta',()=>{if(!booted&&O.S.providers.length){booted=true;wasOnline=O.native.isOnline();if(!wasOnline)offlineCheck()}});
+
   async function confirmStart(id,title,mb,kind){
     const extra=kind==='image'?'При первом запуске соберётся sd-cli: нужно несколько ГБ и много времени.':'Модели нужен свободный объём памяти примерно в полтора раза больше веса.';
     if(await O.confirm(title,'Скачать и запустить на телефоне? '+mb+' МБ. '+extra,'Скачать'))start(id,title,mb,kind);
@@ -95,12 +149,12 @@
   function chooseFile(repo,title,kind,maxMb){
     const box=h('div',{class:'lcx-page'},h('p',{class:'mut s'},'Загружаю список файлов…'));
     const sheet=O.sheet(title,box,{hud:true});
-    files(repo).then(all=>{
+    files(repo,kind).then(all=>{
       const fit=all.filter(f=>f.mb<=maxMb);
       const best=fit.find(f=>/q4_k_m/i.test(f.file))||fit.find(f=>/q4_0/i.test(f.file));
       box.replaceChildren(h('p',{class:'mut s'},repo+' · совет: Q4_K_M — лучший баланс веса и качества.'),
-        ...(fit.length?fit.map(f=>O.listRow('download',f.file.replace(/\.gguf$/i,''),f.mb+' МБ'+(best===f?' · советуем':''),O.icon('chevR'),()=>{
-          sheet.close();confirmStart((kind==='image'?'sdhf':'hf')+':'+repo+':'+f.file+':'+f.sha,f.file.replace(/\.gguf$/i,''),f.mb,kind)}))
+        ...(fit.length?fit.map(f=>O.listRow('download',f.file.replace(/\.(gguf|safetensors)$/i,''),f.mb+' МБ'+(best===f?' · советуем':''),O.icon('chevR'),()=>{
+          sheet.close();confirmStart((kind==='image'?'sdhf':'hf')+':'+repo+':'+f.file+':'+f.sha,f.file.replace(/\.(gguf|safetensors)$/i,''),f.mb,kind)}))
         :[h('p',{class:'mut'},all.length?'Все файлы тяжелее фильтра. Увеличьте лимит.':'В репозитории нет подходящих GGUF-файлов.')]));
     }).catch(e=>box.replaceChildren(h('p',{class:'lcx-err'},e.message)));
   }
@@ -134,14 +188,18 @@
       const own=mine().filter(x=>x.kind===kind);
       saved.replaceChildren(...(own.length?[h('div',{class:'lcx-label'},'Мои модели'),...own.map(x=>{
         const on=active&&nameOf(x.id)===active, busy=running===x.id;
-        const state=busy?'загружается':on?'работает сейчас':x.done?'скачана · нажмите, чтобы запустить':'не докачана · нажмите, чтобы продолжить';
-        return O.listRow(on?'check':x.done?'cpu':'download',x.title,x.mb+' МБ · '+state,O.icon('chevR'),()=>{if(!busy)start(x.id,x.title,x.mb,x.kind)})})]:[]));
+        const state=busy?'загружается':on?'работает сейчас':x.done?'скачана · нажмите, чтобы запустить':x.started?'не докачана · нажмите, чтобы продолжить':'не скачана · нажмите, чтобы скачать';
+        const drop=busy||on?O.icon('chevR'):h('button',{class:'lm-drop','aria-label':'Убрать из списка',onclick:e=>{e.stopPropagation();O.store.set('local_models',mine().filter(y=>y.id!==x.id));draw()}},O.icon('x'));
+        return O.listRow(on?'check':x.done?'cpu':'download',x.title,x.mb+' МБ · '+state,drop,()=>{if(busy)return;if(x.done||x.started)start(x.id,x.title,x.mb,x.kind);else confirmStart(x.id,x.title,x.mb,x.kind)})})]:[]));
       const rows=PICKS.filter(p=>p[3]===kind&&p[2]<=max);
       list.replaceChildren(h('div',{class:'lcx-label'},'Подборка'),...(rows.length?rows.map(([repo,title,mb,,note])=>O.listRow('download',title,'≈ '+mb+' МБ · '+note,O.brandIcon(repo)||O.icon('chevR'),()=>chooseFile(repo,title,kind,max))):[h('p',{class:'mut'},'Увеличьте лимит размера')]));
     }
-    redraw=()=>{if(list.isConnected)draw()};draw();paint(status);
+    const linkIn=h('input',{type:'url',class:'lm-link-in',placeholder:'https://huggingface.co/автор/модель',autocapitalize:'off',spellcheck:false});
+    const linkRow=h('div',{class:'lm-link'},linkIn,h('button',{class:'btn pri',onclick:()=>addByLink(linkIn.value)},'Добавить'));
+    const offline=O.toggleRow('wave','Офлайн-режим','Без сети включать скачанную модель',O.store.get('offlineAuto',true),v=>{O.store.set('offlineAuto',v);if(v)offlineCheck()});
+    redraw=kind=>{if(!list.isConnected)return;if(kind)images=kind==='image';draw()};draw();paint(status);
     O.sheet(O.tr('Local models','Локальные модели'),h('div',{class:'lc-catalog'},
-      h('p',{class:'mut s lm-how'},'Выберите модель, дождитесь загрузки — Лири переключится на неё сама.'),status,tabs,
+      h('p',{class:'mut s lm-how'},'Выберите модель, дождитесь загрузки — Лири переключится на неё сама.'),status,h('div',{class:'group-card'},offline),h('div',{class:'lcx-label'},'Добавить по ссылке'),linkRow,tabs,
       h('label',{class:'lc-range'},caption,limit),saved,list,search,
       h('p',{class:'mut s'},'GGUF · ARM64. Файлы остаются на телефоне. Маленькие модели слабее облачных и не всегда справляются с инструментами.'),
       h('button',{class:'btn wide',onclick:stop},O.tr('Stop model','Выключить локальную модель'))),{hud:true});

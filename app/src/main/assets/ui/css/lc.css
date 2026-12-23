@@ -706,3 +706,14 @@ html:root .lcs .hide,html:root .lcs-empty.hide{display:none !important}
 @keyframes lmWait{from{transform:translateX(0) scaleX(.3)}to{transform:translateX(233%) scaleX(.3)}}
 .lm-nums{display:flex;justify-content:space-between;margin:8px 0 10px;font:500 13px var(--lc-mono)}
 .local-prog .btn{margin-top:8px}
+
+/* Лири в круге: кадр подогнан под каждый клип, фон кольца как фон клипов */
+html:root .liry-inner{background:#fdfdfd;position:relative}
+html:root .liry-video{transform:var(--fit,scale(.92));transform-origin:50% 50%;border-radius:0}
+html:root .liry-poster{transform:scale(.94)}
+
+.lm-link{display:flex;gap:8px;margin:0 0 12px}
+.lm-link input{flex:1;min-width:0}
+.lm-link .btn{flex:none}
+.lm-drop{width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--lc-m);display:grid;place-items:center}
+.lm-drop svg{width:18px;height:18px}

@@ -24,7 +24,7 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
  if(p==='/experimental/console/orgs')return window.__orgs!==undefined?window.__orgs:{orgs:[{accountEmail:'dev@example.com',orgName:'Org',active:true}]};
  if(p==='/provider')return{all:[{id:'opencode',name:'OpenCode'},{id:'opencode-go',name:'OpenCode Go',models:{'glm-5':{id:'glm-5',name:'GLM 5',cost:{input:1}},'kimi-k3':{id:'kimi-k3',name:'Kimi K3',cost:{input:1}}}},{id:'anthropic',name:'Anthropic'}],connected:['opencode'],default:{}};
  if(p==='/provider/auth')return{anthropic:[{type:'oauth',label:'Claude Pro/Max'},{type:'api',label:'API key'}]};
- if(p==='/agent')return[{name:'build',mode:'primary',description:'Default agent'},{name:'plan',mode:'primary',description:'Read-only'},{name:'general',mode:'subagent',description:'Search'}];
+ if(p==='/agent')return[{name:'build',mode:'primary',description:'Default agent'},{name:'plan',mode:'primary',description:'Read-only'},{name:'general',mode:'subagent',description:'Search'},{name:'liry-local',mode:'primary',description:'phone'}];
  if(p==='/command')return[{name:'review',description:'Review changes'}];
  if(p==='/config')return{plugin:['oh-my-openagent@latest','opencode-gemini-auth']};
  if(p==='/project')return[{id:'p1',worktree:'/root/app'}];
@@ -75,7 +75,9 @@ window.OC={
  start(){setTimeout(()=>OCEvent('ready',{}),10)},restartServer(){window.__restarted=1},resetConfig(){window.__resetConfig=1},minimize(){},grant(k){window.__granted=k},setFlag(k,v){(window.__flags=window.__flags||{})[k]=v},testSound(){},notify(k,t,m){(window.__notified=window.__notified||[]).push([k,t,m])},setVoiceChatActive(v){window.__voiceChatActive=!!v},
  http(id,m,p,b){const delay=(window.__httpDelayFor&&window.__httpDelayFor(m,p))||4;setTimeout(()=>{try{OCEvent('http',{id,status:200,ct:'application/json',body:JSON.stringify(route(m,p,b))})}catch(e){OCEvent('http',{id,status:500,ct:'text/plain',body:String(e)})}},delay)},
  extHttp(id,m,u,h,b){const hfm=/^https:\/\/huggingface\.co\/api\/models(.*)$/.exec(u);
-  if(hfm){const sha='a'.repeat(64);const out=/\/tree\/main$/.test(hfm[1])
+  if(hfm){const sha='a'.repeat(64);const out=/^\/author\/image-ckpt\/tree\/main$/.test(hfm[1])?[{type:'file',path:'art_v1.safetensors',size:2000*1048576,lfs:{oid:sha,size:2000*1048576}},{type:'file',path:'art.vae.safetensors',size:300*1048576,lfs:{oid:sha,size:300*1048576}}]
+     :/^\/author\/[^\/?]+$/.test(hfm[1])?{tags:[]}
+     :/\/tree\/main$/.test(hfm[1])
      ?[{type:'file',path:'model-q4_k_m.gguf',size:900*1048576,lfs:{oid:sha,size:900*1048576}},{type:'file',path:'model-q8_0.gguf',size:9000*1048576,lfs:{oid:sha,size:9000*1048576}},{type:'file',path:'README.md',size:10}]
      :[{id:'author/Found-Model-GGUF',downloads:42}];
    setTimeout(()=>OCEvent('exthttp',{id,ok:true,status:200,ct:'application/json',body:JSON.stringify(out)}),6);return}
@@ -97,7 +99,7 @@ window.OC={
  cfgRead:()=>window.__cfg||'{\n // comment\n "plugin":["a"],\n "mcp":{"ctx7":{"type":"remote","url":"https://m.example/mcp","enabled":true},"pin":{"type":"remote","url":"https://api.pinterest.com/mcp","enabled":true}}\n}',cfgWrite(t){window.__cfg=t;return JSON.stringify({ok:true})},readLog:()=>'log line',
  pickFile(k,d){window.__picked=[k,d]},pickPath(){window.__pickPath=(window.__pickPath||0)+1},copy(t){window.__copied=t},pasteText:()=>'pasted',share(t){window.__shared=t},openLink(u){window.__opened=u},
  openApp(t){return true},preparePreview(p){return ''},startVoiceInput(l){window.__voiceStarts=(window.__voiceStarts||0)+1},stopVoiceInput(){},cancelVoiceInput(){},localModel(id){window.__local=id},ttsSelect(id){window.__voice=id},ttsStatus:()=>JSON.stringify({ready:false,downloaded:false}),ttsPrepare(){window.__ttsPrepared=1},ttsSpeak(t,s){return -1},ttsStop(){},ttsDelete(){},
- isOnline(){return true},
+ isOnline(){return window.__offline!==true},
  cacheMediaImage(id,s,f){setTimeout(()=>OCEvent('media_cached',{id,ok:true,path:'/root/media/'+f,name:f,url:s}),5)},
  saveMediaImage(s,f){setTimeout(()=>OCEvent('media_saved',{ok:true,name:f||'image.png'}),5)},
  shareImage(s,f){window.__sharedImage=[s,f]},

@@ -1149,7 +1149,7 @@ class MainActivity : ComponentActivity() {
     inner class Bridge {
         @JavascriptInterface fun localModel(id: String) {
             // "hf:владелец/репозиторий:файл.gguf:sha256" (текст) или "sdhf:…" (картинки)
-            val custom = Regex("^(hf|sdhf):([A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}):([A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.gguf):([0-9a-f]{64})$").matchEntire(id)
+            val custom = Regex("^(hf|sdhf):([A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}):([A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.(?:gguf|safetensors)):([0-9a-f]{64})$").matchEntire(id)
             if (custom == null && id !in listOf("stop", "coder", "qwen", "sd")) return
             stopModel()
             if (id == "stop") return
