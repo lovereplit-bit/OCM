@@ -36,21 +36,50 @@ function buildBody(src, model, minimal) {
   if (!minimal && src.stream_options) out.stream_options = src.stream_options;
   return out;
 }
-async function fetchUpstream(key, path, init = {}, ms = 120000) {
-  const u = upstream(key, path);
+/** headersOnly: таймаут только до начала ответа, чтобы длинный поток не обрывался на середине. */
+async function fetchUpstream(key, path, init = {}, ms = 120000, headersOnly = false) {
+  const u = upstream(key, path), ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), ms);
   try {
-    // redirect: 'error' в Workers с compatibility_date раньше 2026-12-22 бросает TypeError
-    // сразу при создании запроса, и ни один запрос к провайдеру не уходит. Поэтому manual
-    // и сами считаем редирект сетевой ошибкой, чтобы ключ не ушёл на чужой адрес.
-    const r = await fetch(u.url, { ...init, method: init.method || 'POST', headers: u.headers, redirect: 'manual', signal: AbortSignal.timeout(ms) });
-    if (r.status >= 300 && r.status < 400) return { network: true, error: 'redirect ' + r.status };
-    return { response: r };
-  } catch (e) { return { network: true, error: String(e) }; }
+    const r = await fetch(u.url, { ...init, method: init.method || 'POST', headers: u.headers, redirect: 'manual', signal: ac.signal });
+    // 'error' в Workers с compatibility_date раньше 2026-12-22 бросает TypeError, поэтому редирект проверяем сами
+    if (r.status >= 300 && r.status < 400) { clearTimeout(timer); return { network: true, error: 'redirect ' + r.status }; }
+    if (headersOnly && r.ok) clearTimeout(timer);
+    return { response: r, done: () => clearTimeout(timer) };
+  } catch (e) { clearTimeout(timer); return { network: true, error: String(e) }; }
 }
 async function toResult(up) {
   if (up.network) return { network: true };
   const r = up.response;
-  return { status: r.status, retryAfter: r.headers.get('retry-after'), body: r.ok ? '' : await r.clone().text().catch(() => '') };
+  const body = r.ok ? '' : await r.clone().text().catch(() => '');
+  if (!r.ok) up.done();
+  return { status: r.status, retryAfter: r.headers.get('retry-after'), body };
+}
+
+/* ---------- честная причина отказа ---------- */
+const span = ms => ms < 90e3 ? Math.max(1, Math.ceil(ms / 1000)) + ' сек' : ms < 90 * 60e3 ? Math.ceil(ms / 60e3) + ' мин' : Math.ceil(ms / 3600e3) + ' ч';
+/** Текст ошибки провайдера без ключей и длинных токенов. */
+function upstreamNote(res) {
+  if (!res) return '';
+  if (res.network) return 'нет связи с провайдером';
+  let t = String(res.body || '');
+  try { const j = JSON.parse(t); t = (Array.isArray(j) ? j[0] : j)?.error?.message || j.message || j.detail || t; } catch {}
+  t = String(t).replace(/(sk|gsk|key|csk|nvapi|AIza)[-_A-Za-z0-9]{8,}/g, '•••').replace(/[A-Za-z0-9_-]{32,}/g, '•••').replace(/\s+/g, ' ').trim().slice(0, 160);
+  return 'HTTP ' + res.status + (t ? ': ' + t : '');
+}
+/** Постоянные причины отдаём кодом, который приложение не повторяет по кругу; временные — 429/503. */
+function refusal(why, res) {
+  const wait = why?.until ? Math.max(1000, why.until - Date.now()) : 30e3;
+  const [status, text] = {
+    no_keys: [403, 'У этого провайдера не добавлено ни одного ключа'],
+    auth: [403, 'Провайдер не принял ключ для этой модели. Проверьте ключ в «Общем API» или выберите другую модель'],
+    quota: [403, 'Квота этой модели исчерпана, вернётся через ' + span(wait) + '. Выберите другую модель'],
+    rate: [429, 'Лимит запросов к модели, повторите через ' + span(wait)],
+    down: [503, 'Провайдер этой модели сейчас не отвечает']
+  }[why?.code || 'down'];
+  const note = upstreamNote(res);
+  return json({ error: { code: why?.code || 'down', message: text + (note ? ' (' + note + ')' : '') }, message: text }, status,
+    status === 403 ? {} : { 'Retry-After': String(Math.min(600, Math.ceil(wait / 1000))) });
 }
 
 /** Проверка ключа: список моделей, при неудаче — крошечный запрос. */
@@ -74,31 +103,33 @@ async function chat(req, env, user) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body.model !== 'string' || !Array.isArray(body.messages)) return json({ error: 'invalid_request' }, 400);
   const r = await pool(env, { op: 'resolve', model: body.model });
-  if (!r.model) return json({ error: 'model_unavailable', message: 'Модель сейчас недоступна' }, 404);
+  if (!r.model) return r.why ? refusal(r.why) : json({ error: { code: 'model_unavailable', message: 'Эту модель администратор выключил или убрал' } }, 404);
   const m = r.model, tried = [];
-  let last = null;
+  let last = null, why = null;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const l = await pool(env, { op: 'lease', group: m.group, exclude: tried, user, skipLimit: attempt > 0 });
-    if (l.error === 'rate') return json({ error: 'rate_limited', message: 'Слишком много запросов, подождите' }, 429, { 'Retry-After': String(l.retry || 30) });
-    if (!l.key) break;
+    const l = await pool(env, { op: 'lease', group: m.group, model: m.model, exclude: tried, user, skipLimit: attempt > 0 });
+    if (l.error === 'rate') return json({ error: { code: 'user_rate', message: 'Слишком много запросов, подождите' } }, 429, { 'Retry-After': String(l.retry || 30) });
+    if (!l.key) { why = l.why; break; }
     tried.push(l.key.id);
-    let up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, false)) });
+    let up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, false)) }, 120000, true);
     let res = await toResult(up);
     if (res.status === 400 || res.status === 422) {      // лишний параметр: пробуем в минимальном виде
-      const again = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, true)) });
+      const again = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, true)) }, 120000, true);
       const r2 = await toResult(again);
       if (r2.status !== 400 && r2.status !== 422) { up = again; res = r2; }
     }
     const cls = classify(res, l.key.provider, Date.now());
-    await pool(env, { op: 'report', keyId: l.key.id, cls, model: cls.kind === 'ok' ? m.id : undefined });
+    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: cls.kind === 'ok' ? m.id : undefined });
     if (cls.kind === 'ok') {
       const h = up.response.headers;
       return new Response(up.response.body, { headers: { ...CORS, 'Content-Type': h.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } });
     }
     if (cls.kind === 'client') return json({ error: 'upstream_rejected', status: res.status, message: String(res.body).slice(0, 400) }, res.status || 400);
-    last = cls;
+    last = res;
   }
-  return json({ error: 'no_capacity', message: 'Все ключи этого провайдера сейчас заняты или на паузе', last: last?.kind }, 503, { 'Retry-After': '30' });
+  // ключей не осталось: выясняем настоящую причину и показываем ответ провайдера
+  if (!why) why = (await pool(env, { op: 'lease', group: m.group, model: m.model, user, skipLimit: true })).why;
+  return refusal(why || { code: 'down' }, last);
 }
 
 /** Проверка одной модели тестовым запросом (до 3 ключей). Возвращает true / false / null (неясно). */
@@ -107,7 +138,7 @@ async function probeModel(env, id) {
   const m = r.model; if (!m) return null;
   const tried = [];
   for (let i = 0; i < 3; i++) {
-    const l = await pool(env, { op: 'lease', group: m.group, exclude: tried, user: 'probe', skipLimit: true });
+    const l = await pool(env, { op: 'lease', group: m.group, model: m.model, exclude: tried, user: 'probe', skipLimit: true });
     if (!l.key) return null;
     tried.push(l.key.id);
     const up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify({ model: m.model, messages: [{ role: 'user', content: 'Reply with OK' }], max_tokens: 16 }) }, 25000);
@@ -115,7 +146,7 @@ async function probeModel(env, id) {
     const cls = classify(res, l.key.provider, Date.now());
     let ok = false;
     if (cls.kind === 'ok') { const j = await up.response.json().catch(() => null); ok = !!j?.choices?.[0]; }
-    await pool(env, { op: 'report', keyId: l.key.id, cls: ok || cls.kind !== 'ok' ? cls : { kind: 'transient', reason: 'empty' } });
+    await pool(env, { op: 'report', keyId: l.key.id, upstream: m.model, cls: ok || cls.kind !== 'ok' ? cls : { kind: 'transient', reason: 'empty' } });
     if (ok) return true;
     if (cls.kind === 'client' || cls.kind === 'transient' || cls.kind === 'ok') return false;   // проблема модели, а не ключа
   }

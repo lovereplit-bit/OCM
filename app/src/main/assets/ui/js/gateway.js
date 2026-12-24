@@ -106,6 +106,7 @@ O.openSharedApi=()=>{
                 try{const r=await call('/admin/keys/'+k.id+'/test',{method:'POST'});O.toast(r.ok?'Ключ работает · '+r.ms+' мс':(r.kind==='exhausted'?'Лимит исчерпан':r.kind==='invalid'?'Ключ недействителен':'Нет ответа ('+(r.status||'сеть')+')'));await done()}catch(x){O.toast(x.message)}b.disabled=false}},'Проверить'),
               h('button',{class:'ibtn s',title:'Удалить',onclick:async()=>{if(!await O.confirm('Удалить ключ?',k.key,'Удалить',true))return;await call('/admin/keys/'+k.id,{method:'DELETE'});await done()}},O.icon('trash')))),
           k.reason&&k.status!=='ok'?h('div',{class:'lcx-sub'},'Причина: '+k.reason):null,
+          k.blocks&&k.blocks.length?h('div',{class:'lcx-sub'},'Отдельные модели на паузе: '+k.blocks.map(b=>b.model+' ('+(b.kind==='exhausted'?'лимит':b.kind==='invalid'?'нет доступа':'пауза')+' до '+fmt(b.until)+')').join(', ')):null,
           h('div',{class:'lcx-sub'},'Запросов всего: '+k.used+' · сегодня: '+k.dayUsed));
       }):[h('p',{class:'mut s'},'Ключей пока нет.')]));
     }

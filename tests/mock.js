@@ -57,7 +57,12 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
    srv.mcp[n]={status:hdrs||!(window.__mcpNeedsAuth||[]).includes(n)?'connected':'needs_auth'};return{[n]:srv.mcp[n]}}
  if(p==='/lsp')return[];
  if(p==='/find/file')return['main.py','src/'];
- if(/prompt_async$/.test(p)){setTimeout(()=>window.__onPrompt(JSON.parse(body)),30);return{}}
+ if(/prompt_async$/.test(p)){const sid=p.split('/')[2],ses=srv.sessions.find(x=>x.id===sid);
+   if(ses&&/^OCM:/.test(ses.title)){const b=JSON.parse(body);(srv.probes=srv.probes||[]).push(b);
+     const bad=(window.__silent||[]).includes(b.model.modelID);
+     srv.msgs[sid]=[{info:{id:'a'+sid,sessionID:sid,role:'assistant',error:bad?{name:'APIError',data:{message:'Service Unavailable: Провайдер этой модели сейчас не отвечает'}}:undefined},parts:bad?[]:[{type:'text',text:'OK'}]}];return{}}
+   window.__lastSid=sid;
+   setTimeout(()=>window.__onPrompt(JSON.parse(body)),30);return{}}
  if(/permission/.test(p))return true;
  return{}};
 let sse=false;
@@ -105,8 +110,8 @@ window.OC={
  shareImage(s,f){window.__sharedImage=[s,f]},
  checkUpdates(){setTimeout(()=>OCEvent('update',{core:'v1.18.6'}),5)},applyAppUpdate(){},applyCoreUpdate(){}
 };
-window.__onPrompt=b=>{const sid='ses_1';const P=(part)=>__push({type:'message.part.updated',properties:{part:Object.assign({sessionID:sid},part)}});
- __push({type:'session.updated',properties:{info:srv.sessions[0]}});
+window.__onPrompt=b=>{const sid=window.__lastSid||'ses_1';const P=(part)=>__push({type:'message.part.updated',properties:{part:Object.assign({sessionID:sid},part)}});
+ __push({type:'session.updated',properties:{info:srv.sessions.find(x=>x.id===sid)||srv.sessions[0]}});
  __push({type:'message.updated',properties:{info:{id:b.messageID,sessionID:sid,role:'user',time:{created:Date.now()}}}});
  P({id:'prt_u1',messageID:b.messageID,type:'text',text:b.parts[0].text});
  const aid=OCM.mid();

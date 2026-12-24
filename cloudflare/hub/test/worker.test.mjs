@@ -39,7 +39,7 @@ test('ротация: ключ с суточным лимитом отключа
     assert.equal(r.status, 200, 'пользователь не видит ошибку лимита');
   }
   const st = await (await req(env, '/admin/state')).json();
-  const a = st.keys.find(k => k.status === 'exhausted');
+  const a = st.keys.flatMap(k => k.blocks).find(b => b.kind === 'exhausted');
   assert.ok(a && a.until > Date.now() + 7000e3);
   assert.equal(calls.filter(k => k === 'key-A').length <= 1, true, 'ключ с лимитом больше не дёргают');
   assert.ok(!JSON.stringify(st).includes('key-B'), 'ключи не раскрываются');
@@ -51,7 +51,8 @@ test('если все ключи провайдера исчерпаны, мод
   await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'only' } });
   await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'groq', model: 'llama' }] } });
   const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/llama', messages: [] } });
-  assert.equal(r.status, 503);
+  assert.equal(r.status, 403, 'суточную квоту приложение не повторяет по кругу');
+  assert.match((await r.json()).message, /Квота этой модели исчерпана/);
   assert.deepEqual((await (await req(env, '/v1/models', { token: USER })).json()).data, []);
 });
 
@@ -122,4 +123,36 @@ test('ключи из секретов: сами попадают в пул, м�
   const st = await (await req(env, '/admin/state')).json();
   assert.equal(st.keys.length, 4);
   assert.ok(!JSON.stringify(st).includes('gsk-1') && !JSON.stringify(st).includes('my-key'), 'ключи не раскрываются');
+});
+
+test('лимит или запрет одной модели не выключает остальные модели того же ключа', async t => {
+  const env = makeEnv();
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const { model } = JSON.parse(init.body);
+    if (model === 'big') return new Response('{"error":{"message":"Your key does not have access to model big"}}', { status: 403 });
+    if (model === 'mid') return new Response('{"error":{"message":"Rate limit reached: requests per minute"}}', { status: 429, headers: { 'retry-after': '40' } });
+    return ok();
+  });
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'one' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: ['big', 'mid', 'small'].map(model => ({ provider: 'groq', model })) } });
+  const go = m => req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/' + m, messages: [] } });
+  const big = await go('big');
+  assert.equal(big.status, 403);
+  assert.match((await big.json()).error.message, /не принял ключ для этой модели.*does not have access/);
+  const mid = await go('mid');
+  assert.equal(mid.status, 429);
+  assert.ok(Number(mid.headers.get('retry-after')) > 30);
+  assert.equal((await go('small')).status, 200, 'остальные модели работают');
+  assert.equal((await (await req(env, '/admin/state')).json()).keys[0].status, 'ok');
+});
+
+test('причина отказа не раскрывает ключи', async t => {
+  const env = makeEnv();
+  t.mock.method(globalThis, 'fetch', async () => new Response('{"error":{"message":"Incorrect API key provided: sk-abcdefghijklmnop123456"}}', { status: 401 }));
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'sk-abcdefghijklmnop123456' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'groq', model: 'm' }] } });
+  const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/m', messages: [] } });
+  const text = await r.text();
+  assert.equal(r.status, 403);
+  assert.ok(!text.includes('abcdefghijklmnop'), text);
 });

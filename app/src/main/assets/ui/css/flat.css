@@ -293,3 +293,62 @@ html:root[data-theme] .perm-row .perm-no{color:var(--lc-m) !important}
 html:root[data-theme] .msg .codeblock pre code,html:root[data-theme] .msg .codeblock pre code *{color:var(--lc-t) !important;background:transparent !important}
 html:root[data-theme] .msg .codeblock pre code :is(.hljs-comment,.hljs-quote){color:var(--lc-m) !important}
 html:root[data-theme] .msg .codeblock pre code :is(.hljs-keyword,.hljs-built_in,.hljs-title){font-weight:700}
+
+/* ---------- шапка без точки-индикатора ---------- */
+html:root[data-theme] .top-menu-btn::after,html:root[data-theme] .top-menu-btn::before{content:none !important;display:none !important}
+
+/* ---------- Лири: ровный круг, ничего не выглядывает и не просвечивает ---------- */
+html:root[data-theme] .liry-ring{padding:0 !important;overflow:hidden !important}
+html:root[data-theme] .liry-ring::before,html:root[data-theme] .liry-inner::after{content:none !important;display:none !important}
+html:root[data-theme] .liry-inner{background:#fff !important;clip-path:circle(50% at 50% 50%);isolation:isolate}
+html:root[data-theme] .liry-inner.has-media .liry-poster{visibility:hidden}
+html:root[data-theme] .liry-layer.liry-video{transition:none}
+
+/* ---------- чипы агента и модели: короткое «Build» не сжимается, длинное имя модели обрезается ---------- */
+html:root[data-theme] #composer .cbar-left .hud-pill.agent-pill{flex:0 0 auto}
+html:root[data-theme] #composer .cbar-left .hud-pill.agent-pill span{overflow:visible;max-width:96px;text-overflow:ellipsis;overflow:hidden}
+html:root[data-theme] #composer .cbar-left .hud-pill.model-pill{flex:0 1 auto;min-width:0}
+
+/* ---------- всплывающая подсказка не перекрывает поле ввода ---------- */
+html:root[data-theme] #toast{top:calc(118px + var(--sai-t)) !important;bottom:auto !important;max-width:calc(100vw - 40px);text-align:center}
+
+/* ---------- проверка ИИ при входе ---------- */
+.aichk{position:fixed;left:50%;transform:translateX(-50%);top:calc(114px + var(--sai-t));z-index:30;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:9px 8px 9px 14px;border-radius:22px;
+  background:var(--sheet);color:var(--lc-t);border:1px solid var(--lc-ln);box-shadow:0 8px 24px rgba(0,0,0,.14);font:13px var(--lc-font);animation:aichk-in .22s cubic-bezier(.2,1.3,.4,1)}
+@keyframes aichk-in{from{opacity:0;translate:0 -8px}}
+.aichk .spin{width:14px;height:14px}
+.aichk-ic{display:grid;place-items:center}
+.aichk-ic .ic{width:16px;height:16px}
+.aichk.ok .aichk-ic{color:#1f9d55}
+.aichk.fail .aichk-ic{color:#d64545}
+.aichk-t{display:flex;flex-direction:column;min-width:0}
+.aichk-t b{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aichk-t span{color:var(--lc-m);font-size:12px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.aichk-x{width:28px;height:28px;border:0;background:transparent;color:var(--lc-m);display:grid;place-items:center;padding:0}
+.aichk-x .ic{width:14px;height:14px}
+.aichk-acts{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;padding:4px 6px 2px 0}
+
+/* ---------- ошибка ответа: карточка вместо длинной пилюли ---------- */
+html:root[data-theme] .status-line.is-card{display:block;padding:2px 14px 10px}
+html:root[data-theme] .status-line.is-card.hide{display:none}
+html:root[data-theme] .retry-card{background:var(--card);border-radius:20px;padding:12px 12px 10px;color:var(--lc-t)}
+.rc-head{display:flex;gap:10px;align-items:flex-start}
+.rc-ic{width:30px;height:30px;flex:none;border-radius:50%;background:rgba(214,69,69,.13);color:#d64545;display:grid;place-items:center}
+.rc-ic .ic{width:16px;height:16px}
+.rc-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rc-t b{font:650 14px var(--lc-font)}
+.rc-t span{font:13px/1.35 var(--lc-font);color:var(--lc-m);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.rc-foot{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}
+.rc-n{margin-right:auto;display:flex;gap:6px;align-items:center;color:var(--lc-m);font:500 12px var(--lc-font)}
+.rc-n .spin{width:11px;height:11px}
+.is-retry .st-line{display:none !important}
+
+/* ---------- ник ---------- */
+html:root[data-theme] .nick-in{width:100%;box-sizing:border-box;height:50px;padding:0 18px;border-radius:25px;border:0;background:var(--fx-btn);color:var(--lc-t);font:600 17px var(--lc-font);text-align:center}
+html:root[data-theme] .nick-card{padding:14px 16px;display:flex;flex-direction:column;gap:10px;margin-top:10px}
+html:root[data-theme] .status-line.is-card{background:transparent !important;border:0 !important;box-shadow:none !important;border-radius:0 !important;margin:0 !important;width:auto !important;max-width:none !important}
+html:root[data-theme] .status-line.is-card::before,html:root[data-theme] .status-line.is-card::after{content:none !important}
+html:root[data-theme] .retry-card .btn{white-space:nowrap;padding:0 14px;height:34px;min-height:34px;font-size:13px;flex:none;width:auto;margin:0}
+.rc-n{white-space:nowrap}
+html:root[data-theme] #composer .cbar-left .hud-pill.model-pill span{max-width:none}

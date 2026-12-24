@@ -188,6 +188,11 @@ O.onServerEvent=raw=>{let o;try{o=JSON.parse(raw)}catch{return}
   const ev=o.payload||o,p=ev.properties||{};
   const targetSid=p.sessionID||(p.info&&p.info.sessionID)||(p.part&&p.part.sessionID);
   if(o.directory&&o.directory!=='global'&&S.dir&&o.directory!==S.dir&&targetSid!==S.sid&&!/^(permission|question)\./.test(ev.type))return;
+  if(O.hidden){                                        // служебные сессии «OCM: …» не показываем
+    const i=p.info;
+    if(i&&/^session\./.test(ev.type)&&/^OCM:/.test(i.title||''))O.hidden.add(i.id);
+    if(O.hidden.has(targetSid)||(i&&O.hidden.has(i.id)))return;
+  }
   switch(ev.type){
   case'server.connected':S.up=true;bus.emit('conn');break;
   case'session.created':case'session.updated':{const i=p.info;if(!i)break;
@@ -427,7 +432,7 @@ O.setVariant=v=>{
 };
 
 O.loadSessions=async()=>{
-  try{const l=await api('GET','/session');S.sessions=l.filter(s=>!s.parentID).sort((a,b)=>b.time.updated-a.time.updated);S.offline=false;O.kv.set('sessions:'+S.dir,S.sessions)}
+  try{const l=await api('GET','/session');S.sessions=l.filter(s=>!s.parentID&&!/^OCM:/.test(s.title||'')).sort((a,b)=>b.time.updated-a.time.updated);S.offline=false;O.kv.set('sessions:'+S.dir,S.sessions)}
   catch(e){const c=await O.kv.get('sessions:'+S.dir);if(c)S.sessions=c;S.offline=true}
   try{const st=await api('GET','/session/status');if(st&&typeof st==='object'){S.status={};for(const k in st)S.status[k]=st[k]}}catch{}
   bus.emit('sessions')};

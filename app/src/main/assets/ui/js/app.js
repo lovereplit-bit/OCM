@@ -187,12 +187,6 @@ function updateTop(){
   const v=Object.values(S.mcp||{});
   const hasErr=v.some(x=>x.status==='failed'||x.status==='needs_auth');
   if(T.more)T.more.classList.toggle('active',hasErr);
-  if(T.menu){
-    const anyBusy=(S.sessions||[]).some(x=>O.isSessionBusy&&O.isSessionBusy(x.id));
-    const anyUnread=(S.sessions||[]).some(x=>O.hasUnreadMessages&&O.hasUnreadMessages(x.id)>0);
-    T.menu.classList.toggle('has-busy',anyBusy);
-    T.menu.classList.toggle('has-unread',!anyBusy&&anyUnread);
-  }
   // Бейдж на вкладке «Чат», когда в другой сессии есть непрочитанное.
   if(B.tabs&&B.tabs.chat){
     const unreadHere=S.sid?((O.hasUnreadMessages&&O.hasUnreadMessages(S.sid))>0):false;
@@ -254,6 +248,7 @@ O.enter=async opt=>{
   refreshStatus();
   O.iconsReady.then(()=>{O.refreshFiles(false)});
   if(!O.store.get("desktopSeen"))O.desktopTeaser();
+  O.aiCheck&&O.aiCheck();
   O.refreshShared();
 };
 

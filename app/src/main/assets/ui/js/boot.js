@@ -106,11 +106,27 @@ function start(){
     }
   },12000);
 }
+// Ник: спрашиваем один раз при входе, Лири потом обращается по нему.
+let asking=false,readyWait=false;
+function nick(after){
+  asking=true;
+  const done=()=>{if(!O.setNick(inp.value))return;asking=false;after()};
+  const btn=h('button',{class:'btn pri wide nick-ok',style:{marginTop:'14px'},onclick:done},O.tr('Continue','Продолжить'));
+  const inp=h('input',{class:'nick-in',placeholder:O.tr('Your nickname','Твой ник'),maxlength:24,autocomplete:'off',spellcheck:'false',enterkeyhint:'done',
+    oninput:()=>{btn.disabled=!O.cleanNick(inp.value)},onkeydown:e=>{if(e.key==='Enter')done()}});
+  inp.value=O.nick();btn.disabled=!inp.value;
+  screen(h('img',{class:'boot-liry',src:window.OCM_LIRY_ASSETS.poster}),card(
+    h('b',{class:'welcome-h'},O.tr('What is your name?','Как тебя зовут?')),
+    h('p',{class:'mut',style:{textAlign:'center',margin:'0 0 14px'}},O.tr('I will call you by this name. You can change it in Settings.','Буду обращаться к тебе по этому имени. Его можно сменить в настройках.')),
+    inp,btn));
+}
 function next(){const st=O.native.state(),p=st.perms||{};
   if(!O.store.get('permsSeen')&&!(p.notifications&&p.microphone&&p.files&&p.battery&&p.install))return perms();
   if(!st.installed)return langInstall();
   if(!st.user)return login();
+  if(!O.store.get('nickAsked'))return nick(()=>readyWait?finish():next());
   start()}
+function finish(){readyWait=false;clearTimeout(waitT);O.bootHide();if(!entered){entered=true;O.enter()}else O.reconnect()}
 O.on('signin',d=>{if(!el)return;d.ok?next():login(d.error||'Не удалось войти')});
 O.on('perms',()=>{if(permsRender)permsRender()});
 O.on('boot',d=>{
@@ -128,8 +144,10 @@ O.on('boot',d=>{
     );
   }
 });
-O.on('ready',()=>{clearTimeout(waitT);O.bootHide();if(!entered){entered=true;O.enter()}else O.reconnect()});
+O.on('ready',()=>{if(asking){readyWait=true;return}finish()});
 O.bootRun=()=>{const st=O.native.state();
-  if(st.ready&&st.user&&st.installed){entered=true;O.enter();return}
+  if(st.ready&&st.user&&st.installed){
+    if(!O.store.get('nickAsked')){readyWait=true;nick(finish);return}
+    entered=true;O.enter();return}
   next()};
 })();

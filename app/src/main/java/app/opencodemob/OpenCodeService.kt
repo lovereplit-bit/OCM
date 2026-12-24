@@ -106,6 +106,7 @@ class OpenCodeService : Service() {
         }
     }
 
+    private val hidden = HashSet<String>()
     private val quotaRe = Regex("(?i)quota|usage.?limit|rate.?limit|limit\\s+reached|insufficient|exceeded|credit|\\b429\\b")
 
     private fun onEvent(json: String) {
@@ -116,6 +117,11 @@ class OpenCodeService : Service() {
         val root = try { JSONObject(json) } catch (_: Exception) { return }
         val o = root.optJSONObject("payload") ?: root
         val type = o.optString("type")
+        // служебные сессии «OCM: …» (проверка связи с ИИ) не должны присылать «Задача завершена»
+        val props = o.optJSONObject("properties")
+        val info = props?.optJSONObject("info")
+        if (info != null && info.optString("title").startsWith("OCM:")) hidden.add(info.optString("id"))
+        if (props != null && props.optString("sessionID") in hidden) return
         when {
             type == "session.idle" -> {
                 val now = SystemClock.elapsedRealtime()

@@ -15,7 +15,7 @@ O.api=(method,path,body,opt)=>new Promise((res,rej)=>{opt=opt||{};
   if(opt.dir!==false){const d=typeof opt.dir==='string'?opt.dir:O.dir;if(d)p+=(p.includes('?')?'&':'?')+'directory='+encodeURIComponent(d)}
   pend.set(id,{res,rej,raw:opt.raw,m:method,u:path});
   try{OC.http(id,method,p,body==null?'':JSON.stringify(body))}catch(e){pend.delete(id);rej(e);return}
-  setTimeout(()=>{if(pend.has(id)){pend.delete(id);rej(Object.assign(new Error('timeout'),{net:true}))}},opt.timeout||60000)});
+  setTimeout(()=>{if(pend.has(id)){pend.delete(id);rej(Object.assign(new Error(O.tr?O.tr('The server did not answer in time','Сервер не ответил вовремя'):'Сервер не ответил вовремя'),{net:true,code:'timeout'}))}},opt.timeout||60000)});
 async function finishHttp(d){const p=pend.get(d.id);if(!p)return;pend.delete(d.id);
   if(d.err){p.rej(Object.assign(new Error(d.err),{status:0,net:true}));return}
   let text=d.body||'';

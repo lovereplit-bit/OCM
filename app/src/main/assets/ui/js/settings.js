@@ -118,7 +118,11 @@ O.openSettings=()=>{
         st.guest&&st.pw?h('div',{class:'mut s',style:{display:'flex',alignItems:'center',gap:'6px',marginTop:'4px'}},h('span',{class:'mono'},'Пароль: '+st.pw),h('button',{class:'ibtn s',onclick:()=>O.native.copy(st.pw)},O.icon('copy'))):null),
       h('button',{class:'btn sm',onclick:async()=>{if(await O.confirm(O.tr('Change profile?','Сменить профиль?'),O.tr('Chats and local files will be preserved.','Чаты и файлы останутся на телефоне.'),O.tr('Change','Сменить')))O.native.logout&&O.native.logout()}},O.icon('logout'),O.tr('Change','Сменить')));
     if(O.attachAdminGesture)O.attachAdminGesture(row);
-    b.append(h('div',{class:'settings-card'},row));
+    const nickIn=h('input',{class:'nick-in',placeholder:O.tr('Your nickname','Твой ник'),maxlength:24,autocomplete:'off',spellcheck:'false'});
+    nickIn.value=O.nick();
+    b.append(h('div',{class:'settings-card'},row),h('div',{class:'settings-card nick-card'},h('b',null,O.tr('How Liry calls you','Как Лири тебя называет')),nickIn,
+      h('button',{class:'btn pri nick-save',onclick:()=>{const n=O.setNick(nickIn.value);if(!n){O.toast(O.tr('Enter a nickname','Напиши ник'));return}
+        nickIn.value=n;row.querySelector('.settings-row-text b').textContent=n;O.toast(O.tr('Saved','Сохранено'),1500)}},O.tr('Save','Сохранить'))));
     sub(O.tr('Profile','Профиль'),b);
   }
   function openSounds(){
