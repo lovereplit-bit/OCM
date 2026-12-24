@@ -16,7 +16,11 @@ O.openSessions=()=>{
     ava.append(h('img',{src,alt:'',draggable:false}))};
   drawAva();
   const nameEl=h('b',null,prof.name||'Liry');
-  const gear=h('button',{class:'lcd-gear','aria-label':O.tr('Settings','Настройки'),onclick:e=>{e.stopPropagation();s.close();O.openSettings()}},O.icon('gear'));
+  const isDark=()=>O.effectiveTheme()==='opencode';
+  const gear=h('button',{class:'lcd-theme','aria-label':O.tr('Theme','Тема'),title:O.tr('Light or dark theme','Светлая или тёмная тема'),onclick:e=>{
+    e.stopPropagation();S.opts.theme=isDark()?'light':'opencode';O.saveOpts();paintTheme(true)}});
+  const paintTheme=spin=>{gear.textContent='';const i=O.icon(isDark()?'sun':'moon');if(spin)i.classList.add('spin-in');gear.append(i)};
+  paintTheme();
   const pc=h('div',{class:'lcd-prof profile-row'},ava,h('div',{class:'lcd-pt'},nameEl,h('span',null,O.tr('Profile','Профиль'))));
   if(O.attachAdminGesture)O.attachAdminGesture(pc);
   bus.on('profile',()=>{drawAva();const p2=O.profile&&O.profile();if(p2)nameEl.textContent=p2.name||'Liry'});
@@ -35,6 +39,7 @@ O.openSessions=()=>{
     h('div',{class:'lcd-h'},O.tr('More','Ещё')),
     h('button',{class:'lcd-it lcd-pj',onclick:()=>{s.close();O.openProjects()}},O.icon('folder'),h('span',{class:'lcd-t'},O.tr('Projects','Проекты'))),
     item('plug',O.tr('Connectors','Коннекторы'),()=>O.openConnectors&&O.openConnectors()),
+    h('button',{class:'lcd-it lcd-gear',onclick:()=>{s.close();O.openSettings()}},O.icon('gear'),h('span',{class:'lcd-t'},O.tr('Settings','Настройки'))),
     h('div',{class:'lcd-sep'}),
     h('div',{class:'lcd-h'},O.tr('Chats','Чаты')),
     list);
@@ -118,7 +123,7 @@ O.openModels=()=>{
       }},label)));
   };
   filters();
-  const brand=x=>O.brandIcon(x.mid);
+  const brand=x=>h('span',{class:'model-ava'},O.brandIcon(x.mid)||h('b',null,String(x.name||x.mid).trim().charAt(0).toUpperCase()));
 
   let curEffort=O.store.get('effort','Default');
   const effortTxt=h('span',null,curEffort+' ›');

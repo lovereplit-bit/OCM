@@ -55,7 +55,7 @@ pen:'<path d="M18 2l4 4-14 14H4v-4L18 2z"/>',
 thumbUp:'<path d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.3a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3zM7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3"/>',
 thumbDown:'<path d="M10 15v4a3 3 0 003 3l4-9V2H5.7a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3zm7-13h3a2 2 0 012 2v7a2 2 0 01-2 2h-3"/>',
 eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
-bug:'<path d="M8 2l1.88 1.88M14.12 3.88L16 2M9 7.13v-1a3 3 0 116 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 014-4h4a4 4 0 014 4v3c0 3.3-2.7 6-6 6z"/><path d="M12 20v-9M6.5 13H2M22 13h-4.5M6 17.5L3 19M18 17.5l3 19M6 9L3.5 7.5M18 9l2.5-1.5"/>',
+bug:'<path d="M8 2l1.88 1.88M14.12 3.88L16 2M9 7.13v-1a3 3 0 116 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 014-4h4a4 4 0 014 4v3c0 3.3-2.7 6-6 6z"/><path d="M12 20v-9M6.5 13H2M22 13h-4.5M6 17.5L3 19M18 17.5l3 1.5M6 9L3.5 7.5M18 9l2.5-1.5"/>',
 flask:'<path d="M10 2v7.31l-4.6 7.82A2 2 0 007.12 20h9.76a2 2 0 001.72-2.87L14 9.31V2M8.5 2h7M7 16h10"/>',
 smartphone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/>',
 monitor:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
@@ -67,6 +67,18 @@ phone:'<path d="M5.5 3.5h3l1.7 4.2-2 1.5a12.6 12.6 0 006.6 6.6l1.5-2 4.2 1.7v3a2
 lock:'<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/>',
 wave:'<path d="M4 10v4M8 7v10M12 4.5v15M16 7v10M20 10v4"/>'
 };
+// Значки нижней панели: контур в покое, заливка и своя анимация при входе и выходе.
+const TABS={
+  chat:'<path class="sh" d="M12 3.6c-4.9 0-8.6 3.4-8.6 7.8 0 1.800.6 3.4 1.700 4.700L4 20.4l4.800-1.600c1 .4 2.100.6 3.200.6 4.900 0 8.600-3.500 8.600-8s-3.700-7.800-8.600-7.800z"/><circle class="dt d1" cx="8.200" cy="11.500" r="1.100"/><circle class="dt d2" cx="12" cy="11.500" r="1.100"/><circle class="dt d3" cx="15.800" cy="11.500" r="1.100"/>',
+  news:'<rect class="sh" x="4" y="3.500" width="16" height="17" rx="4.500"/><path class="ln l1" pathLength="1" d="M8 8.500h8"/><path class="ln l2" pathLength="1" d="M8 12h8"/><path class="ln l3" pathLength="1" d="M8 15.500h4.500"/>',
+  files:'<path class="sh" d="M3.500 7.500A2.500 2.500 0 016 5h3.200l2.300 2.200H18a2.500 2.500 0 012.500 2.500v7A2.500 2.500 0 0118 19.200H6a2.500 2.500 0 01-2.500-2.500z"/><path class="ln flap" pathLength="1" d="M7 11.200h10"/>',
+  term:'<rect class="sh" x="3" y="4" width="18" height="16" rx="4.500"/><path class="ln pr" pathLength="1" d="M7.500 9l3 3-3 3"/><path class="ln cur" d="M13 15h3.500"/>',
+  changes:'<path class="br" pathLength="1" d="M6.500 8.500v7"/><path class="br b2" pathLength="1" d="M17.500 10.500c0 4.200-4.200 5-8.600 6.600"/><circle class="sh n1" cx="6.500" cy="5.800" r="2.600"/><circle class="sh n2" cx="6.500" cy="18.200" r="2.600"/><circle class="sh n3" cx="17.500" cy="7.800" r="2.600"/>'
+};
+O.tabIcon=id=>{const s=document.createElement('span');s.className='ic ti ti-'+id;
+  s.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+TABS[id]+'</svg>';return s};
+I.sun='<circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2.200M12 19.300v2.200M2.500 12h2.200M19.300 12h2.200M5.300 5.300l1.600 1.600M17.100 17.100l1.600 1.600M18.700 5.300l-1.600 1.600M6.900 17.100l-1.600 1.600"/>';
+I.moon='<path d="M20.200 14.600A8.400 8.400 0 019.400 3.800a8.400 8.400 0 1010.800 10.800z"/>';
 O.icon=(n,c)=>{const s=document.createElement('span');s.className='ic'+(c?' '+c:'');
   s.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(I[n]||I.file)+'</svg>';return s};
 O.logo=(w)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 512 512');s.setAttribute('class','logo');s.style.width=(w||42)+'px';s.style.height=(w||42)+'px';
