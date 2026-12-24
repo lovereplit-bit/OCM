@@ -268,7 +268,7 @@ export function applyProbe(state, id, ok, now) {
   const m = state.models[id];
   if (!m) return;
   m.checked = now;
-  if (ok) { m.fails = 0; m.lastOk = now; } else m.fails++;
+  if (ok) { m.fails = 0; m.lastOk = now; } else m.fails = Math.max(2, m.fails + 1);   // скрыта сразу, до удачной проверки
 }
 
 /* ---------- лимиты пользователей ---------- */

@@ -107,6 +107,7 @@ const stickers=t=>String(t||'')
   .replace(/\[(?:s(?:t(?:i(?:c(?:k(?:e(?:r)?)?)?)?)?)?|стикер)\s*(?::\s*[a-z]*)?$/i,'');
 O.md=t=>{try{t=stickers(t);return DOMPurify.sanitize(marked.parse(t,{gfm:true}),{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','textarea','select'],FORBID_ATTR:['onerror','onload'],ADD_TAGS:['button','action','openapp'],ADD_ATTR:['data-action','data-target','data-path','type','target']})}catch{return'<pre>'+O.esc(t)+'</pre>'}};
 O.enhance=el=>{
+  el.querySelectorAll('code').forEach(c=>{if(!c.closest('pre')&&c.textContent.length>26)c.classList.add('long')});   // длинные пути и команды — отдельной строкой
   el.querySelectorAll('pre').forEach(pre=>{if(pre.dataset.e||pre.closest('.codeblock'))return;pre.dataset.e='1';
     const code=pre.querySelector('code');const lang=((code&&code.className.match(/language-([\w+#-]+)/))||[])[1]||'';
     if(code&&window.hljs){try{hljs.highlightElement(code)}catch{}}

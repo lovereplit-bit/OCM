@@ -75,13 +75,12 @@ test('три сбоя сервера подряд дают короткую па
   assert.equal(k.status, 'cooldown');
 });
 
-test('модель скрывается после двух неудачных проб и возвращается после успеха', () => {
+test('модель скрывается после первой неудачной пробы и возвращается после успеха', () => {
   const s = mk(1);
   P.setModels(s, [{ provider: 'groq', model: 'llama' }]);
   const m = s.models['groq/llama'];
   assert.ok(P.visible(s, m));
-  P.applyProbe(s, m.id, false, T0); assert.ok(P.visible(s, m));
-  P.applyProbe(s, m.id, false, T0 + 1); assert.ok(!P.visible(s, m));
+  P.applyProbe(s, m.id, false, T0); assert.ok(!P.visible(s, m));
   P.applyProbe(s, m.id, true, T0 + 2); assert.ok(P.visible(s, m));
 });
 

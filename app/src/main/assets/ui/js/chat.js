@@ -58,7 +58,7 @@ O.chatInit=root=>{
   comp=h('div',{id:'composer'},popEl,h('div',{class:'cbox'},nokeyEl,attsEl,ta,cbarRow),fileIn);
   const wrap=h('div',{class:'chat-msgs-wrap',style:{position:'relative',flex:1,minHeight:0,display:'flex',flexDirection:'column'}},msgsEl,jumpEl);
   root.append(wrap,revEl,todoEl,statusEl,dockEl,comp);
-  bus.on('open',()=>{renderAll()});
+  bus.on('open',()=>{renderAll();if(pending)showPending()});
   bus.on('msg',(sid,m)=>{if(sid!==S.sid)return;if(!m){renderAll();return;}const was=stick;ensureMsg(m);if(was)scrollEnd()});
   bus.on('part',(sid,m)=>{if(sid!==S.sid)return;const was=stick;ensureMsg(m);if(busy()||statusEl._k)renderStatus();if(was)scrollEnd()});
   bus.on('msg-removed',(sid,id)=>{const e=msgEls.get(id);if(e){e.remove();msgEls.delete(id)}});
@@ -130,7 +130,7 @@ const gapBottom=()=>msgsEl.scrollHeight-msgsEl.scrollTop-msgsEl.clientHeight;
 function onMsgsScroll(){
   const top=msgsEl.scrollTop,gap=gapBottom();
   if(gap<4)stick=true;else if(top<lastTop-1)stick=false;else if(top>lastTop+1&&gap<80)stick=true;
-  lastTop=top;jumpEl.classList.toggle('hide',stick||gap<80);if(O.syncMsgFade)O.syncMsgFade()}
+  lastTop=top;jumpEl.classList.toggle('hide',stick||gap<80||!msgsEl.querySelector('.msg'));if(O.syncMsgFade)O.syncMsgFade()}
 function watchFinger(el){
   el.addEventListener('touchstart',e=>{touching=true;touchY=e.touches[0].clientY},{passive:true});
   el.addEventListener('touchmove',e=>{const y=e.touches[0].clientY;if(y>touchY+2)stick=false;touchY=y},{passive:true});
@@ -145,7 +145,8 @@ function renderAll(){
   // перерисовка того же чата (переподключение, синхронизация) не должна уносить читающего вниз
   const keep=shownSid===S.sid&&!stick&&msgsEl.childElementCount?msgsEl.scrollTop:null;shownSid=S.sid;
   msgsEl.innerHTML='';msgEls.clear();partEls.clear();revKey=revisionKey();
-  const list=S.sid?O.visibleMsgs(S.sid):[];
+  let list=S.sid?O.visibleMsgs(S.sid):[];
+  if(!list.length&&pending)list=[pending];          // чат ещё создаётся — сообщение уже на экране
   if(!list.length)showEmpty();else{if(chatRoot)chatRoot.classList.remove('is-empty','chat-launching');const fr=document.createDocumentFragment();list.forEach(m=>{const e=buildMsg(m);fr.append(e)});msgsEl.append(fr)}
   if(keep!=null){msgsEl.scrollTop=keep;lastTop=keep}else scrollEnd(true);
   renderDock();renderStatus();renderRevert();renderTodos();updateSend();updateChips()}
@@ -1156,8 +1157,12 @@ function parseT2iImages(data){
 }
 
 
+let pending=null,pendingEl=null;
+function hidePending(){if(pendingEl){pendingEl.remove();pendingEl=null}}
+function showPending(){hidePending();pendingEl=h('div',{class:'status-line pending-line'},h('span',{class:'typing','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',null,O.tr('Liry is typing','Лири печатает')));msgsEl.append(pendingEl);scrollEnd(true)}
 async function onSend(opts){
   const voice=Boolean(opts&&opts.voice);
+  if(pending)return false;
   if(!busy()&&!ta.value.trim()&&!atts.length&&!pathAtts.length){
     const box=O.$('#composer .cbox');
     if(box){box.classList.remove('shake');void box.offsetWidth;box.classList.add('shake')}
@@ -1198,14 +1203,20 @@ async function onSend(opts){
   mentions.filter(m=>text.includes(m.tok)).forEach(m=>{const p=JSON.parse(JSON.stringify(m.part));if(p.source&&p.source.text){p.source.text.start=text.indexOf(m.tok);p.source.text.end=p.source.text.start+m.tok.length}parts.push(p)});
   atts.forEach(a=>parts.push(a));
   const mid=O.mid();clear();if(!voice)bus.emit('send');
+  if(!S.sid){
+    const info={id:mid,sessionID:'',role:'user',time:{created:Date.now()},agent:S.agent,model:S.model};
+    pending={info,local:true,parts:parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:'',messageID:mid},p))};
+    renderAll();showPending();
+  }
   try{const sid=await sess();
     if(!sid)throw new Error(O.tr('Could not create session','Не удалось создать сессию'));
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
-    m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));bus.emit('msg',sid,m);scrollEnd(true);
+    m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));pending=null;bus.emit('msg',sid,m);hidePending();scrollEnd(true);
     await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
     return true;
   }catch(e){
+    pending=null;hidePending();if(!S.sid)renderAll();
     const s=O.msgs(S.sid);s.list=s.list.filter(x=>x.info.id!==mid);s.idx.delete(mid);const el=msgEls.get(mid);if(el){el.remove();msgEls.delete(mid)}
     if(/quota|usage.?limit|rate.?limit|limit\s+reached|insufficient|exceeded|credit|\b429\b/i.test(String(e.message))){
       O.notifyLimit(O.tr('Limit Reached','Лимит исчерпан'),O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'));

@@ -438,6 +438,7 @@ class MainActivity : ComponentActivity() {
             setLayerType(View.LAYER_TYPE_NONE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false   // клипы Лири без звука должны играть сами
             settings.allowFileAccess = false
             settings.setSupportZoom(false)
             overScrollMode = android.view.View.OVER_SCROLL_NEVER

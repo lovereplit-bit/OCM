@@ -39,15 +39,12 @@
       start=null;
     });
   };
-  document.addEventListener('pointerdown',e=>{
-    if(!motion()||O.S.opts.glass===false)return;
-    const panel=e.target.closest('.glass-tabs,.cbox,.top-right-pill,.liry-pill,.top-menu-btn,.news-card,.lcd-prof');
-    if(!panel)return;
-    const r=panel.getBoundingClientRect();
-    const gleam=h('i',{class:'lc-glint',style:{background:'radial-gradient(ellipse 120px 62px at '+(e.clientX-r.left)+'px '+(e.clientY-r.top)+'px,#fff9,transparent)'}});
-    panel.append(gleam);
-    gleam.animate([{opacity:0},{opacity:.64,offset:.12},{opacity:0}],{duration:640}).finished.finally(()=>gleam.remove());
-  },{passive:true});
+  // Клавиатура открыта: нижние вкладки прячем, чтобы чату оставалось место.
+  let tall=0;
+  const kb=()=>{tall=Math.max(tall,window.innerHeight);const a=document.activeElement;
+    document.documentElement.classList.toggle('kb-open',window.innerHeight<tall*.75&&!!a&&/^(TEXTAREA|INPUT)$/.test(a.tagName))};
+  window.addEventListener('resize',kb);document.addEventListener('focusout',()=>setTimeout(kb,120));
+  window.addEventListener('orientationchange',()=>{tall=0});
   O.desktopTeaser=()=>{
     const s=O.sheet('',h('div',{class:'desktop-teaser'},
       h('div',{class:'dt-bar'},h('span',null,O.tr('Soon','Скоро')),

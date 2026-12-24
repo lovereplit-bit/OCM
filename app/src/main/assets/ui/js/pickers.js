@@ -514,60 +514,65 @@ O.openCustomProvider=(parentSheet,editPid)=>{
       foundModels.slice(0,80).forEach(mid=>sel.add(mid));
       manualInp.value=[...sel].join(', ');
       renderCheckboxes();
-      statusBox.textContent='Найдено '+foundModels.length+' моделей (выбрано '+sel.size+'). Endpoint: '+usedBase;
-      O.toast('Найдено моделей: '+foundModels.length,2000);
+      statusBox.textContent='Найдено '+foundModels.length+' моделей. Проверяю, какие отвечают…';
+      await checkModels();
     }catch(e){
       statusBox.textContent='Ошибка: '+e.message;
       O.toast('Ошибка прозвона: '+e.message,4000);
     }finally{probeBtn.disabled=false}
   }},O.icon('search'),O.tr('Probe Models','Найти модели'));
 
-  const testBtn=h('button',{class:'btn grow',type:'button',onclick:async()=>{
+  // Проверка ответа: каждой модели даётся 10 секунд; кто не ответил — снимается из списка.
+  const testReq=(base,modelId,key)=>{
+    if(curProto==='@ai-sdk/anthropic')return{ep:base.endsWith('/v1')?(base+'/messages'):(base+'/v1/messages'),payload:{model:modelId,messages:[{role:'user',content:'Reply OK'}],max_tokens:16,stream:false}};
+    if(curProto==='@ai-sdk/openai')return{ep:base+'/responses',payload:{model:modelId,input:'Reply OK',max_output_tokens:16}};
+    if(curProto==='@ai-sdk/google')return{ep:base+'/models/'+encodeURIComponent(modelId)+':generateContent'+(key?('?key='+encodeURIComponent(key)):''),payload:{contents:[{parts:[{text:'Reply OK'}]}],generationConfig:{maxOutputTokens:16}}};
+    return{ep:base+'/chat/completions',payload:{model:modelId,messages:[{role:'user',content:'Reply OK'}],max_tokens:8,stream:false}};
+  };
+  let checking=false;
+  const checkModels=async()=>{
+    if(checking)return;
     let url=normalizeBaseUrl(urlInp.value,curProto);
     if(!url)return O.toast('Введите Base URL');
     urlInp.value=url;
     const key=keyInp.value.trim();
     const typed=manualInp.value.split(/[\n,]+/).map(s=>s.trim()).filter(Boolean);
-    const modelId=(typed[0]||[...sel][0]||'').trim();
-    if(!modelId)return O.toast('Укажите хотя бы один ID модели или нажмите Прозвонить');
-    testBtn.disabled=true;statusBox.textContent='Тестируем ответ модели '+modelId+'...';
+    const ids=[...new Set(typed.length?typed:[...sel])];
+    if(!ids.length)return O.toast('Укажите хотя бы один ID модели или нажмите «Найти модели»');
+    checking=true;testBtn.disabled=true;probeBtn.disabled=true;
+    const hd=buildHeaders(url,key),dead=new Map();let done=0,limited=0;
+    const ping=async id=>{
+      try{
+        const q=testReq(url,id,key);
+        const r=await O.extFetch(q.ep,{method:'POST',headers:hd,body:q.payload,timeout:10000});
+        if(r.status===429)limited++;                       // лимит — не поломка, модель остаётся
+        return r;
+      }catch(e){return{ok:false,status:0,error:e.message}}
+    };
     try{
-      const hd=buildHeaders(url,key);
-      const buildTestReq=base=>{
-        if(curProto==='@ai-sdk/anthropic'){
-          return{ep:base.endsWith('/v1')?(base+'/messages'):(base+'/v1/messages'),payload:{model:modelId,messages:[{role:'user',content:'Reply OK'}],max_tokens:16,stream:false}};
-        }
-        if(curProto==='@ai-sdk/openai'){
-          return{ep:base+'/responses',payload:{model:modelId,input:'Reply OK',max_output_tokens:16}};
-        }
-        if(curProto==='@ai-sdk/google'){
-          return{ep:base+'/models/'+encodeURIComponent(modelId)+':generateContent'+(key?('?key='+encodeURIComponent(key)):''),payload:{contents:[{parts:[{text:'Reply OK'}]}],generationConfig:{maxOutputTokens:16}}};
-        }
-        return{ep:base+'/chat/completions',payload:{model:modelId,messages:[{role:'user',content:'Reply OK'}],max_tokens:8,stream:false}};
-      };
-      let usedUrl=url;
-      let tReq=buildTestReq(url);
-      let r=await O.extFetch(tReq.ep,{method:'POST',headers:hd,body:tReq.payload,timeout:18000});
-      if(!r.ok&&(r.status===403||r.status===404||r.status===405)&&!/\/v\d|\/openai|\/api\/paas/i.test(url)){
-        const altBase=url+'/v1';
-        const altReq=buildTestReq(altBase);
-        const r2=await O.extFetch(altReq.ep,{method:'POST',headers:hd,body:altReq.payload,timeout:18000});
-        if(r2.ok||r2.status<r.status){r=r2;usedUrl=altBase}
+      // часть серверов ждёт /v1 в адресе — выясняем на первой модели
+      if(!/\/v\d|\/openai|\/api\/paas/i.test(url)){
+        const r=await ping(ids[0]);
+        if([403,404,405].includes(r.status)){const was=url;url+='/v1';const r2=await ping(ids[0]);if(r2.ok||r2.status===429)urlInp.value=url;else url=was}
       }
-      if(usedUrl!==url)urlInp.value=usedUrl;
-      if(r.ok){
-        statusBox.textContent='Тест пройден (HTTP '+r.status+'). API и ключ работают исправно с моделью '+modelId+'.';
-        O.toast('API отвечает корректно!',2000);
-      }else{
-        const errMsg=(r.data&&r.data.error&&r.data.error.message)||(typeof r.text==='string'?r.text.slice(0,180):'');
-        statusBox.textContent='Ошибка HTTP '+r.status+': '+errMsg;
-        O.toast('API вернул HTTP '+r.status,3500);
-      }
-    }catch(e){
-      statusBox.textContent='Ошибка теста: '+e.message;
-      O.toast('Ошибка соединения: '+e.message,3500);
-    }finally{testBtn.disabled=false}
-  }},O.icon('zap'),O.tr('Test Chat','Тест запроса'));
+      let next=0;
+      await Promise.all(Array.from({length:Math.min(4,ids.length)},async()=>{
+        while(next<ids.length){
+          const id=ids[next++],r=await ping(id);
+          if(!r.ok&&r.status!==429)dead.set(id,r.status?'HTTP '+r.status:'нет ответа за 10 с');
+          statusBox.textContent='Проверяю ответы: '+(++done)+' из '+ids.length+'…';
+        }
+      }));
+      const alive=ids.filter(id=>!dead.has(id));
+      sel.clear();alive.forEach(id=>sel.add(id));
+      manualInp.value=alive.join(', ');
+      if(foundModels.length)renderCheckboxes();
+      const why=[...dead].slice(0,6).map(([id,w])=>id+' — '+w).join('; ');
+      statusBox.textContent='Отвечают: '+alive.length+' из '+ids.length+(limited?' (упёрлись в лимит: '+limited+', оставлены)':'')+(dead.size?'. Убраны: '+why+(dead.size>6?' и ещё '+(dead.size-6):''):'');
+      O.toast(alive.length?'Отвечают моделей: '+alive.length:'Ни одна модель не ответила — проверьте адрес и ключ',3000);
+    }finally{checking=false;testBtn.disabled=false;probeBtn.disabled=false}
+  };
+  const testBtn=h('button',{class:'btn grow',type:'button',onclick:checkModels},O.icon('zap'),O.tr('Check models','Проверить ответы'));
 
   const freeToggle=O.toggleRow('shield',
     O.tr('Show in "Free Models" view','Показывать с фильтром бесплатных'),

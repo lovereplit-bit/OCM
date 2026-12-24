@@ -2,14 +2,14 @@
 // Список моделей по умолчанию лишь подсказка: актуальный берётся кнопкой «Найти модели».
 export const PROVIDERS = {
   groq:       { name: 'Groq',               base: 'https://api.groq.com/openai/v1',                          probe: 5,   models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b'] },
-  gemini:     { name: 'Google Gemini',      base: 'https://generativelanguage.googleapis.com/v1beta/openai', probe: 5,   models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'], resetUtcHour: 8 },
-  nvidia:     { name: 'NVIDIA NIM',         base: 'https://integrate.api.nvidia.com/v1',                     probe: 10,  models: ['meta/llama-3.3-70b-instruct', 'qwen/qwen2.5-coder-32b-instruct'] },
-  openrouter: { name: 'OpenRouter',         base: 'https://openrouter.ai/api/v1',                            probe: 30,  models: [], freeOnly: true },
-  cloudflare: { name: 'Cloudflare Workers AI', base: '',                                                     probe: 10,  models: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/qwen/qwen2.5-coder-32b-instruct'], keyHint: 'ACCOUNT_ID:API_TOKEN' },
-  mistral:    { name: 'Mistral AI',         base: 'https://api.mistral.ai/v1',                               probe: 10,  models: ['mistral-small-latest', 'codestral-latest', 'open-mistral-nemo'] },
+  gemini:     { name: 'Google Gemini',      base: 'https://generativelanguage.googleapis.com/v1beta/openai', probe: 60,  models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'], resetUtcHour: 8 },
+  nvidia:     { name: 'NVIDIA NIM',         base: 'https://integrate.api.nvidia.com/v1',                     probe: 5,   models: ['meta/llama-3.3-70b-instruct', 'qwen/qwen2.5-coder-32b-instruct'] },
+  openrouter: { name: 'OpenRouter',         base: 'https://openrouter.ai/api/v1',                            probe: 180, models: [], freeOnly: true },
+  cloudflare: { name: 'Cloudflare Workers AI', base: '',                                                     probe: 5,   models: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/qwen/qwen2.5-coder-32b-instruct'], keyHint: 'ACCOUNT_ID:API_TOKEN' },
+  mistral:    { name: 'Mistral AI',         base: 'https://api.mistral.ai/v1',                               probe: 5,   models: ['mistral-small-latest', 'codestral-latest', 'open-mistral-nemo'] },
   cohere:     { name: 'Cohere',             base: 'https://api.cohere.ai/compatibility/v1',                  probe: 240, models: ['command-a-03-2025', 'command-r7b-12-2024'] },
-  sambanova:  { name: 'SambaNova Cloud',    base: 'https://api.sambanova.ai/v1',                             probe: 10,  models: ['Meta-Llama-3.3-70B-Instruct', 'Qwen3-32B'] },
-  cerebras:   { name: 'Cerebras',           base: 'https://api.cerebras.ai/v1',                              probe: 10,  models: ['llama-3.3-70b', 'qwen-3-32b', 'gpt-oss-120b'] },
+  sambanova:  { name: 'SambaNova Cloud',    base: 'https://api.sambanova.ai/v1',                             probe: 120, models: ['Meta-Llama-3.3-70B-Instruct', 'Qwen3-32B'] },
+  cerebras:   { name: 'Cerebras',           base: 'https://api.cerebras.ai/v1',                              probe: 5,   models: ['llama-3.3-70b', 'qwen-3-32b', 'gpt-oss-120b'] },
   custom:     { name: 'Свой API',           base: '',                                                        probe: 5,   models: [], custom: true }
 };
 

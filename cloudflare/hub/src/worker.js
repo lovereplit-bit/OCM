@@ -132,6 +132,8 @@ async function chat(req, env, user) {
   return refusal(why || { code: 'down' }, last);
 }
 
+/** Модель, не ответившая на проверку за это время, убирается из списка до следующей проверки. */
+export const PROBE_MS = 10000;
 /** Проверка одной модели тестовым запросом (до 3 ключей). Возвращает true / false / null (неясно). */
 async function probeModel(env, id) {
   const r = await pool(env, { op: 'resolve', model: id, probe: true });
@@ -141,18 +143,23 @@ async function probeModel(env, id) {
     const l = await pool(env, { op: 'lease', group: m.group, model: m.model, exclude: tried, user: 'probe', skipLimit: true });
     if (!l.key) return null;
     tried.push(l.key.id);
-    const up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify({ model: m.model, messages: [{ role: 'user', content: 'Reply with OK' }], max_tokens: 16 }) }, 25000);
-    const res = await toResult(up);
+    const ask = { model: m.model, messages: [{ role: 'user', content: 'Reply with OK' }] };
+    let up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify({ ...ask, max_tokens: 16 }) }, PROBE_MS);
+    let res = await toResult(up);
+    if (res.status === 400 || res.status === 422) {          // модель не принимает max_tokens — спрашиваем без него
+      up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(ask) }, PROBE_MS);
+      res = await toResult(up);
+    }
     const cls = classify(res, l.key.provider, Date.now());
     let ok = false;
-    if (cls.kind === 'ok') { const j = await up.response.json().catch(() => null); ok = !!j?.choices?.[0]; }
+    if (cls.kind === 'ok') { const j = await up.response.json().catch(() => null); up.done(); ok = !!j?.choices?.[0]; }
     await pool(env, { op: 'report', keyId: l.key.id, upstream: m.model, cls: ok || cls.kind !== 'ok' ? cls : { kind: 'transient', reason: 'empty' } });
     if (ok) return true;
     if (cls.kind === 'client' || cls.kind === 'transient' || cls.kind === 'ok') return false;   // проблема модели, а не ключа
   }
   return null;
 }
-export async function runProbes(env, limit = 35) {          // 50 подзапросов на вызов — лимит бесплатного плана
+export async function runProbes(env, limit = 40) {          // до 50 внешних запросов на вызов — лимит бесплатного плана
   await pool(env, { op: 'refresh' });
   const { need } = await pool(env, { op: 'needModels' });   // ключи из секретов без списка моделей
   for (const key of need || []) {
@@ -161,9 +168,12 @@ export async function runProbes(env, limit = 35) {          // 50 подзапр
   }
   const { models } = await pool(env, { op: 'due', limit });
   let done = 0;
-  for (const id of models) {
-    const ok = await probeModel(env, id);
-    if (ok !== null) { await pool(env, { op: 'probeDone', id, ok }); done++; }
+  // по 5 сразу: 40 моделей проверяются меньше чем за полторы минуты даже если все молчат
+  for (let i = 0; i < models.length; i += 5) {
+    await Promise.all(models.slice(i, i + 5).map(async id => {
+      const ok = await probeModel(env, id);
+      if (ok !== null) { await pool(env, { op: 'probeDone', id, ok }); done++; }
+    }));
   }
   return { due: models.length, checked: done };
 }
