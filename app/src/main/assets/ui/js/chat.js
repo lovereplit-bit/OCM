@@ -51,16 +51,15 @@ O.chatInit=root=>{
   modelChip=h('button',{class:'hud-pill model-pill',onclick:()=>O.openModels()},h('span',null,O.tr('Select model','Выбрать модель')),O.icon('chevD'));
   const micBtn=h('button',{class:'hud-icon-btn mic-btn',title:O.tr('Dictate','Диктовка'),onclick:onMic},O.icon('mic'));
   sendBtn=h('button',{id:'send',onclick:onSend},O.icon('send'));
-  const cbarLeft=h('div',{class:'cbar-left'},plusBtn);
-  const chips=h('div',{class:'cchips'},agentChip,modelChip);
+  const cbarLeft=h('div',{class:'cbar-left'},plusBtn,agentChip,modelChip);
   const cbarRight=h('div',{class:'cbar-right'},micBtn,sendBtn);
   const cbarRow=h('div',{class:'cbar-row'},cbarLeft,cbarRight);
-  comp=h('div',{id:'composer'},popEl,chips,h('div',{class:'cbox'},nokeyEl,attsEl,ta,cbarRow),fileIn);
+  comp=h('div',{id:'composer'},popEl,h('div',{class:'cbox'},nokeyEl,attsEl,ta,cbarRow),fileIn);
   const wrap=h('div',{class:'chat-msgs-wrap',style:{position:'relative',flex:1,minHeight:0,display:'flex',flexDirection:'column'}},msgsEl,jumpEl);
   root.append(wrap,revEl,todoEl,statusEl,dockEl,comp);
   bus.on('open',()=>{renderAll()});
   bus.on('msg',(sid,m)=>{if(sid!==S.sid)return;if(!m){renderAll();return;}const was=stick;ensureMsg(m);if(was)scrollEnd()});
-  bus.on('part',(sid,m)=>{if(sid!==S.sid)return;const was=stick;ensureMsg(m);if(was)scrollEnd()});
+  bus.on('part',(sid,m)=>{if(sid!==S.sid)return;const was=stick;ensureMsg(m);if(busy()||statusEl._k)renderStatus();if(was)scrollEnd()});
   bus.on('msg-removed',(sid,id)=>{const e=msgEls.get(id);if(e){e.remove();msgEls.delete(id)}});
   bus.on('part-removed',(sid,m,pid)=>{const e=partEls.get(pid);if(e){e.remove();partEls.delete(pid)}});
   bus.on('status',sid=>{if(sid===S.sid){renderStatus();updateSend();refreshStatusLine()}});
@@ -151,8 +150,19 @@ function renderAll(){
   renderDock();renderStatus();renderRevert();renderTodos();updateSend();updateChips()}
 function showEmpty(){
   if(chatRoot)chatRoot.classList.add('is-empty');
-  const wm=h('div',{class:'watermark-box'},h('div',{class:'hub-title'},'Liry Code'));
-  msgsEl.append(h('div',{class:'empty hub'},h('div',{class:'hub-glow'}),wm))}
+  const hr=new Date().getHours();
+  const hello=hr<5?O.tr('Good night','Доброй ночи'):hr<12?O.tr('Good morning','Доброе утро'):hr<18?O.tr('Good afternoon','Добрый день'):O.tr('Good evening','Добрый вечер');
+  const pr=O.profile&&O.profile(),name=pr&&pr.name&&!/^(dev|liry)$/i.test(pr.name)?', '+pr.name:'';
+  const put=t=>{ta.value=t;onInput();ta.focus();ta.setSelectionRange(t.length,t.length)};
+  const chip=(ic,label,sub,text,i)=>h('button',{class:'hub-card',style:{animationDelay:(80+i*60)+'ms'},onclick:()=>put(text)},
+    h('span',{class:'hub-ic'},O.icon(ic)),h('b',null,label),h('span',null,sub));
+  msgsEl.append(h('div',{class:'empty hub'},
+    h('div',{class:'hub-hello'},h('div',{class:'hub-title'},hello+name),h('div',{class:'hub-sub'},O.tr('What shall we build?','Что сделаем?'))),
+    h('div',{class:'hub-grid'},
+      chip('plus',O.tr('New project','Новый проект'),O.tr('From an idea','С идеи'),O.tr('Create a new project: ','Создай новый проект: '),0),
+      chip('bug',O.tr('Find bugs','Найти ошибки'),O.tr('Check and fix','Проверить и починить'),O.tr('Check the project, find bugs and fix them','Проверь проект, найди ошибки и исправь их'),1),
+      chip('globe',O.tr('Website','Сделать сайт'),O.tr('With preview','С предпросмотром'),O.tr('Make a website: ','Сделай сайт: '),2),
+      chip('bulb',O.tr('Explain','Объяснить'),O.tr('How it works','Как всё устроено'),O.tr('Explain how this project works','Объясни, как устроен этот проект'),3))))}
 function ensureMsg(m){
   if(!m||!m.info)return;
   const rv=revisionKey();if(rv&&m.info.id>=rv)return;
@@ -328,6 +338,19 @@ function revealAfter(el){
     hist.length=0;return}
   let prev=0;for(let i=hist.length-1;i>=0;i--){if(now-hist[i].t>=300){prev=hist[i].n;break}}
   const total=O.revealTail(el,prev);hist.push({t:now,n:total});if(hist.length>12)hist.shift()}
+function splitStickers(el){
+  const has=!!el.querySelector('img.lc-sticker');
+  el.dataset.stk=has?'1':'';
+  if(!has)return;
+  let bub=null;
+  [...el.childNodes].forEach(n=>{
+    const stk=n.nodeType===1&&(n.matches('img.lc-sticker')||(n.matches('p')&&n.querySelector('img.lc-sticker')&&!n.textContent.trim()));
+    if(stk){bub=null;return}
+    if(n.nodeType!==1&&!n.textContent.trim())return;
+    if(!bub){bub=document.createElement('div');bub.className='bub';el.insertBefore(bub,n)}
+    bub.append(n);
+  });
+}
 function render(el){
   const p=el._p;if(el._t===p.text)return;el._t=p.text;
   let cleanText=p.text||'';
@@ -335,6 +358,7 @@ function render(el){
   cleanText=cleanText.replace(/(?:\r?\n)+\s*[+]\d+\s+[-]\d+\s*$/g,'');
   if(O.renderAssistantText&&O.renderAssistantText(el,cleanText,el._p&&el._p.id))return;
   O.mdInto(el,cleanText);
+  splitStickers(el);
   if(O.initCustomWidgets)O.initCustomWidgets(el);
   revealAfter(el);
 }
@@ -346,6 +370,8 @@ function sched(id,fn){if(timers.has(id))return;timers.set(id,setTimeout(()=>{tim
 
 function metaUpdate(el,m){
   const meta=el.lastChild;const i=m.info;meta.textContent='';
+  const at=i.time&&(i.role==='user'?i.time.created:i.time.completed);
+  if(at)el.firstChild.dataset.time=new Date(at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
   if(i.role==='assistant'){
     const t=[];if(i.modelID)t.push(i.modelID);
     if(i.time&&i.time.completed&&i.time.created)t.push(((i.time.completed-i.time.created)/1000).toFixed(1)+'s');
@@ -591,11 +617,14 @@ function renderTodos(){const t=(S.todos[S.sid]||[]);todoEl.textContent='';
   todoEl.classList.remove('hide');const done=t.filter(x=>x.status==='completed').length;
   const list=h('div',{class:'hide',style:{marginTop:'6px'}},t.map(x=>h('div',{class:'todo-i'+(x.status==='completed'?' done':'')},O.icon(x.status==='completed'?'check':'chevR'),x.content)));
   todoEl.append(h('div',{class:'card',style:{padding:'8px 12px'}},h('button',{style:{display:'flex',alignItems:'center',gap:'8px',width:'100%'},onclick:()=>list.classList.toggle('hide')},O.icon('list'),h('b',{class:'grow',style:{textAlign:'left'}},'Задачи '+done+'/'+t.length),O.icon('chevD')),list))}
-function renderStatus(){const s=S.status[S.sid];statusEl.textContent='';
+function renderStatus(){const s=S.status[S.sid];
   const lm=S.sid&&O.visibleMsgs(S.sid).slice(-1)[0];
-  if(!s||s.type==='idle'||(s.type!=='retry'&&lm&&lm.info.role==='assistant')){statusEl.classList.add('hide');return}
+  const said=lm&&lm.info.role==='assistant'&&lm.parts.some(p=>p.type==='text'&&String(p.text||'').trim());
+  if(!s||s.type==='idle'||(s.type!=='retry'&&said)){statusEl.classList.add('hide');statusEl.textContent='';statusEl._k='';return}
+  const retry=s.type==='retry'?(O.tr('Retry ','Повтор, попытка ')+s.attempt+(s.message?': '+s.message:'')):'';
   statusEl.classList.remove('hide');
-  statusEl.append(h('span',{class:'spin'}),h('span',null,s.type==='retry'?('Повтор (попытка '+s.attempt+')'+(s.message?': '+s.message:'')):'Думаю'))}
+  if(statusEl._k===(retry||'typing'))return;statusEl._k=retry||'typing';statusEl.textContent='';
+  statusEl.append(h('span',{class:'typing','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',null,retry||O.tr('Liry is typing','Лири печатает')))}
 function renderDock(){dockEl.textContent='';
   const curPerms=S.perms.filter(p=>p.sessionID===S.sid);
   const curQuestions=S.questions.filter(q=>q.sessionID===S.sid);
@@ -607,21 +636,25 @@ function renderDock(){dockEl.textContent='';
   O.updateBadges&&O.updateBadges()}
 function permCard(p){const btns=[];
   const reply=async r=>{btns.forEach(b=>b.disabled=true);try{await O.replyPermission(p,r)}catch(e){btns.forEach(b=>b.disabled=false);O.toast(e.message)}};
-  btns.push(h('button',{class:'btn-dock-skip',style:{color:'#f87171'},onclick:()=>reply('reject')},O.tr('Reject','Отклонить')),
-            h('button',{class:'btn-dock-skip',onclick:()=>reply('once')},O.tr('Once','Разрешить раз')),
-            h('button',{class:'btn-dock-submit',onclick:()=>reply('always')},O.tr('Always','Всегда')));
+  const kind=String(p.permission||p.type||p.title||'').toLowerCase();
+  const K=/bash|shell|command/.test(kind)?['terminal',O.tr('Run a command?','Выполнить команду?')]
+    :/edit|write|patch/.test(kind)?['edit',O.tr('Change a file?','Изменить файл?')]
+    :/webfetch|web|fetch/.test(kind)?['globe',O.tr('Open a link?','Открыть ссылку?')]
+    :/external|directory|read/.test(kind)?['folder',O.tr('Open a folder?','Открыть папку?')]
+    :['shield',O.tr('Allow this action?','Разрешить действие?')];
+  const b=(cls,label,r,ic)=>{const x=h('button',{class:cls,onclick:()=>reply(r)},ic?O.icon(ic):null,h('span',null,label));btns.push(x);return x};
   const diff=p.metadata&&typeof p.metadata.diff==='string'?p.metadata.diff:'';
-  return h('div',{class:'hud-dock-card'},
-    h('div',{class:'hud-dock-header'},
-      h('div',{class:'hud-dock-header-left'},
-        h('div',{class:'badge-icon',style:{background:'var(--acc-soft)',color:'var(--acc)'}},O.icon('shield')),
-        h('b',null,O.tr('Permission Request','Запрос разрешения'))),
-      h('span',{class:'mut',style:{fontSize:'11.5px',background:'var(--bg3)',padding:'3px 8px',borderRadius:'999px'}},p.title)),
-    h('div',{class:'hud-dock-body'},
-      h('div',{style:{fontSize:'14px',fontWeight:'600',color:'var(--fg)',marginBottom:'4px'}},p.title),
-      p.patterns.length?h('div',{class:'mono s mut',style:{background:'var(--code)',padding:'8px 10px',borderRadius:'10px',wordBreak:'break-all'}},p.patterns.join('\n')):null,
-      diff?h('details',{style:{marginTop:'6px'}},h('summary',{class:'s'},'Показать изменения'),O.unifiedEl(diff)):null),
-    h('div',{class:'hud-dock-footer'},btns));
+  const what=p.patterns.length?p.patterns.join('\n'):p.title;
+  return h('div',{class:'hud-dock-card perm'},
+    h('div',{class:'perm-head'},
+      h('span',{class:'perm-ic'},O.icon(K[0])),
+      h('div',{class:'perm-t'},h('b',null,K[1]),h('span',null,O.tr('Liry is waiting for your answer','Лири ждёт твоего ответа')))),
+    what?h('div',{class:'perm-cmd'+(K[0]==='terminal'?' sh':'')},what):null,
+    diff?h('details',{class:'perm-diff'},h('summary',null,O.tr('Show changes','Показать изменения')),O.unifiedEl(diff)):null,
+    b('perm-ok',O.tr('Allow once','Разрешить раз'),'once','check'),
+    h('div',{class:'perm-row'},
+      b('perm-no',O.tr('Reject','Отклонить'),'reject'),
+      b('perm-all',O.tr('Always allow','Разрешать всегда'),'always')));
 }
 function questionCard(q){const qs=q.questions||[];const sel=qs.map(()=>new Set());const custom=qs.map(()=>'');
   qs.forEach((x,i)=>{

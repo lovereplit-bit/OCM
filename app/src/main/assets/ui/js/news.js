@@ -128,6 +128,7 @@ function render(){
   const posts=load();
   if(!posts.length){
     listEl.append(h('div',{class:'news-empty'},
+      h('img',{src:'stickers/sleep.webp',alt:'',class:'lc-sticker'}),
       h('b',null,O.tr('No news yet','Пока новостей нет')),
       O.tr('Project updates will appear here.','Здесь появятся новости проекта: обновления, релизы и анонсы.')));
     return;

@@ -50,7 +50,7 @@ function build(){
   O.mountTabs(glassTabs);
   NAV.forEach(([id,ic,label])=>{
     const b=h('button',{class:'glass-tab','aria-label':label(),title:label(),onclick:()=>openTab(id)},
-      O.icon(ic),h('span',{class:'tab-dot'}),h('span',{class:'tab-badge'}));
+      O.tabIcon(id),h('span',{class:'tab-dot'}),h('span',{class:'tab-badge'}));
     B.tabs[id]=b;glassTabs.append(b);
   });
   const bottomBar=h('div',{id:'bottom-bar'},glassTabs);
@@ -97,7 +97,9 @@ function syncTabs(){
   if(!B.tabs)return;
   NAV.forEach(([id])=>{
     const on=(id===tab);
+    const was=B.tabs[id].classList.contains('active');
     B.tabs[id].classList.toggle('active',on);
+    if(was&&!on){const b=B.tabs[id];b.classList.add('leaving');setTimeout(()=>b.classList.remove('leaving'),420)}
   });
 }
 

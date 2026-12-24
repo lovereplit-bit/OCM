@@ -103,6 +103,13 @@ try:
 
     # 6. Drawer: profile chip and feed item
     close_sheets(pg)
+    # солнце/луна в меню переключает тему, а не открывает настройки
+    pg.evaluate("document.querySelectorAll('.sh-root').forEach(x=>x.remove());OCM.openSessions()"); pg.wait_for_timeout(300)
+    t0=pg.evaluate("document.documentElement.dataset.theme"); pg.locator('.lcd-theme').last.click(); pg.wait_for_timeout(200)
+    chk('theme button switches theme',pg.evaluate("document.documentElement.dataset.theme")!=t0)
+    chk('theme button keeps the menu open',pg.locator('.lcd-theme').count()>0)
+    pg.locator('.lcd-theme').last.click(); pg.wait_for_timeout(200)
+    pg.evaluate("document.querySelectorAll('.sh-root').forEach(x=>x.remove());document.querySelector('#app').classList.remove('pushed')")
     pg.evaluate("OCM.openSessions()")
     pg.wait_for_selector('.sh-root.on .lcd-it',timeout=4000)
     chk('drawer lists chats grouped by day',pg.locator('.sh-root.on .lcd-dl').count()>=1)

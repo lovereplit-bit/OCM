@@ -110,7 +110,9 @@ O.enhance=el=>{
   el.querySelectorAll('pre').forEach(pre=>{if(pre.dataset.e||pre.closest('.codeblock'))return;pre.dataset.e='1';
     const code=pre.querySelector('code');const lang=((code&&code.className.match(/language-([\w+#-]+)/))||[])[1]||'';
     if(code&&window.hljs){try{hljs.highlightElement(code)}catch{}}
-    const wrap=h('div',{class:'codeblock'},h('div',{class:'code-bar'},h('span',null,lang||'текст'),h('button',{class:'ibtn s','data-copy':'1'},O.icon('copy'))));
+    const LANG={py:'Python',python:'Python',js:'JavaScript',javascript:'JavaScript',ts:'TypeScript',sh:'Терминал',bash:'Терминал',shell:'Терминал',kt:'Kotlin',kotlin:'Kotlin',json:'JSON',html:'HTML',xml:'XML',css:'CSS',java:'Java',c:'C',cpp:'C++',rs:'Rust',go:'Go',sql:'SQL',yaml:'YAML',yml:'YAML',md:'Markdown',diff:'Diff'};
+    const one=!/\n/.test(pre.textContent.replace(/\n+$/,''));
+    const wrap=h('div',{class:'codeblock'+(one?' one':'')},h('div',{class:'code-bar'},h('span',null,LANG[lang.toLowerCase()]||lang||'Текст'),h('button',{class:'ibtn s','data-copy':'1','aria-label':'Копировать'},O.icon('copy'))));
     pre.replaceWith(wrap);wrap.append(pre)});
 
   // Enhance Markdown images (local /root paths, relative files and data URLs) into unified photo cards
