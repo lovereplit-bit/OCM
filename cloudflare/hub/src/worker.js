@@ -39,7 +39,11 @@ function buildBody(src, model, minimal) {
 async function fetchUpstream(key, path, init = {}, ms = 120000) {
   const u = upstream(key, path);
   try {
-    const r = await fetch(u.url, { ...init, method: init.method || 'POST', headers: u.headers, redirect: 'error', signal: AbortSignal.timeout(ms) });
+    // redirect: 'error' в Workers с compatibility_date раньше 2026-12-22 бросает TypeError
+    // сразу при создании запроса, и ни один запрос к провайдеру не уходит. Поэтому manual
+    // и сами считаем редирект сетевой ошибкой, чтобы ключ не ушёл на чужой адрес.
+    const r = await fetch(u.url, { ...init, method: init.method || 'POST', headers: u.headers, redirect: 'manual', signal: AbortSignal.timeout(ms) });
+    if (r.status >= 300 && r.status < 400) return { network: true, error: 'redirect ' + r.status };
     return { response: r };
   } catch (e) { return { network: true, error: String(e) }; }
 }
