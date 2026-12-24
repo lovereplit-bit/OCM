@@ -2,6 +2,7 @@
 const O=window.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
 let msgsEl,dockEl,popEl,ta,sendBtn,agentChip,modelChip,varChip,attsEl,jumpEl,statusEl,todoEl,revEl,fileIn,nokeyEl,comp,projChip,vcsChip,projTxt,vcsTxt,footerPrompt,chatRoot;
 const onDevice=()=>S.model&&S.model.providerID==='liry-device';
+const nickPrompt=()=>{const n=O.nick?O.nick():'';return n?'The user\'s name is '+JSON.stringify(n)+'. Address them by this name naturally, especially in greetings and when you finish a task; do not repeat it in every sentence.':''};
 const sendAgent=()=>O.voiceChatActive&&S.agent==='build'&&!onDevice()&&S.agents.some(a=>a.name==='liry-voice')?'liry-voice':onDevice()&&S.agent==='build'&&S.agents.some(a=>a.name==='liry-local')?'liry-local':S.agent;
 const selfCheck=()=>!O.voiceChatActive&&O.store.get('selfCheck',true)&&S.agent==='build'?'Self-check is on: after finishing a task that changed files, test the result yourself, fix the bugs you find, then make one round of improvements within the scope of the request before answering.':'';
 const msgEls=new Map(),partEls=new Map(),open=new Set(),timers=new Map();
@@ -371,7 +372,7 @@ function sched(id,fn){if(timers.has(id))return;timers.set(id,setTimeout(()=>{tim
 function metaUpdate(el,m){
   const meta=el.lastChild;const i=m.info;meta.textContent='';
   const at=i.time&&(i.role==='user'?i.time.created:i.time.completed);
-  if(at)el.firstChild.dataset.time=new Date(at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  if(at){const nick=i.role==='user'&&O.nick?O.nick():'';el.firstChild.dataset.time=(nick?nick+' · ':'')+new Date(at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}
   if(i.role==='assistant'){
     const t=[];if(i.modelID)t.push(i.modelID);
     if(i.time&&i.time.completed&&i.time.created)t.push(((i.time.completed-i.time.created)/1000).toFixed(1)+'s');
@@ -620,11 +621,20 @@ function renderTodos(){const t=(S.todos[S.sid]||[]);todoEl.textContent='';
 function renderStatus(){const s=S.status[S.sid];
   const lm=S.sid&&O.visibleMsgs(S.sid).slice(-1)[0];
   const said=lm&&lm.info.role==='assistant'&&lm.parts.some(p=>p.type==='text'&&String(p.text||'').trim());
-  if(!s||s.type==='idle'||(s.type!=='retry'&&said)){statusEl.classList.add('hide');statusEl.textContent='';statusEl._k='';return}
-  const retry=s.type==='retry'?(O.tr('Retry ','Повтор, попытка ')+s.attempt+(s.message?': '+s.message:'')):'';
+  const retry=!!s&&s.type==='retry';
+  chatRoot&&chatRoot.classList.toggle('is-retry',retry);   // пока повторяем, строку «Думаю» не дублируем
+  statusEl.classList.toggle('is-card',retry);
+  if(!s||s.type==='idle'||(!retry&&said)){statusEl.classList.add('hide');statusEl.textContent='';statusEl._k='';return}
   statusEl.classList.remove('hide');
-  if(statusEl._k===(retry||'typing'))return;statusEl._k=retry||'typing';statusEl.textContent='';
-  statusEl.append(h('span',{class:'typing','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',null,retry||O.tr('Liry is typing','Лири печатает')))}
+  const key=retry?'r'+s.attempt+'|'+(s.message||''):'typing';
+  if(statusEl._k===key)return;statusEl._k=key;statusEl.textContent='';
+  if(!retry){statusEl.append(h('span',{class:'typing','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',null,O.tr('Liry is typing','Лири печатает')));return}
+  const why=O.humanError(s.message),sid=S.sid;
+  statusEl.append(h('div',{class:'retry-card'},
+    h('div',{class:'rc-head'},h('span',{class:'rc-ic'},O.icon('alert')),h('div',{class:'rc-t'},h('b',null,why.title),h('span',null,why.detail))),
+    h('div',{class:'rc-foot'},h('span',{class:'rc-n'},h('span',{class:'spin'}),O.tr('Retry ','Повтор ')+s.attempt),
+      h('button',{class:'btn sm',onclick:async()=>{try{await api('POST','/session/'+sid+'/abort',{})}catch(e){O.toast(e.message)}}},O.tr('Stop','Остановить')),
+      h('button',{class:'btn sm pri',onclick:async()=>{try{await api('POST','/session/'+sid+'/abort',{})}catch(e){}O.openModels()}},O.tr('Another model','Другая модель')))))}
 function renderDock(){dockEl.textContent='';
   const curPerms=S.perms.filter(p=>p.sessionID===S.sid);
   const curQuestions=S.questions.filter(q=>q.sessionID===S.sid);
@@ -648,7 +658,7 @@ function permCard(p){const btns=[];
   return h('div',{class:'hud-dock-card perm'},
     h('div',{class:'perm-head'},
       h('span',{class:'perm-ic'},O.icon(K[0])),
-      h('div',{class:'perm-t'},h('b',null,K[1]),h('span',null,O.tr('Liry is waiting for your answer','Лири ждёт твоего ответа')))),
+      h('div',{class:'perm-t'},h('b',null,K[1]),h('span',null,(O.nick&&O.nick()?O.nick()+', ':'')+O.tr('Liry is waiting for your answer','Лири ждёт твоего ответа')))),
     what?h('div',{class:'perm-cmd'+(K[0]==='terminal'?' sh':'')},what):null,
     diff?h('details',{class:'perm-diff'},h('summary',null,O.tr('Show changes','Показать изменения')),O.unifiedEl(diff)):null,
     b('perm-ok',O.tr('Allow once','Разрешить раз'),'once','check'),
@@ -1193,7 +1203,7 @@ async function onSend(opts){
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));bus.emit('msg',sid,m);scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?undefined:[selfCheck(),'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
     return true;
   }catch(e){
     const s=O.msgs(S.sid);s.list=s.list.filter(x=>x.info.id!==mid);s.idx.delete(mid);const el=msgEls.get(mid);if(el){el.remove();msgEls.delete(mid)}

@@ -364,7 +364,7 @@ function build() {
     v.muted = true; v.loop = true; v.playsInline = true;
     v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
     v.preload = 'auto';
-    v.poster = asset('poster');
+    v.poster = BLANK;
     v.disablePictureInPicture = true;
     inner.appendChild(v);
     videos.push(v);
@@ -407,6 +407,9 @@ function showMedia(media) {
 }
 // Кадрирование клипов под круг: [масштаб, сдвиг X %, сдвиг Y %] — голова одного размера во всех анимациях.
 var CLIP_FIT = {"liry/01-typing-look-down.mp4":[1.03,1.7,1.7],"liry/02-typing-surprised.mp4":[1.01,-0.5,0.7],"liry/03-erased-question.mp4":[1.0,0.5,0.2],"liry/04-sent-thumbs-up.mp4":[1.02,0.2,1.2],"liry/05-bored-waiting.mp4":[1.01,0.7,0.7],"liry/06-idle-phone.mp4":[1.02,1.2,1.2],"liry/07-idle-tea.mp4":[1.01,-0.7,0.7],"liry/08-idle-book.mp4":[1.04,0.3,1.9],"liry/09-idle-stretch-yawn.mp4":[1.14,4.4,7.1],"liry/12-error-shrug.mp4":[1.07,-1.8,3.5],"liry/app-done.mp4":[1.3,-6.1,15.1],"liry/app-idle.mp4":[1.15,1.5,7.4],"liry/app-working.mp4":[1.55,9.3,21.0],"liry/sleep-1-lie-down.mp4":[1.26,8.4,8.0],"liry/sleep-2-sleeping-loop.mp4":[1.01,0.7,-0.7],"liry/sleep-3-wake-up.mp4":[1.24,-7.4,1.2],"liry/t-book-to-stretch.mp4":[1.03,-1.2,1.7],"liry/t-bored-to-phone.mp4":[1.07,-0.7,3.5],"liry/t-neutral-to-bored.mp4":[1.04,0.2,2.2],"liry/t-neutral-to-typing.mp4":[1.05,1.6,2.7],"liry/t-phone-to-tea.mp4":[1.06,-0.2,3.2],"liry/t-phone-to-typing.mp4":[0.98,-1.5,1.1],"liry/t-tea-to-book.mp4":[1.15,2.7,7.4],"liry/t-typing-to-neutral.mp4":[1.29,3.9,14.3]};
+// Заглушка нужна только до первого кадра: потом она просвечивала из-под сдвинутых клипов (тёмное пятно над кругом).
+function markMedia() { if (artEl && artEl.parentNode) artEl.parentNode.classList.add('has-media'); }
+var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
 function fitClip(v, src) {
   var f = CLIP_FIT[String(src).split('?')[0]] || [0.92, 0, 4];
   v.style.setProperty('--fit', 'translate(' + f[1] + '%,' + f[2] + '%) scale(' + f[0] + ')');
@@ -420,6 +423,7 @@ function showMediaNow(media) {
     var src = asset(media.name);
     var reveal = function () {
       if (currentMedia !== key) return;
+      markMedia();
       artEl.classList.add('on');
       videos.forEach(function (v) { v.classList.remove('on'); });
       clearTimeout(fadeTimer);
@@ -444,6 +448,7 @@ function showMediaNow(media) {
     if (revealed || currentMedia !== key) return;
     revealed = true;
     activeVideo = next;
+    markMedia();
     artEl.classList.remove('on');
     v.classList.add('on');
     old.classList.remove('on');
@@ -459,10 +464,11 @@ function showMediaNow(media) {
     try { v.currentTime = 0; } catch (e) {}
   }
   if (reduced && reduced.matches) { reveal(); pauseVideos(-1); return; }
-  v.addEventListener('playing', reveal, { once: true });
-  // запасной показ только если кадр уже декодирован; иначе ждём ещё, но не дольше 2 с (прежний клип остаётся на экране)
-  setTimeout(function () { if (v.readyState >= 2) reveal(); }, 650);
-  setTimeout(reveal, 2000);
+  // меняем клип только когда новый кадр уже нарисован, иначе на миг видно пустоту или чужую позу
+  var painted = function () { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(function () { reveal(); }); else reveal(); };
+  v.addEventListener('playing', function () { painted(); setTimeout(function () { if (v.readyState >= 2) reveal(); }, 180); }, { once: true });
+  setTimeout(function () { if (v.readyState >= 2) reveal(); }, 700);
+  setTimeout(function () { if (v.readyState >= 2) reveal(); }, 2000);
   if (canPlay()) {
     var p = v.play();
     if (p && p.catch) p.catch(function () { reveal(); });

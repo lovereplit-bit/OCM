@@ -35,6 +35,9 @@ export function refresh(state, now) {
     if (k.status !== 'ok' && k.until && k.until <= now) {
       k.status = 'ok'; k.reenabledAt = now; k.reason = ''; changed = true;
     }
+    for (const [m, b] of Object.entries(k.blocks || {})) if (!b.until || b.until <= now) {
+      if (b.until) { delete k.blocks[m]; changed = true; }
+    }
     const d = dayKey(now);
     if (k.day !== d) { k.day = d; k.dayUsed = 0; changed = true; }
   }
@@ -60,11 +63,11 @@ export function load(hits, id, now) {
   return a.length;
 }
 /** Самый свободный из рабочих ключей группы. Так нагрузка делится ровно между всеми ключами и пользователями. */
-export function lease(state, hits, group, now, exclude = []) {
+export function lease(state, hits, group, now, exclude = [], model = '') {
   refresh(state, now);
   let best = null, bestLoad = Infinity;
   for (const k of Object.values(state.keys)) {
-    if (k.group !== group || k.status !== 'ok' || exclude.includes(k.id)) continue;
+    if (k.group !== group || k.status !== 'ok' || exclude.includes(k.id) || blocked(k, model, now)) continue;
     const l = load(hits, k.id, now);
     if (l < bestLoad || (l === bestLoad && k.lastLease < best.lastLease)) { best = k; bestLoad = l; }
   }
@@ -72,6 +75,23 @@ export function lease(state, hits, group, now, exclude = []) {
   best.lastLease = now;
   hits.get(best.id).push(now);
   return best;
+}
+
+/** Пауза одной модели на одном ключе: остальные модели этого ключа продолжают работать. */
+export function blocked(k, model, now) {
+  const b = model && k.blocks?.[model];
+  return b && b.until > now ? b : null;
+}
+/** Почему сейчас нет ключа для модели — чтобы сказать пользователю правду, а не «всё занято». */
+export function explain(state, group, model, now) {
+  refresh(state, now);
+  const keys = Object.values(state.keys).filter(k => k.group === group);
+  if (!keys.length) return { code: 'no_keys' };
+  const stops = keys.map(k => blocked(k, model, now) || (k.status !== 'ok' ? { kind: k.status, until: k.until, reason: k.reason } : null));
+  if (stops.some(x => !x)) return { code: 'down' };
+  const soonest = stops.reduce((a, b) => (a.until <= b.until ? a : b));
+  const code = soonest.kind === 'invalid' ? 'auth' : soonest.kind === 'exhausted' ? 'quota' : /rate/.test(soonest.reason) ? 'rate' : 'down';
+  return { code, until: soonest.until, reason: soonest.reason || '' };
 }
 
 /* ---------- разбор ответов провайдера ---------- */
@@ -100,24 +120,38 @@ export function classify(r, provider, now) {
   if (s === 402) return exhausted('credits');
   if (s === 401 || s === 403) {
     if (QUOTA_RE.test(body) && !/invalid|unauthori|api[_\s-]?key|permission/i.test(body)) return exhausted('quota');
+    // 403 «нет доступа к этой модели» — проблема пары ключ+модель, а не самого ключа
+    if (s === 403 && (/model/i.test(body) || !KEY_RE.test(body))) return { kind: 'invalid', scope: 'model', reason: 'no access', until: now + HOUR };
     return { kind: 'invalid', reason: 'auth ' + s, until: now + 6 * HOUR };
   }
   if (s === 429 || (s === 503 && /quota|rate/i.test(body))) {
-    if (ra != null && ra > 15 * MIN) return { kind: 'exhausted', reason: 'limit', until: now + ra + 5e3 };
-    if (DAY_RE.test(body)) return exhausted('daily');
-    if (MIN_RE.test(body)) return { kind: 'cooldown', reason: 'rate', until: now + clamp(ra ?? 30e3, 5e3, 15 * MIN) };
+    const perModel = c => ({ ...c, scope: 'model' });   // лимиты провайдеры считают по моделям
+    if (ra != null && ra > 15 * MIN) return perModel({ kind: 'exhausted', reason: 'limit', until: now + ra + 5e3 });
+    if (DAY_RE.test(body)) return perModel(exhausted('daily'));
+    const rate = perModel({ kind: 'cooldown', reason: 'rate', until: now + clamp(ra ?? 30e3, 5e3, 15 * MIN) });
+    if (MIN_RE.test(body)) return rate;
     if (QUOTA_RE.test(body)) return exhausted('quota');
-    return { kind: 'cooldown', reason: 'rate', until: now + clamp(ra ?? 30e3, 5e3, 15 * MIN) };
+    return rate;
   }
   if (s >= 500) return { kind: 'transient', reason: 'http ' + s };
   return { kind: 'client', reason: 'http ' + s };
 }
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const KEY_RE = /api[_\s-]?key|token|unauthori|credential|revoked|disabled|suspended|deactivated|account/i;
 
 /** Применяет результат запроса к состоянию ключа. */
-export function applyResult(state, keyId, cls, now) {
+export function applyResult(state, keyId, cls, now, model = '') {
   const k = state.keys[keyId];
   if (!k) return;
+  if (model && cls.kind === 'ok' && k.blocks) delete k.blocks[model];
+  // сбои сервера и лимиты по модели ставят на паузу только эту модель на этом ключе
+  if (model && (cls.kind === 'transient' || cls.scope === 'model')) {
+    const b = ((k.blocks ||= {})[model] ||= { fails: 0, until: 0 });
+    if (cls.kind === 'transient') {
+      if (++b.fails >= 3) Object.assign(b, { kind: 'cooldown', until: now + MIN, reason: cls.reason || '', fails: 0 });
+    } else Object.assign(b, { kind: cls.kind, until: cls.until || now + MIN, reason: cls.reason || '', fails: 0 });
+    return;
+  }
   switch (cls.kind) {
     case 'ok':
       k.fails = 0; k.strikes = 0; k.lastOk = now; k.used++; k.dayUsed++;
@@ -212,7 +246,13 @@ export function groupUsable(state, group) {
   return Object.values(state.keys).some(k => k.group === group && (k.status === 'ok' || k.status === 'cooldown'));
 }
 /** Модель видна пользователям: включена, отвечает на пробы, у группы есть живые ключи. */
-export function visible(state, m) { return m.enabled && m.fails < 2 && groupUsable(state, m.group); }
+export function visible(state, m, now = Date.now()) {
+  return m.enabled && m.fails < 2 && Object.values(state.keys).some(k => {
+    if (k.group !== m.group || (k.status !== 'ok' && k.status !== 'cooldown')) return false;
+    const b = k.blocks?.[m.model];
+    return !b || !b.until || b.kind === 'cooldown' || b.until <= now;
+  });
+}
 
 export function probeInterval(state, provider) {
   const o = state.settings.probeMinutes?.[provider];
@@ -249,9 +289,10 @@ export function publicState(state, now) {
   refresh(state, now);
   return {
     keys: Object.values(state.keys).map(k => ({ id: k.id, provider: k.provider, group: k.group, base: k.base, label: k.label, key: mask(k.secret),
-      status: k.status, until: k.until, reason: k.reason, used: k.used, dayUsed: k.dayUsed, lastOk: k.lastOk })),
+      status: k.status, until: k.until, reason: k.reason, used: k.used, dayUsed: k.dayUsed, lastOk: k.lastOk,
+      blocks: Object.entries(k.blocks || {}).filter(([, b]) => b.until > now).map(([model, b]) => ({ model, kind: b.kind, until: b.until })) })),
     models: Object.values(state.models).map(m => ({ id: m.id, provider: m.provider, base: m.base, model: m.model, name: m.name, enabled: m.enabled,
-      online: m.fails < 2, fails: m.fails, checked: m.checked, lastOk: m.lastOk, available: visible(state, m) })),
+      online: m.fails < 2, fails: m.fails, checked: m.checked, lastOk: m.lastOk, available: visible(state, m, now) })),
     settings: state.settings
   };
 }

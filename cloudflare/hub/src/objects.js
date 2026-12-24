@@ -28,7 +28,7 @@ export class Pool {
         await this.save(); return J(r);
       }
       case 'delKey': delete s.keys[q.id]; await this.save(); return J({ ok: true });
-      case 'resetKey': { const k = s.keys[q.id]; if (k) { k.status = 'ok'; k.until = 0; k.reason = ''; k.fails = 0; await this.save(); } return J({ ok: !!k }); }
+      case 'resetKey': { const k = s.keys[q.id]; if (k) { k.status = 'ok'; k.until = 0; k.reason = ''; k.fails = 0; k.blocks = {}; await this.save(); } return J({ ok: !!k }); }
       case 'setModels': {
         const list = (Array.isArray(q.models) ? q.models : []).filter(m => isProvider(m.provider) && typeof m.model === 'string' && m.model.length < 120).slice(0, 300)
           .map(m => ({ ...m, base: m.provider === 'custom' ? cleanBase(m.base) : '' })).filter(m => m.provider !== 'custom' || m.base);
@@ -42,17 +42,18 @@ export class Pool {
       case 'firstKey': { const g = P.groupOf(q.provider, q.provider === 'custom' ? cleanBase(q.base) : ''); const k = Object.values(s.keys).find(x => x.group === g && x.status !== 'invalid'); return J(k ? { key: k } : { error: 'nokey' }, k ? 200 : 404); }
       case 'resolve': {
         const m = s.models[q.model];
-        if (!m || !m.enabled || (!q.probe && !P.visible(s, m))) return J({ error: 'model_unavailable' }, 404);   // скрытую модель всё равно можно проверять
+        if (!m || !m.enabled) return J({ error: 'model_unavailable' }, 404);
+        if (!q.probe && !P.visible(s, m, now)) return J({ error: 'model_unavailable', why: P.explain(s, m.group, m.model, now) }, 404);   // скрытую модель всё равно можно проверять
         return J({ model: m });
       }
       case 'lease': {
         const u = P.userAllowed(this.buckets, q.user || 'anon', now, Number(this.env.USER_PER_MIN) || 20, Number(this.env.USER_PER_DAY) || 1000);
         if (!u.ok && !q.skipLimit) return J({ error: 'rate', retry: u.retry }, 429);
-        const k = P.lease(s, this.hits, q.group, now, q.exclude || []);
-        return J(k ? { key: k } : { error: 'no_key' }, k ? 200 : 503);
+        const k = P.lease(s, this.hits, q.group, now, q.exclude || [], q.model || '');
+        return J(k ? { key: k } : { error: 'no_key', why: P.explain(s, q.group, q.model || '', now) }, k ? 200 : 503);
       }
       case 'report': {
-        P.applyResult(s, q.keyId, q.cls, now);
+        P.applyResult(s, q.keyId, q.cls, now, q.upstream || '');
         if (q.cls.kind === 'ok' && q.model && s.models[q.model]) { const m = s.models[q.model]; m.lastOk = now; m.fails = 0; }
         if (q.cls.kind !== 'ok' && q.cls.kind !== 'client') await this.save();   // сохраняем только смену состояния
         else if (q.cls.kind === 'ok' && (this.dirty = (this.dirty || 0) + 1) % 25 === 0) await this.save();
