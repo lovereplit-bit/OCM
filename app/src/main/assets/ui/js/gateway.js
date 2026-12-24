@@ -35,8 +35,9 @@ async function sync(force){
   }catch(e){return 0}finally{busy=false}
 }
 O.gateway={sync,url:hubUrl};
-O.refreshShared=()=>{if(!document.hidden&&O.S.up)sync(false)};
-setInterval(O.refreshShared,15*60000);
+// Сервер проверяет модели раз в 5 минут — список обновляем так же часто, но не посреди ответа (смена настроек перезагружает ядро).
+O.refreshShared=()=>{if(!document.hidden&&O.S.up&&!Object.keys(O.S.status||{}).some(O.isSessionBusy))sync(false)};
+setInterval(O.refreshShared,5*60000);
 
 /* ---------- экран администратора ---------- */
 const fmt=t=>{const d=new Date(t),now=Date.now(),hm=d.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});

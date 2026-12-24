@@ -56,25 +56,32 @@ test('если все ключи провайдера исчерпаны, мод
   assert.deepEqual((await (await req(env, '/v1/models', { token: USER })).json()).data, []);
 });
 
-test('проверка раз в 5 минут: модель без ответа скрывается, потом возвращается', async t => {
+test('проверка раз в 5 минут: модель без ответа скрывается сразу, потом возвращается', async t => {
   const env = makeEnv(); let healthy = false;
   t.mock.method(globalThis, 'fetch', async () => healthy ? ok() : new Response('boom', { status: 500 }));
   await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'k1,k2' } });
   await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'small' }] } });
   const visible = async () => (await (await req(env, '/v1/models', { token: USER })).json()).data.length;
   assert.equal(await visible(), 1);
-  await req(env, '/admin/probe', { method: 'POST' });
-  const poolState = async () => (await (await req(env, '/admin/state')).json()).models[0];
-  assert.equal((await poolState()).fails, 1);
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  t.mock.timers.tick(11 * 60e3);
   await req(env, '/admin/probe', { method: 'POST' });
-  assert.equal((await poolState()).fails, 2);
-  assert.equal(await visible(), 0, 'после двух неудач модель скрыта');
+  assert.equal(await visible(), 0, 'после неудачной проверки модель скрыта');
   healthy = true;
-  t.mock.timers.tick(11 * 60e3);
+  t.mock.timers.tick(6 * 60e3);
   await req(env, '/admin/probe', { method: 'POST' });
   assert.equal(await visible(), 1, 'после ответа модель снова видна');
+});
+
+test('проверка: молчит дольше 10 секунд — скрыта', async t => {
+  const env = makeEnv();
+  t.mock.method(globalThis, 'fetch', async (url, init) => new Promise((res, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted')))));
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'k1' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'slow' }] } });
+  const t0 = Date.now();
+  await req(env, '/admin/probe', { method: 'POST' });
+  const took = Date.now() - t0;
+  assert.ok(took >= 9500 && took < 13000, 'ждали ' + took);
+  assert.equal((await (await req(env, '/v1/models', { token: USER })).json()).data.length, 0);
 });
 
 test('лента: читать может любой, писать только админ', async () => {

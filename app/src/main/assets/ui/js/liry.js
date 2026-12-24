@@ -380,8 +380,16 @@ function build() {
   return root;
 }
 
+function still() { return typeof O !== 'undefined' && O.S && O.S.opts && O.S.opts.anim === false; }
+/* Клипы отдаём плееру как blob: сервер ресурсов Android не умеет перемотку, и зацикленный клип замирал на последнем кадре. */
+var clipBlobs = {};
+function clipUrl(path) {
+  if (!clipBlobs[path]) clipBlobs[path] = fetch(path).then(function (r) { if (!r.ok) throw new Error('clip'); return r.blob(); })
+    .then(function (b) { return URL.createObjectURL(b); }).catch(function () { delete clipBlobs[path]; return path; });
+  return clipBlobs[path];
+}
 function canPlay() {
-  return !(reduced && reduced.matches) && !document.hidden && inView && !covered;
+  return !still() && !document.hidden && inView && !covered;
 }
 function pauseVideos(except) {
   videos.forEach(function (v, i) { if (i !== except && !v.paused) v.pause(); });
@@ -458,12 +466,17 @@ function showMediaNow(media) {
   };
   v.loop = media.loop !== false;
   v.onended = media.loop === false ? function () { if (behav && behav.nonce === media.nonce) { behavEnded(); } } : null;
-  if (v.getAttribute('src') !== src) {
-    v.src = src;
+  if (v.dataset.clip !== src) {
+    v.dataset.clip = src;
+    clipUrl(src).then(function (url) {
+      if (v.dataset.clip !== src) return;
+      v.src = url;
+      if (currentMedia === key && canPlay()) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+    });
   } else if (media.name === 'done' || media.loop === false) {
     try { v.currentTime = 0; } catch (e) {}
   }
-  if (reduced && reduced.matches) { reveal(); pauseVideos(-1); return; }
+  if (still()) { v.addEventListener('loadeddata', reveal, { once: true }); return; }
   // меняем клип только когда новый кадр уже нарисован, иначе на миг видно пустоту или чужую позу
   var painted = function () { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(function () { reveal(); }); else reveal(); };
   v.addEventListener('playing', function () { painted(); setTimeout(function () { if (v.readyState >= 2) reveal(); }, 180); }, { once: true });

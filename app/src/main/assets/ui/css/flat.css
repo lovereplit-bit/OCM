@@ -352,3 +352,22 @@ html:root[data-theme] .status-line.is-card::before,html:root[data-theme] .status
 html:root[data-theme] .retry-card .btn{white-space:nowrap;padding:0 14px;height:34px;min-height:34px;font-size:13px;flex:none;width:auto;margin:0}
 .rc-n{white-space:nowrap}
 html:root[data-theme] #composer .cbar-left .hud-pill.model-pill span{max-width:none}
+
+/* ---------- шапка: круг крупнее, имя по центру, значки по центру кнопок, затухание короче ---------- */
+html:root[data-theme] #top.liry-top{height:calc(118px + var(--sai-t))}
+html:root[data-theme] #top.liry-top::before{bottom:0;background:linear-gradient(180deg,var(--bg) 0,var(--bg) 22%,color-mix(in srgb,var(--bg) 62%,transparent) 62%,transparent 100%)}
+html:root[data-theme] .liry-ring{width:82px;height:82px}
+html:root[data-theme] .liry-pill{left:auto !important;transform:none !important;animation:none !important}
+html:root[data-theme] #top .top-right-pill .pill-ibtn{display:grid !important;place-items:center;padding:0 !important;line-height:0}
+html:root[data-theme] #top .top-menu-btn{display:grid !important;place-items:center;padding:0 !important;line-height:0}
+
+/* ---------- под поле ввода и под профиль в меню всё уходит мягко ---------- */
+html:root[data-theme] #composer{position:relative}
+html:root[data-theme] #composer::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:30px;background:linear-gradient(180deg,transparent,var(--bg));pointer-events:none;z-index:1}
+html:root[data-theme] .lcd-prof{position:relative}
+html:root[data-theme] .lcd-prof::before{content:'';position:absolute;left:-12px;right:-12px;bottom:100%;height:48px;background:linear-gradient(180deg,transparent,var(--sheet) 85%);pointer-events:none}
+.kb-open #bottom-bar .glass-tabs,.kb-open .glass-tabs{display:none !important}
+
+/* ---------- пути и команды в тексте: без рваных рамок ---------- */
+html:root[data-theme] .msg .p-text :not(pre)>code{border:0 !important;background:color-mix(in srgb,var(--lc-t) 9%,transparent) !important;border-radius:6px;padding:1px 5px;font-size:.84em;overflow-wrap:anywhere;word-break:break-word;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+html:root[data-theme] .msg .p-text :not(pre)>code.long{display:block;margin:5px 0;padding:8px 11px;border-radius:12px;line-height:1.45}
