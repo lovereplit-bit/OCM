@@ -731,7 +731,7 @@ html:root .liry-poster{transform:scale(.94)}
 #top .top-menu-btn,#top .top-right-pill,#top .liry,.glass-tabs,.pane.show>*,#boot .center{animation:none !important}
 
 /* ===== Лёгкие анимации: только сдвиг и прозрачность, без blur под движущимися панелями ===== */
-*{overscroll-behavior:none !important}
+html,body,#app,#msgs,.pane,.sh-b{overscroll-behavior:none !important}
 .sheet,.lc-sheet{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
 @keyframes lcDrawer{from{transform:translateX(-102%)}to{transform:none}}
 @keyframes lcPage{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
@@ -761,17 +761,9 @@ html:root .liry-inner::after{content:'';display:block !important;position:absolu
 .pj-head{display:flex;justify-content:space-between;gap:10px}
 .pj-card input[type=range]{width:100%;accent-color:var(--lc-t)}
 /* без blur панели должны быть почти непрозрачными, иначе текст под ними просвечивает */
-html:root[data-theme] body .sheet,html:root[data-theme] body .lc-sheet,html:root[data-theme] body .sheet.page,html:root[data-theme] body .sheet.drawer{background:rgba(244,244,247,.97) !important}
-html:root[data-theme="opencode"] body .sheet,html:root[data-theme="opencode"] body .lc-sheet{background:rgba(27,27,33,.97) !important}
-html:root #banner:not(.hide){margin:40px 16px 0;border-radius:18px;border:0}
-html:root #banner.stuck{margin-top:48px;background:var(--lc-panel);z-index:5}
 
 /* ===== Стекло плотнее: сквозь панели и карточки текст не читается ===== */
 html:root[data-theme="light"]{--lc-g:rgba(255,255,255,var(--frost,.9));--lc-panel:rgba(248,248,250,.97);--lc-cd:rgba(255,255,255,.85)}
 html:root[data-theme="opencode"]{--lc-g:rgba(46,46,56,var(--frost,.9));--lc-panel:rgba(26,26,32,.97);--lc-cd:rgba(0,0,0,.45)}
-html:root[data-theme] body .sheet,html:root[data-theme] body .lc-sheet,html:root[data-theme] body .sheet.page,html:root[data-theme] body .sheet.drawer{background:rgba(244,244,247,.99) !important}
-html:root[data-theme="opencode"] body .sheet,html:root[data-theme="opencode"] body .lc-sheet{background:rgba(27,27,33,.99) !important}
-html:root[data-theme="light"] :is(.cbox,.top-menu-btn,.top-right-pill,.glass-tabs,.liry-pill,.vc-dock,#toast){background:rgba(255,255,255,.92) !important}
-html:root[data-theme="opencode"] :is(.cbox,.top-menu-btn,.top-right-pill,.glass-tabs,.liry-pill,.vc-dock,#toast){background:rgba(40,40,50,.92) !important}
 /* маски затухания делали края панелей прозрачными и тормозили прокрутку */
 html:root :is(#msgs,#pane-files .files-list,#agentlog,.sheet .sh-b){-webkit-mask-image:none !important;mask-image:none !important}

@@ -101,7 +101,11 @@ O.renderMediaCard=opts=>{
 };
 
 // ---- markdown ----
-O.md=t=>{try{return DOMPurify.sanitize(marked.parse(t||'',{gfm:true}),{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','textarea','select'],FORBID_ATTR:['onerror','onload'],ADD_TAGS:['button','action','openapp'],ADD_ATTR:['data-action','data-target','data-path','type','target']})}catch{return'<pre>'+O.esc(t)+'</pre>'}};
+O.STICKERS={hi:'Привет!',done:'Готово!',code:'Пишу код',read:'Читаю файлы',run:'Запускаю',bug:'Ищу баг',ask:'Уточни?',oops:'Ой!',plug:'Подключаю',listen:'Слушаю',tell:'Смотри',sleep:'Я уснула…'};
+const stickers=t=>String(t||'')
+  .replace(/\[(?:sticker|стикер)\s*:\s*([a-z]+)\]/gi,(m,k)=>{k=k.toLowerCase();return O.STICKERS[k]?'\n\n<img class="lc-sticker" src="stickers/'+k+'.webp" alt="'+O.STICKERS[k]+'">\n\n':''})
+  .replace(/\[(?:s(?:t(?:i(?:c(?:k(?:e(?:r)?)?)?)?)?)?|стикер)\s*(?::\s*[a-z]*)?$/i,'');
+O.md=t=>{try{t=stickers(t);return DOMPurify.sanitize(marked.parse(t,{gfm:true}),{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','textarea','select'],FORBID_ATTR:['onerror','onload'],ADD_TAGS:['button','action','openapp'],ADD_ATTR:['data-action','data-target','data-path','type','target']})}catch{return'<pre>'+O.esc(t)+'</pre>'}};
 O.enhance=el=>{
   el.querySelectorAll('pre').forEach(pre=>{if(pre.dataset.e||pre.closest('.codeblock'))return;pre.dataset.e='1';
     const code=pre.querySelector('code');const lang=((code&&code.className.match(/language-([\w+#-]+)/))||[])[1]||'';
@@ -112,7 +116,7 @@ O.enhance=el=>{
   // Enhance Markdown images (local /root paths, relative files and data URLs) into unified photo cards
   const shownMedia=new Set();
   el.querySelectorAll('img').forEach(img=>{
-    if(img.closest('.ocm-media-card'))return;
+    if(img.closest('.ocm-media-card')||img.classList.contains('lc-sticker'))return;
     const raw=img.getAttribute('src')||'';
     if(!raw)return;
     shownMedia.add(raw);

@@ -108,6 +108,7 @@ object Tts {
     // every following sentence does not wait out a network timeout before falling back.
     @Volatile private var edgeDownUntil = 0L
     @Volatile private var selected = "irina"
+    @Volatile private var systemFemale = false
     fun selectVoice(id: String) {
         if (id !in listOf("irina", "edge", "system") || id == selected) return
         stop()
@@ -249,8 +250,9 @@ object Tts {
             try {
                 Log.i(TAG, "download: $name from ${url(name)}")
                 File(root, name).deleteRecursively()
-                val req = Request.Builder().url(url(name)).build()
-                Net.externalClient().newCall(req).execute().use { r ->
+                val bundled = try { c.assets.open("voice/$name.tar.bz2") } catch (_: Exception) { null }
+                if (bundled != null) bundled.use { input -> part.outputStream().use { input.copyTo(it) } }
+                else Net.externalClient().newCall(Request.Builder().url(url(name)).build()).execute().use { r ->
                     if (!r.isSuccessful) error("HTTP ${r.code}")
                     val body = r.body ?: error("пустой ответ")
                     val total = body.contentLength()
@@ -411,7 +413,7 @@ object Tts {
                     // Piper (female) is still loading: give it a few seconds rather than switching
                     // to the system voice, which on many phones is a different, male-sounding voice.
                     var waited = 0
-                    while (tts == null && busy && waited < 6_000 && j.gen == gen) { Thread.sleep(150); waited += 150 }
+                    while (tts == null && busy && waited < 25_000 && j.gen == gen) { Thread.sleep(150); waited += 150 }
                     if (j.gen != gen) { finish(j.counter); continue }
                     engine = tts
                     if (engine == null && piperUnavailable) { waitPlayDrained(j.gen); fallbackSpeak(j); continue }
@@ -864,13 +866,13 @@ object Tts {
         if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
             return "в системном TTS нет русского голоса (нужно установить голосовые данные)"
         }
-        val maleMarkers = listOf("male", "dmitri", "dmitry", "pavel", "yuri", "boris", "ivan", "mikhail", "nikolai", "vladimir", "sergey", "andrey", "alexander", "oleg", "igor", "anton", "maxim")
-        val femaleMarkers = listOf("female", "elena", "irina", "anna", "maria", "ekaterina", "olga", "tatiana", "natalia", "svetlana", "milena", "katya", "oksana", "yulia", "daria")
+        val maleMarkers = listOf("male", "dmitri", "dmitry", "pavel", "yuri", "boris", "ivan", "mikhail", "nikolai", "vladimir", "sergey", "andrey", "alexander", "oleg", "igor", "anton", "maxim", "x-rub", "x-rud", "x-ruf")
+        val femaleMarkers = listOf("female", "elena", "irina", "anna", "maria", "ekaterina", "olga", "tatiana", "natalia", "svetlana", "milena", "katya", "oksana", "yulia", "daria", "x-rua", "x-ruc", "x-rue")
         fun score(v: Voice): Int {
             val n = v.name.lowercase()
             var s = 0
             if (femaleMarkers.any { it in n }) s += 10
-            if (maleMarkers.any { it in n }) s -= 10
+            else if (maleMarkers.any { it in n }) s -= 10
             if (!v.isNetworkConnectionRequired) s += 3 // offline voice: no latency, works without network
             s += v.quality / 100
             return s
@@ -880,7 +882,8 @@ object Tts {
             val best = ruVoices.maxByOrNull { score(it) }
             // Явно назначаем голос только если он уверенно женский: иначе остаётся
             // дефолт движка — назначенный «лучший» может оказаться мужским.
-            if (best != null && score(best) > 0) {
+            systemFemale = best != null && femaleMarkers.any { it in best.name.lowercase() }
+            if (best != null && systemFemale) {
                 val res = e.setVoice(best)
                 Log.i(TAG, "system voice: picked '${best.name}' (score=${score(best)}, of ${ruVoices.size} ru voices, setVoice=$res)")
             } else {
@@ -958,8 +961,19 @@ object Tts {
         if (job.gen != gen) { finish(job.counter); return }
         // Ирина ещё не скачана или сломалась: лучше временно сказать системным голосом, чем молчать.
         // Скачивание повторится при следующем открытии голосового режима.
-        if (selected != "system" && !systemAnnounced && piperUnavailable) {
-            statusReadySystem("Ирина ещё не загружена. Пока говорит системный голос")
+        // Пользователь ждёт женский голос: пока Ирина недоступна, говорит Светлана, а не
+        // системный движок (на многих телефонах он мужской).
+        if (selected != "system") {
+            try {
+                val pcm = decodeMp3(EdgeTts.synthesize(job.text, job.speed))
+                if (job.gen != gen) { finish(job.counter); return }
+                status("ready", -1, "Ирина ещё не готова, временно говорит Светлана", "edge")
+                announcedEngine = "edge"
+                playQ.put(Pcm(job.gen, job.id, job.text, job.speed, pcm.samples, pcm.rate, job.counter, fromEdge = true))
+                return
+            } catch (e: Throwable) {
+                Log.w(TAG, "fallback: Edge unavailable too: ${e.message ?: e}")
+            }
         }
         ensureSystemTts { ok, err ->
             if (!ok) {
@@ -969,6 +983,11 @@ object Tts {
                 return@ensureSystemTts
             }
             if (job.gen != gen) { finish(job.counter); return@ensureSystemTts }
+            if (selected != "system" && !systemFemale) {
+                status("error", -1, "Женский голос ещё не готов. Ответ виден на экране.", "piper")
+                finish(job.counter)
+                return@ensureSystemTts
+            }
             if (!systemAnnounced) statusReadySystem("Работает системный голос")
             enqueueSystem(job)
         }

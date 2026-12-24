@@ -9,7 +9,9 @@ export class Pool {
     this.ctx = state; this.env = env;
     this.hits = new Map(); this.buckets = new Map();
     this.state = P.emptyState();
-    state.blockConcurrencyWhile(async () => { this.state = (await state.storage.get('state')) || P.emptyState(); this.state.settings ||= { probeMinutes: {} }; });
+    state.blockConcurrencyWhile(async () => { this.state = (await state.storage.get('state')) || P.emptyState(); this.state.settings ||= { probeMinutes: {} };
+      if (P.syncEnv(this.state, env)) await state.storage.put('state', this.state);
+    });
   }
   save() { return this.ctx.storage.put('state', this.state); }
 
@@ -58,7 +60,9 @@ export class Pool {
       }
       case 'due': return J({ models: P.dueProbes(s, now, q.limit || 30).map(m => m.id) });
       case 'probeDone': P.applyProbe(s, q.id, !!q.ok, now); await this.save(); return J({ ok: true });
-      case 'refresh': if (P.refresh(s, now)) await this.save(); return J({ ok: true });
+      case 'needModels': return J({ need: P.needModels(s) });
+      case 'addModels': P.addModels(s, q.provider, q.base || '', Array.isArray(q.models) ? q.models : []); await this.save(); return J({ ok: true });
+      case 'refresh': { const a = P.syncEnv(s, this.env, now), b = P.refresh(s, now); if (a || b) await this.save(); } return J({ ok: true });
     }
     return J({ error: 'op' }, 400);
   }

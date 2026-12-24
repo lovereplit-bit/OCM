@@ -441,6 +441,9 @@ object Runtime {
             listOf("read", "write", "edit", "bash", "glob", "grep").forEach { tools.put(it, true) }
             setPrompt("liry-local", asset("liry-local-prompt.txt")).put("mode", "primary")
                 .put("description", "Для моделей на телефоне").put("tools", tools)
+            // Голосовой режим: самый короткий промпт, чтобы ответ начинался быстро.
+            setPrompt("liry-voice", asset("liry-voice-prompt.txt")).put("mode", "primary")
+                .put("description", "Голосовой режим").put("tools", tools)
             // Студия: ведущий агент и пять исполнителей для игр, карт и 3D.
             setPrompt("liry-studio", asset("studio-prompt.txt")).put("mode", "primary").put("description", "Студия: команда агентов для игр и карт")
             listOf(

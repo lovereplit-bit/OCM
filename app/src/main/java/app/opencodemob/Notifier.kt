@@ -112,9 +112,9 @@ object Notifier {
 
         val tones = when (kind) {
             DONE -> listOf(
-                Tone(659.25, 110, 20), // E5
-                Tone(880.00, 130, 20), // A5
-                Tone(1318.51, 360, 0)  // E6 warm bell fadeout
+                // те же мягкие ноты, что и в голосовом режиме: E5 -> A5
+                Tone(659.25, 260, 0),
+                Tone(880.00, 520, 0)
             )
             ACTION -> listOf(
                 Tone(784.00, 110, 30), // G5
@@ -136,15 +136,14 @@ object Notifier {
         var offset = 0
         for (tone in tones) {
             val noteSamples = (sampleRate * tone.durationMs) / 1000
-            val attackSamples = (sampleRate * 0.015).toInt()
+            val attackSamples = (sampleRate * 0.028).toInt()
             val decayRate = 4.2 / noteSamples
 
             for (i in 0 until noteSamples) {
                 val t = i.toDouble() / sampleRate
-                // Harmonic timbre: fundamental (1.0) + 2nd harmonic (0.32) + 3rd harmonic (0.10)
+                // Тот же тембр, что у звуков интерфейса: синус и тихая октава
                 val wave = sin(2.0 * PI * tone.freq * t) +
-                        0.32 * sin(4.0 * PI * tone.freq * t) +
-                        0.10 * sin(6.0 * PI * tone.freq * t)
+                        0.16 * sin(4.0 * PI * tone.freq * t)
 
                 val env = if (i < attackSamples) {
                     i.toDouble() / attackSamples
@@ -152,7 +151,7 @@ object Notifier {
                     exp(-(i - attackSamples) * decayRate)
                 }
 
-                val sample = (wave * env * 14000.0).coerceIn(-32767.0, 32767.0).toInt().toShort()
+                val sample = (wave * env * 3800.0).coerceIn(-32767.0, 32767.0).toInt().toShort()
                 if (offset + i < pcm.size) {
                     pcm[offset + i] = sample
                 }

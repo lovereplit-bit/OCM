@@ -117,3 +117,13 @@ test('лимит пользователя: в минуту и в сутки', ()
   assert.ok(!P.userAllowed(b, 'u', T0 + 10, 3, 100).ok);
   assert.ok(P.userAllowed(b, 'u', T0 + 61e3, 3, 100).ok);
 });
+
+test('секрет убрали: ключ из секретов удаляется, ручной остаётся', async () => {
+  const P = await import('../src/pool.js');
+  const s = P.emptyState();
+  P.addKeys(s, 'groq', ['manual'], {});
+  P.syncEnv(s, { GROQ_KEYS: 'from-secret' });
+  assert.equal(Object.keys(s.keys).length, 2);
+  P.syncEnv(s, {});
+  assert.deepEqual(Object.values(s.keys).map(k => k.secret), ['manual']);
+});
