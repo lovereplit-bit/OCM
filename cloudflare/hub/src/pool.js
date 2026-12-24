@@ -1,5 +1,5 @@
 // Чистая логика пула ключей: без сети и без Cloudflare API, поэтому легко проверяется тестами.
-import { PROVIDERS } from './providers.js';
+import { PROVIDERS, cleanBase } from './providers.js';
 
 export const MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
 export const emptyState = () => ({ v: 1, keys: {}, models: {}, settings: { probeMinutes: {} } });
@@ -138,6 +138,59 @@ export function applyResult(state, keyId, cls, now) {
       k.status = cls.kind === 'cooldown' ? 'cooldown' : cls.kind; k.until = until; k.reason = cls.reason || ''; break;
     }
   }
+}
+
+/* ---------- ключи из секретов GitHub / Cloudflare ---------- */
+export const ENV_KEYS = { GROQ_KEYS: 'groq', GEMINI_KEYS: 'gemini', NVIDIA_KEYS: 'nvidia', OPENROUTER_KEYS: 'openrouter',
+  CLOUDFLARE_AI_KEYS: 'cloudflare', MISTRAL_KEYS: 'mistral', COHERE_KEYS: 'cohere', SAMBANOVA_KEYS: 'sambanova', CEREBRAS_KEYS: 'cerebras' };
+/** Ключи по одному в строке (или через запятую). Свой API: строка «https://…/v1 КЛЮЧ модель1,модель2». */
+export function parseEnvKeys(env) {
+  const out = [];
+  for (const [name, provider] of Object.entries(ENV_KEYS))
+    for (const secret of String(env?.[name] || '').split(/[\s,;]+/).filter(Boolean)) out.push({ provider, base: '', secret, models: [] });
+  for (const line of String(env?.CUSTOM_APIS || '').split(/\n+/)) {
+    const [url, secret, models] = line.trim().split(/\s+/);
+    const base = url ? cleanBase(url) : '';
+    if (base && secret) out.push({ provider: 'custom', base, secret, models: (models || '').split(',').filter(Boolean) });
+  }
+  return out;
+}
+function putModel(state, provider, base, model) {
+  const id = modelId(provider, base, model);
+  state.models[id] ||= { id, provider, base, group: groupOf(provider, base), model, name: model, enabled: true, fails: 0, checked: 0, lastOk: 0 };
+}
+/** Приводит пул в соответствие с секретами: добавляет новые ключи, убирает удалённые из секретов. */
+export function syncEnv(state, env, now = Date.now()) {
+  const list = parseEnvKeys(env), sig = hash(JSON.stringify(list));
+  if (state.envSig === sig || (!list.length && !state.envSig)) return false;
+  state.envSig = sig; state.envModels ||= {};
+  const keep = new Set();
+  for (const e of list) {
+    const id = e.provider.slice(0, 3) + '_' + hash(e.provider + e.base + e.secret);
+    keep.add(id);
+    if (!state.keys[id]) { addKeys(state, e.provider, [e.secret], { base: e.base, label: 'secrets' }, now); state.keys[id].env = true; }
+  }
+  for (const k of Object.values(state.keys)) if (k.env && !keep.has(k.id)) delete state.keys[k.id];
+  for (const e of list) {
+    const group = groupOf(e.provider, e.base);
+    if (state.envModels[group]) continue;
+    const names = e.models.length ? e.models : PROVIDERS[e.provider]?.models || [];
+    if (!names.length) continue;               // список придёт от провайдера при проверке
+    if (!Object.values(state.models).some(m => m.group === group)) names.forEach(n => putModel(state, e.provider, e.base, n));
+    state.envModels[group] = true;
+  }
+  return true;
+}
+/** Группы из секретов, для которых список моделей ещё надо запросить у провайдера. */
+export function needModels(state) {
+  const out = new Map();
+  for (const k of Object.values(state.keys))
+    if (k.env && k.status === 'ok' && !state.envModels?.[k.group] && !Object.values(state.models).some(m => m.group === k.group)) out.set(k.group, k);
+  return [...out.values()].slice(0, 3);
+}
+export function addModels(state, provider, base, models) {
+  models.slice(0, 8).forEach(n => putModel(state, provider, base, n));
+  if (models.length) (state.envModels ||= {})[groupOf(provider, base)] = true;
 }
 
 /* ---------- модели ---------- */

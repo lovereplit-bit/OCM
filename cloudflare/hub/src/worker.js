@@ -119,6 +119,11 @@ async function probeModel(env, id) {
 }
 export async function runProbes(env, limit = 35) {          // 50 подзапросов на вызов — лимит бесплатного плана
   await pool(env, { op: 'refresh' });
+  const { need } = await pool(env, { op: 'needModels' });   // ключи из секретов без списка моделей
+  for (const key of need || []) {
+    const r = await pingKey(key, null);
+    if (r.ok && r.models.length) await pool(env, { op: 'addModels', provider: key.provider, base: key.base, models: r.models });
+  }
   const { models } = await pool(env, { op: 'due', limit });
   let done = 0;
   for (const id of models) {

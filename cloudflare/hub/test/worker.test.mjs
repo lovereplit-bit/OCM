@@ -105,3 +105,21 @@ test('лимит пользователя в минуту', async t => {
   const go = () => req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/l', messages: [] } }).then(r => r.status);
   assert.deepEqual([await go(), await go(), await go()], [200, 200, 429]);
 });
+
+test('ключи из секретов: сами попадают в пул, модели появляются без админки', async t => {
+  const env = makeEnv();
+  env.GROQ_KEYS = 'gsk-1\ngsk-2';
+  env.OPENROUTER_KEYS = 'or-1';
+  env.CUSTOM_APIS = 'https://api.example.com/v1 my-key tiny-model';
+  t.mock.method(globalThis, 'fetch', async url => String(url).endsWith('/models')
+    ? Response.json({ data: [{ id: 'free/one', pricing: { prompt: '0', completion: '0' } }, { id: 'paid/two', pricing: { prompt: '1', completion: '1' } }] })
+    : ok());
+  await req(env, '/admin/probe', { method: 'POST', body: {} });
+  const ids = (await (await req(env, '/v1/models', { token: USER })).json()).data.map(m => m.id);
+  assert.ok(ids.includes('groq/llama-3.3-70b-versatile'));
+  assert.ok(ids.includes('openrouter/free/one') && !ids.includes('openrouter/paid/two'), 'берутся только бесплатные');
+  assert.ok(ids.some(i => i.endsWith('/tiny-model')), 'свой API');
+  const st = await (await req(env, '/admin/state')).json();
+  assert.equal(st.keys.length, 4);
+  assert.ok(!JSON.stringify(st).includes('gsk-1') && !JSON.stringify(st).includes('my-key'), 'ключи не раскрываются');
+});

@@ -13,7 +13,7 @@ const SPEEDS = [0.9, 1.0, 1.15, 1.3];
 
 /* ---------- text -> speech-friendly text ---------- */
 function speechText(md) {
-  let t = String(md || '');
+  let t = String(md || '').replace(/\[(?:sticker|стикер)\s*:\s*[a-z]*\]?/gi, ' ');
   t = t.replace(/```[\s\S]*?(```|$)/g, ' ');
   t = t.replace(/`([^`]*)`/g, '$1');
   t = t.replace(/!\[[^\]]*\]\([^)]*\)/g, '');

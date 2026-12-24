@@ -73,6 +73,13 @@ jobs:
             echo "::error::sherpa-onnx AAR has no OfflineTts Kotlin API; pick another SHERPA_VERSION"; exit 1
           fi
 
+      - name: Женский офлайн-голос внутрь APK
+        run: |
+          mkdir -p app/src/main/assets/voice
+          curl -fL --retry 3 -o app/src/main/assets/voice/vits-piper-ru_RU-irina-medium.tar.bz2 \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium.tar.bz2
+          tar tjf app/src/main/assets/voice/vits-piper-ru_RU-irina-medium.tar.bz2 | grep -q '\.onnx$'
+
       - name: Hub URL (адрес сервера Liry Hub)
         env:
           HUB_URL: ${{ secrets.HUB_URL }}

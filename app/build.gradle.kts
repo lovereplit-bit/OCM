@@ -42,7 +42,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
-    androidResources { noCompress += listOf("xz") }
+    androidResources { noCompress += listOf("xz", "bz2") }
     // proot and its loader ship as native libs: this is the only way to exec them on Android 10+
     packaging { jniLibs { useLegacyPackaging = true } }
 }

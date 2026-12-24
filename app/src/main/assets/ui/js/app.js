@@ -239,6 +239,8 @@ async function refreshStatus(){
 
 O.enter=async opt=>{
   if(window.OC?.ttsSelect)OC.ttsSelect(O.store.get("voice","irina"));
+  // женский офлайн-голос грузим заранее, чтобы он был готов к первому голосовому ответу
+  if(window.OC?.ttsPrepare&&O.store.get("voice","irina")==="irina"&&!O._ttsWarm){O._ttsWarm=1;setTimeout(()=>{try{OC.ttsPrepare()}catch(e){}},5000)}
   build();
   O.saveOpts();
   S.up=false;
@@ -340,7 +342,7 @@ O.playChime=kind=>{
       osc.type='sine';
       osc.frequency.setValueAtTime(freq,now+delay);
       gain.gain.setValueAtTime(0.0001,now+delay);
-      gain.gain.exponentialRampToValueAtTime(0.18,now+delay+0.015);
+      gain.gain.exponentialRampToValueAtTime(0.045,now+delay+0.04);
       gain.gain.exponentialRampToValueAtTime(0.0001,now+delay+dur);
       osc.connect(gain);
       gain.connect(ctx.destination);

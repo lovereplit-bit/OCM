@@ -594,7 +594,8 @@ class MainActivity : ComponentActivity() {
                     } catch (_: Throwable) {}
                 }
                 val disp = display ?: (getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-                val modes = disp?.supportedModes
+                val cur = disp?.mode
+                val modes = disp?.supportedModes?.filter { cur == null || (it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight) }
                 val maxMode = modes?.maxByOrNull { it.refreshRate }
                 if (maxMode != null && maxMode.refreshRate >= 90f) {
                     lp.preferredDisplayModeId = maxMode.modeId

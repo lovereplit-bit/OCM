@@ -17,10 +17,34 @@ O.openSessions=()=>{
   drawAva();
   const nameEl=h('b',null,prof.name||'Liry');
   const gear=h('button',{class:'lcd-gear','aria-label':O.tr('Settings','Настройки'),onclick:e=>{e.stopPropagation();s.close();O.openSettings()}},O.icon('gear'));
-  const pc=h('div',{class:'lcd-prof'},ava,h('div',{class:'lcd-pt'},nameEl,h('span',null,O.tr('Profile','Профиль'))),gear);
+  const pc=h('div',{class:'lcd-prof profile-row'},ava,h('div',{class:'lcd-pt'},nameEl,h('span',null,O.tr('Profile','Профиль'))));
   if(O.attachAdminGesture)O.attachAdminGesture(pc);
   bus.on('profile',()=>{drawAva();const p2=O.profile&&O.profile();if(p2)nameEl.textContent=p2.name||'Liry'});
-  const s=O.sheet('',h('div',{class:'lcd'},h('div',{class:'lcd-row'},srch,plus),h('button',{class:'lcd-it lcd-pj',onclick:()=>{s.close();O.openProjects()}},O.icon('folder'),h('span',{class:'lcd-t'},O.tr('Projects','Проекты'))),list,pc),{drawer:true,bare:true});
+  let s;
+  const item=(ic,label,fn,on)=>h('button',{class:'lcd-it'+(on?' on':''),onclick:()=>{s.close();fn()}},O.icon(ic),h('span',{class:'lcd-t'},label));
+  const tabIt=(id,ic,label)=>item(ic,label,()=>O.setTab&&O.setTab(id));
+  const scroll=h('div',{class:'lcd-scroll'},
+    h('div',{class:'lcd-brand'},'Liry'),
+    h('div',{class:'lcd-h'},O.tr('Tabs','Вкладки')),
+    tabIt('chat','chat',O.tr('Main chat','Главный чат')),
+    tabIt('news','news',O.tr('Feed','Лента')),
+    tabIt('files','folder',O.tr('Files','Файлы')),
+    tabIt('term','terminal',O.tr('Terminal','Терминал')),
+    tabIt('changes','branch',O.tr('Changes','Изменения')),
+    h('div',{class:'lcd-sep'}),
+    h('div',{class:'lcd-h'},O.tr('More','Ещё')),
+    h('button',{class:'lcd-it lcd-pj',onclick:()=>{s.close();O.openProjects()}},O.icon('folder'),h('span',{class:'lcd-t'},O.tr('Projects','Проекты'))),
+    item('plug',O.tr('Connectors','Коннекторы'),()=>O.openConnectors&&O.openConnectors()),
+    h('div',{class:'lcd-sep'}),
+    h('div',{class:'lcd-h'},O.tr('Chats','Чаты')),
+    list);
+  const foot=h('div',{class:'lcd-foot'},gear,srch,plus);
+  const app=O.$('#app');
+  s=O.sheet('',h('div',{class:'lcd'},scroll,pc,foot),{drawer:true,bare:true,onClose:()=>app.classList.remove('pushed')});
+  // чат отъезжает вправо, пока меню открыто
+  app.classList.add('pushed');
+  const watch=new MutationObserver(()=>{if(!s.root.isConnected){app.classList.remove('pushed');watch.disconnect()}});
+  watch.observe(s.root.parentNode||document.body,{childList:true});
   const busyCheck=id=>O.isSessionBusy?O.isSessionBusy(id):!!(S.status[id]&&S.status[id].type!=='idle');
   const unreadCheck=id=>O.hasUnreadMessages?O.hasUnreadMessages(id):Number((S.unread&&S.unread[id])||0);
   const dayKey=t=>{const d=new Date(t),n=new Date(),a=new Date(n.getFullYear(),n.getMonth(),n.getDate()).getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),diff=Math.round((a-b)/864e5);return diff<=0?0:diff===1?1:2};
@@ -181,7 +205,6 @@ O.openModels=()=>{
       const row=h('button',{class:'model-row'+(isSel?' on':'')+(isCust?' model-row-custom':''),onclick:()=>{
         O.setModel(x.pid,x.mid);
         s.close();
-        O.toast(O.tr('Selected: ','Выбрана: ')+(x.name||x.mid),1500);
       }},
         brand(x),h('div',{class:'model-row-left'},
           h('div',{style:{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}},
@@ -202,7 +225,7 @@ O.openModels=()=>{
 
 O.openAllModelsCatalog=()=>O.openModels();
 
-O.openAgents=()=>{const ags=O.primaryAgents().filter(a=>a.name!=='liry-local');
+O.openAgents=()=>{const ags=O.primaryAgents().filter(a=>a.name!=='liry-local'&&a.name!=='liry-voice');
   const card=h('div',{class:'group-card'},ags.map(a=>h('button',{class:'model-row',onclick:()=>{O.setAgent(a.name);s.close()}},
     h('div',{class:'model-row-left'},
       h('span',{class:'model-row-title'},a.name.charAt(0).toUpperCase()+a.name.slice(1)),
