@@ -273,3 +273,18 @@ O.msgMenu=(el,m,a)=>{
   place();
 };
 })();
+
+/* ---------- черновик: у каждого чата свой недописанный текст ---------- */
+(()=>{
+const O=window.OCM,S=O.S,key=()=>'draft.'+(S.sid||'new');
+const box=()=>document.querySelector('#composer textarea');
+let last=key();
+document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('#composer textarea')){last=key();O.store.set(last,e.target.value.slice(0,4000))}});
+O.bus.on('send',()=>{O.store.set(key(),'');O.store.set(last,'')});
+O.bus.on('open',()=>{
+  const ta=box(),k=key();if(!ta||k===last){last=k;return}
+  const mine=O.store.get(k,'')||'',other=ta.value&&ta.value===O.store.get(last,'');
+  last=k;
+  if(other||(!ta.value&&mine)){ta.value=mine;ta.dispatchEvent(new Event('input',{bubbles:true}))}
+});
+})();
