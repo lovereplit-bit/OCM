@@ -255,11 +255,14 @@ O.openVoiceChat = function () {
       liryArt.classList.add('on'); liryVideo.classList.remove('on');
       if (!liryVideo.paused) liryVideo.pause();
     } else {
-      const name = 'idle';
-      const src = liryAsset(name);
-      if (liryVideo.getAttribute('src') !== src) liryVideo.src = src;
+      const clip = 'liry/app-idle.mp4';
+      const start = url => {
+        if (liryMode !== mode) return;
+        if (liryVideo.getAttribute('src') !== url) liryVideo.src = url;
+        if (!liryReduced) { const p = liryVideo.play(); if (p && p.catch) p.catch(() => {}); }
+      };
+      if (O.liryClipUrl) O.liryClipUrl(clip).then(start); else start(clip);
       liryVideo.classList.add('on'); liryArt.classList.remove('on');
-      if (!liryReduced) { const p = liryVideo.play(); if (p && p.catch) p.catch(() => {}); }
     }
     liryBadge.classList.toggle('show', mode === 'listening' || mode === 'speaking');
     liryBadge.classList.toggle('eq', mode === 'speaking');

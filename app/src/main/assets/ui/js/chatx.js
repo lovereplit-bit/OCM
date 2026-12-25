@@ -16,11 +16,20 @@ const tags=s=>s
   .replace(/\[icon\s*:\s*([a-zA-Z]+)\]\s*/gi,(m,k)=>ICONS.includes(k)?'<span class="lc-ic" data-ic="'+k+'"></span>':'')
   .replace(/\[choices\s*:\s*([^\]\n]{1,200})\]/gi,(m,c)=>'\n\n<div class="lc-choices" data-c="'+esc(c.trim())+'"></div>\n\n')
   .replace(/\[(?:e|react|icon|choices|эмодзи)\s*:[^\]\n]{0,200}$/i,'');        // тег ещё печатается
+// Слабые модели иногда пишут вызов инструмента обычным текстом — такое в чат не выводим
+const LEAK=[
+  /<(tool_call|function_call|tool_use|tool_code)\b[^>]*>[\s\S]*?(<\/\1>|$)/gi,
+  /<function=[\w.-]+>[\s\S]*?(<\/function>|$)/gi,
+  /^[ \t]*(?:bash|shell|read|write|edit|grep|glob|list|webfetch|websearch|todowrite|task)[ \t]+(?:command|filePath|file_path|path|pattern|url|query|prompt)[ \t]*[:=][ \t]*["'].*$/gim,
+  /^[ \t]*\{[ \t]*"(?:name|tool)"[ \t]*:[ \t]*"(?:bash|shell|read|write|edit|grep|glob|list|webfetch|websearch|todowrite|task)"[ \t]*,[ \t]*"(?:arguments|parameters|input)"[ \t]*:.*\}[ \t]*$/gim];
+const unleak=p=>{let cut=false;for(const re of LEAK)p=p.replace(re,()=>{cut=true;return''});
+  if(cut&&!p.trim())return '<div class="lc-leak">'+tr('The model wrote a command as text instead of running it. Ask again or pick another model.','Модель написала команду текстом вместо того, чтобы выполнить. Спроси ещё раз или выбери другую модель.')+'</div>';
+  return p};
 O.chatPre=t=>{
   t=String(t||'');
   // схема ещё не дописана — показываем заглушку вместо сырого кода
   t=t.replace(/(^|\n)```(viz|svg)[ \t]*(\n(?:(?!\n```)[\s\S])*)?$/,'$1\n<div class="lc-viz-wait">Рисую схему…</div>\n');
-  return t.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((p,i)=>i%2?p:tags(p)).join('');
+  return t.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((p,i)=>i%2?p:tags(unleak(p))).join('');
 };
 
 /* ---------- схемы ---------- */

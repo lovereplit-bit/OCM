@@ -412,7 +412,7 @@ function sched(id,fn){if(timers.has(id))return;timers.set(id,setTimeout(()=>{tim
 function metaUpdate(el,m){
   const meta=el.lastChild;const i=m.info;meta.textContent='';
   const at=i.time&&(i.role==='user'?i.time.created:i.time.completed);
-  if(at){const nick=i.role==='user'&&O.nick?O.nick():'';el.firstChild.dataset.time=(nick?nick+' · ':'')+new Date(at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}
+  if(at&&i.role!=='user')el.firstChild.dataset.time=new Date(at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});   // на своих сообщениях — только текст
   if(i.role==='assistant'){
     const t=[];if(i.modelID)t.push(i.modelID);
     if(i.time&&i.time.completed&&i.time.created)t.push(((i.time.completed-i.time.created)/1000).toFixed(1)+'s');
@@ -502,7 +502,9 @@ function updateStatusLine(el,m){
   // забираем строку у прошлых шагов этого же ответа
   for(const x of turn.msgs){if(x===lastM)continue;const e=msgEls.get(x.info.id),old=e&&e.firstChild.querySelector(':scope>.st-line');
     if(old){if(st)old.remove();else{st=old;body.append(st)}}}
-  const info=statusInfo(turn);
+  let info=statusInfo(turn);
+  // пока текста ещё нет, «думаю» показывают прыгающие точки — вторая строка не нужна
+  if(info&&info.think&&!lastM.parts.some(p=>p.type==='text'&&String(p.text||'').trim()))info=null;
   if(!info){if(st){clearTimeout(st._tm);st.remove()}}
   else{
     if(!st){st=h('div',{class:'st-line',role:'button',tabindex:0},h('i',{class:'st-dot'}),h('b',{class:'st-t'}),h('span',{class:'st-d'}),h('span',{class:'st-c'}));
@@ -673,7 +675,7 @@ function renderStatus(){const s=S.status[S.sid];
   statusEl.classList.remove('hide');
   const key=retry?'r'+s.attempt+'|'+(s.message||''):'typing';
   if(statusEl._k===key)return;statusEl._k=key;statusEl.textContent='';
-  if(!retry){statusEl.append(h('span',{class:'typing','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',null,O.tr('Liry is typing','Лири печатает')));return}
+  if(!retry){statusEl.append(typingBubble());return}
   const why=O.humanError(s.message),sid=S.sid;
   statusEl.append(h('div',{class:'retry-card'},
     h('div',{class:'rc-head'},h('span',{class:'rc-ic'},O.icon('alert')),h('div',{class:'rc-t'},h('b',null,why.title),h('span',null,why.detail))),
@@ -1201,9 +1203,11 @@ function parseT2iImages(data){
 }
 
 
+// «Лири печатает»: маленькое сообщение с тремя прыгающими точками, пропадает, когда начинается текст
+const typingBubble=()=>h('span',{class:'typing',role:'status','aria-label':O.tr('Liry is typing','Лири печатает')},h('i'),h('i'),h('i'));
 let pending=null,pendingEl=null;
 function hidePending(){if(pendingEl){pendingEl.remove();pendingEl=null}}
-function showPending(){hidePending();pendingEl=h('div',{class:'status-line pending-line'},h('span',{class:'typing','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',null,O.tr('Liry is typing','Лири печатает')));msgsEl.append(pendingEl);scrollEnd(true)}
+function showPending(){hidePending();pendingEl=h('div',{class:'status-line pending-line'},typingBubble());msgsEl.append(pendingEl);scrollEnd(true)}
 async function onSend(opts){
   const voice=Boolean(opts&&opts.voice);
   if(pending)return false;

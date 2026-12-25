@@ -156,6 +156,7 @@ if (!hasDom) return;
 // scripts/gen-liry-assets.py) because the repo push channel is text-only.
 function asset(name) {
   if (name.indexOf('liry/') === 0) return name;
+  if (name === 'idle' || name === 'working' || name === 'done') return 'liry/app-' + name + '.mp4';
   var m = window.OCM_LIRY_ASSETS || {};
   return m[name] || '';
 }
@@ -252,28 +253,29 @@ function latestThought() {
       for (var j = m.parts.length - 1; j >= 0; j--) {
         var p = m.parts[j];
         if (p.type === 'reasoning') {
-          var t = String(p.text || p.reasoning || p.thinking || '').replace(/\s+/g, ' ').trim();
-          if (t) return t.length > 420 ? '…' + t.slice(-420) : t;
+          var t = String(p.text || p.reasoning || p.thinking || '').replace(/\n{3,}/g, '\n\n').trim();
+          if (t) return t.length > 4000 ? '…' + t.slice(-4000) : t;
         }
       }
     }
   } catch (e) {}
   return '';
 }
+var detailsTimer = 0, detailsOff = [];
 function closeDetails() {
   if (!detailsEl) return;
   var d = detailsEl; detailsEl = null;
+  clearInterval(detailsTimer); detailsTimer = 0;
+  detailsOff.forEach(function (off) { try { off(); } catch (e) {} }); detailsOff = [];
   d.classList.add('out');
   setTimeout(function () { d.remove(); }, 320);
 }
-function openDetails() {
-  if (detailsEl) { closeDetails(); return; }
-  var S2 = O.S || {};
-  var busy = deriveStatus(S2.status, S2.sid).busyHere;
-  var todos = (S2.sid && S2.todos && S2.todos[S2.sid]) || [];
+function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
+// шаги: что уже сделала (старые → новые), что делает сейчас и что в плане
+function detailSteps(sid, busy) {
+  var todos = (sid && O.S.todos && O.S.todos[sid]) || [];
   var steps = [];
-  // что уже сделала (старые → новые) и что делает сейчас
-  var past = ACTLOG.filter(function (x) { return x.sid === S2.sid && PAST[x.state]; }).slice(0, 12).reverse();
+  var past = ACTLOG.filter(function (x) { return x.sid === sid && PAST[x.state]; }).slice(0, 30).reverse();
   past.forEach(function (x, idx) {
     var isNow = busy && idx === past.length - 1;
     steps.push({ kind: isNow ? 'now' : 'done', title: isNow ? x.label : PAST[x.state], sub: x.sub || '' });
@@ -283,9 +285,11 @@ function openDetails() {
     else steps.push({ kind: 'todo', title: t.content || t.title || '', sub: '' });
   });
   if (!steps.length) steps.push({ kind: busy ? 'now' : 'done', title: currentLabel || 'На связи', sub: '' });
-  var total = steps.length, doneN = steps.filter(function (x) { return x.kind === 'done'; }).length;
-  var nowIdx = steps.findIndex(function (x) { return x.kind === 'now'; });
-
+  return { steps: steps, past: past };
+}
+function openDetails() {
+  if (detailsEl) { closeDetails(); return; }
+  var tr = function (en, ru) { return O.tr ? O.tr(en, ru) : ru; };
   var scrim = el('div', 'lc-scrim');
   var sheet = el('div', 'lc-sheet lc-drop');
   sheet.setAttribute('role', 'dialog');
@@ -293,8 +297,8 @@ function openDetails() {
   var head = el('div', 'lc-dhead');
   var ava = el('img', 'lc-dava'); ava.src = asset('poster'); ava.alt = '';
   var ht = el('div', 'lc-dht');
-  var cap = el('div', 'lc-dcap'); cap.textContent = O.tr ? O.tr('What Liry is doing', 'Что делает Лири') : 'Что делает Лири';
-  var cur = el('div', 'lc-dnow' + (busy ? ' shim' : '')); cur.textContent = busy ? (currentLabel || 'Работает') : (O.tr ? O.tr('Idle', 'Свободна') : 'Свободна');
+  var cap = el('div', 'lc-dcap'); cap.textContent = tr('What Liry is doing', 'Что делает Лири');
+  var cur = el('div', 'lc-dnow');
   ht.appendChild(cap); ht.appendChild(cur);
   var x = el('button', 'lc-dx'); x.setAttribute('aria-label', 'Закрыть');
   x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -302,42 +306,75 @@ function openDetails() {
   head.appendChild(ava); head.appendChild(ht); head.appendChild(x);
 
   var seg = el('div', 'lc-seg');
-  steps.forEach(function (st) { var i = el('i', st.kind === 'done' ? 'd' : st.kind === 'now' ? 'n' : ''); seg.appendChild(i); });
   var meta = el('div', 'lc-dmeta');
-  meta.textContent = (nowIdx >= 0 ? 'Шаг ' + (nowIdx + 1) + ' из ' + total : 'Сделано ' + doneN + ' из ' + total) + (busy && past.length ? ' · ' + Math.max(1, Math.round((Date.now() - past[0].ts) / 1000)) + ' с' : '');
-
-  var thought = latestThought();
-  var thinkBox = null;
-  if (thought) {
-    thinkBox = el('div', 'lc-think');
-    var tb = el('b'); tb.textContent = 'ХОД МЫСЛЕЙ'; thinkBox.appendChild(tb);
-    thinkBox.appendChild(document.createTextNode(thought));
-  }
-
+  var body = el('div', 'lc-dbody');
+  var thinkBox = el('div', 'lc-think'); thinkBox.hidden = true;
+  var tb = el('b'); tb.textContent = tr('THOUGHTS', 'ХОД МЫСЛЕЙ');
+  var thinkText = el('div', 'lc-think-t');
+  thinkBox.appendChild(tb); thinkBox.appendChild(thinkText);
   var tl = el('div', 'lc-tl');
-  steps.forEach(function (st, k) {
-    var row = el('div', 'lc-step ' + st.kind); row.style.setProperty('--k', Math.min(7,k));
-    var nd = el('span', 'lc-nd ' + st.kind); nd.innerHTML = stepSvg(st.kind);
-    var tt = el('div', 'lc-sttl'); tt.textContent = st.title;
-    row.appendChild(nd); row.appendChild(tt);
-    if (st.sub) { var sb = el('div', 'lc-ssub'); sb.textContent = st.sub; row.appendChild(sb); }
-    tl.appendChild(row);
-  });
+  body.appendChild(thinkBox); body.appendChild(tl);
 
   var foot = el('div', 'lc-dfoot');
-  var b1 = el('button', 'lc-btn s'); b1.textContent = 'Свернуть'; b1.onclick = closeDetails;
-  foot.appendChild(b1);
-  if (busy) {
-    var b2 = el('button', 'lc-btn'); b2.textContent = 'Остановить';
-    b2.onclick = function () { try { O.api('POST', '/session/' + S2.sid + '/abort', {}); } catch (e) {} closeDetails(); };
-    foot.appendChild(b2);
+  var b1 = el('button', 'lc-btn s'); b1.textContent = tr('Close', 'Свернуть'); b1.onclick = closeDetails;
+  var b2 = el('button', 'lc-btn'); b2.textContent = tr('Stop', 'Остановить'); b2.hidden = true;
+  b2.onclick = function () { try { O.api('POST', '/session/' + O.S.sid + '/abort', {}); } catch (e) {} closeDetails(); };
+  foot.appendChild(b1); foot.appendChild(b2);
+  sheet.appendChild(grab); sheet.appendChild(head); sheet.appendChild(seg); sheet.appendChild(meta); sheet.appendChild(body); sheet.appendChild(foot);
+
+  var rows = [];
+  function render() {
+    var S2 = O.S || {};
+    var busy = deriveStatus(S2.status, S2.sid).busyHere;
+    var atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 36;
+    var d = detailSteps(S2.sid, busy), steps = d.steps;
+    setText(cur, busy ? (currentLabel || tr('Working', 'Работает')) : tr('Idle', 'Свободна'));
+    cur.classList.toggle('shim', busy);
+    var nowIdx = -1, doneN = 0;
+    steps.forEach(function (st, k) { if (st.kind === 'now') nowIdx = k; if (st.kind === 'done') doneN++; });
+    var shown = steps.slice(-14);
+    while (seg.children.length > shown.length) seg.lastChild.remove();
+    while (seg.children.length < shown.length) seg.appendChild(el('i'));
+    shown.forEach(function (st, k) { var c = st.kind === 'done' ? 'd' : st.kind === 'now' ? 'n' : ''; if (seg.children[k].className !== c) seg.children[k].className = c; });
+    setText(meta, (nowIdx >= 0 ? tr('Step ', 'Шаг ') + (nowIdx + 1) + tr(' of ', ' из ') + steps.length : tr('Done ', 'Сделано ') + doneN + tr(' of ', ' из ') + steps.length)
+      + (busy && d.past.length ? ' · ' + Math.max(1, Math.round((Date.now() - d.past[0].ts) / 1000)) + ' с' : ''));
+    var thought = latestThought();
+    thinkBox.hidden = !thought;
+    if (thought && thinkText.textContent !== thought) {
+      var tEnd = thinkText.scrollHeight - thinkText.scrollTop - thinkText.clientHeight < 28;
+      thinkText.textContent = thought;
+      if (tEnd) thinkText.scrollTop = thinkText.scrollHeight;
+    }
+    while (rows.length > steps.length) rows.pop().row.remove();
+    steps.forEach(function (st, k) {
+      var r = rows[k];
+      if (!r) {
+        var row = el('div'); row.style.setProperty('--k', Math.min(7, k));
+        r = rows[k] = { row: row, nd: el('span'), tt: el('div', 'lc-sttl'), sb: el('div', 'lc-ssub'), kind: '' };
+        row.appendChild(r.nd); row.appendChild(r.tt); row.appendChild(r.sb); tl.appendChild(row);
+      }
+      if (r.kind !== st.kind) { r.kind = st.kind; r.row.className = 'lc-step ' + st.kind; r.nd.className = 'lc-nd ' + st.kind; r.nd.innerHTML = stepSvg(st.kind); }
+      setText(r.tt, st.title); setText(r.sb, st.sub || ''); r.sb.hidden = !st.sub;
+    });
+    b2.hidden = !busy;
+    if (atEnd && busy) body.scrollTop = body.scrollHeight;
   }
-  sheet.appendChild(grab); sheet.appendChild(head); sheet.appendChild(seg); sheet.appendChild(meta); if (thinkBox) sheet.appendChild(thinkBox); sheet.appendChild(tl); sheet.appendChild(foot);
+
   var wrap = el('div', 'lc-drop-root');
   wrap.appendChild(scrim); wrap.appendChild(sheet);
   scrim.onclick = closeDetails;
   document.body.appendChild(wrap);
   detailsEl = wrap;
+  render();
+  body.scrollTop = body.scrollHeight;
+  // окно живое: перерисовываем по событиям ответа и раз в секунду (таймер шага)
+  var queued = 0;
+  var later = function () { if (queued || !detailsEl) return; queued = setTimeout(function () { queued = 0; if (detailsEl === wrap) { refresh(); render(); } }, 120); };
+  if (O.bus && O.bus.on) ['part', 'msg', 'status', 'idle', 'todo', 'open'].forEach(function (name) {
+    var off = O.bus.on(name, later);
+    detailsOff.push(typeof off === 'function' ? off : function () { if (O.bus.off) O.bus.off(name, later); });
+  });
+  detailsTimer = setInterval(function () { if (detailsEl === wrap) render(); }, 700);
   if (O.playSfx) { try { O.playSfx('open'); } catch (e) {} }
 }
 if (typeof O !== 'undefined') O.liryOpenDetails = openDetails;
@@ -388,6 +425,7 @@ function clipUrl(path) {
     .then(function (b) { return URL.createObjectURL(b); }).catch(function () { delete clipBlobs[path]; return path; });
   return clipBlobs[path];
 }
+if (typeof O !== 'undefined') O.liryClipUrl = clipUrl;
 function canPlay() {
   return !still() && !document.hidden && inView && !covered;
 }
@@ -413,16 +451,9 @@ function showMedia(media) {
   clearTimeout(mediaTimer);
   mediaTimer = setTimeout(function () { showMediaNow(media); }, 140);
 }
-// Кадрирование клипов под круг: [масштаб, сдвиг X %, сдвиг Y %] — голова одного размера во всех анимациях.
-var CLIP_FIT = {"liry/01-typing-look-down.mp4":[1.03,1.7,1.7],"liry/02-typing-surprised.mp4":[1.01,-0.5,0.7],"liry/03-erased-question.mp4":[1.0,0.5,0.2],"liry/04-sent-thumbs-up.mp4":[1.02,0.2,1.2],"liry/05-bored-waiting.mp4":[1.01,0.7,0.7],"liry/06-idle-phone.mp4":[1.02,1.2,1.2],"liry/07-idle-tea.mp4":[1.01,-0.7,0.7],"liry/08-idle-book.mp4":[1.04,0.3,1.9],"liry/09-idle-stretch-yawn.mp4":[1.14,4.4,7.1],"liry/12-error-shrug.mp4":[1.07,-1.8,3.5],"liry/app-done.mp4":[1.3,-6.1,15.1],"liry/app-idle.mp4":[1.15,1.5,7.4],"liry/app-working.mp4":[1.55,9.3,21.0],"liry/sleep-1-lie-down.mp4":[1.26,8.4,8.0],"liry/sleep-2-sleeping-loop.mp4":[1.01,0.7,-0.7],"liry/sleep-3-wake-up.mp4":[1.24,-7.4,1.2],"liry/t-book-to-stretch.mp4":[1.03,-1.2,1.7],"liry/t-bored-to-phone.mp4":[1.07,-0.7,3.5],"liry/t-neutral-to-bored.mp4":[1.04,0.2,2.2],"liry/t-neutral-to-typing.mp4":[1.05,1.6,2.7],"liry/t-phone-to-tea.mp4":[1.06,-0.2,3.2],"liry/t-phone-to-typing.mp4":[0.98,-1.5,1.1],"liry/t-tea-to-book.mp4":[1.15,2.7,7.4],"liry/t-typing-to-neutral.mp4":[1.29,3.9,14.3]};
 // Заглушка нужна только до первого кадра: потом она просвечивала из-под сдвинутых клипов (тёмное пятно над кругом).
 function markMedia() { if (artEl && artEl.parentNode) artEl.parentNode.classList.add('has-media'); }
 var BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
-function fitClip(v, src) {
-  var f = CLIP_FIT[String(src).split('?')[0]] || [0.92, 0, 4];
-  v.style.setProperty('--fit', 'translate(' + f[1] + '%,' + f[2] + '%) scale(' + f[0] + ')');
-}
-
 function showMediaNow(media) {
   var key = media.kind + ':' + media.name + (media.nonce || '');
   if (key === currentMedia) { playActive(); return; }
@@ -450,10 +481,10 @@ function showMediaNow(media) {
   var next = 1 - activeVideo;
   var v = videos[next], old = videos[activeVideo];
   var src = asset(media.name);
-  fitClip(v, src);
   var revealed = false;
   var reveal = function () {
     if (revealed || currentMedia !== key) return;
+    if (v.dataset.ready !== src || v.readyState < 2) return;   // этот клип ещё не готов — остаётся прежний кадр
     revealed = true;
     activeVideo = next;
     markMedia();
@@ -468,24 +499,46 @@ function showMediaNow(media) {
   v.onended = media.loop === false ? function () { if (behav && behav.nonce === media.nonce) { behavEnded(); } } : null;
   if (v.dataset.clip !== src) {
     v.dataset.clip = src;
+    v.dataset.ready = '';
     clipUrl(src).then(function (url) {
       if (v.dataset.clip !== src) return;
+      v.addEventListener('loadeddata', function () { if (v.dataset.clip === src) { v.dataset.ready = src; reveal(); } }, { once: true });
       v.src = url;
       if (currentMedia === key && canPlay()) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
     });
   } else if (media.name === 'done' || media.loop === false) {
     try { v.currentTime = 0; } catch (e) {}
   }
-  if (still()) { v.addEventListener('loadeddata', reveal, { once: true }); return; }
-  // меняем клип только когда новый кадр уже нарисован, иначе на миг видно пустоту или чужую позу
+  if (still()) { reveal(); return; }
+  // меняем клип только когда новый кадр уже нарисован
   var painted = function () { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(function () { reveal(); }); else reveal(); };
-  v.addEventListener('playing', function () { painted(); setTimeout(function () { if (v.readyState >= 2) reveal(); }, 180); }, { once: true });
-  setTimeout(function () { if (v.readyState >= 2) reveal(); }, 700);
-  setTimeout(function () { if (v.readyState >= 2) reveal(); }, 2000);
+  v.addEventListener('playing', function () { painted(); setTimeout(reveal, 180); }, { once: true });
+  setTimeout(reveal, 700);
+  setTimeout(reveal, 2000);
   if (canPlay()) {
     var p = v.play();
-    if (p && p.catch) p.catch(function () { reveal(); });
+    if (p && p.catch) p.catch(reveal);
   } else reveal();
+}
+
+// Сторож круга: WebView может выгрузить видео (свернули, не хватило памяти) — тогда перезагружаем клип,
+// а пока он пуст, под ним виден обычный портрет.
+var lostSince = 0;
+function watchRing() {
+  if (!root || currentMedia.indexOf('video:') !== 0 || document.hidden) { lostSince = 0; return; }
+  var v = videos[activeVideo];
+  if (!v || !v.classList.contains('on')) { lostSince = 0; return; }
+  if (v.readyState >= 2 && !v.error) { lostSince = 0; if (v.paused && canPlay()) playActive(); return; }
+  if (!lostSince) { lostSince = Date.now(); return; }
+  if (Date.now() - lostSince < 1200) return;
+  lostSince = 0;
+  var src = v.dataset.clip;
+  if (!src) return;
+  clipUrl(src).then(function (url) {
+    if (v.dataset.clip !== src) return;
+    v.addEventListener('loadeddata', function () { v.dataset.ready = src; if (canPlay()) playActive(); }, { once: true });
+    v.src = url; v.load();
+  });
 }
 
 function applyState(st) {
@@ -740,6 +793,7 @@ function init() {
   watch();
   // Re-mount if the header is ever rebuilt; also drives done/error expiry,
   // voice state and activity debounce without depending on bus coverage.
+  setInterval(watchRing, 900);
   setInterval(function () {
     if (!root || !root.isConnected) {
       var top = document.getElementById('top');
