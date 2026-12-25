@@ -2,7 +2,7 @@
 // The app text of AGENTS.md is produced by settings.js, so it is corrected on its way to disk.
 (function () {
 const O = window.OCM;
-const MARK = 'OCM-AGENTKIT-3';
+const MARK = 'OCM-AGENTKIT-4';
 const MEDIA = '/root/.cache/opencode-mob/media';
 
 const SECTION5 = `## 5. Images & Attachments <!-- ${MARK} -->
@@ -18,7 +18,7 @@ Use the \`web-preview\` skill to show a web project inside the app.`;
 const SEC6 = `## 6. Commands
 Use the \`command-timeout\` skill for every slow or risky command. Never wait silently.`;
 const SEC7 = `## 7. Skills
-Skills are in \`~/.config/opencode/skills/\`. Load the one that fits the task: image-output, attached-files, command-timeout, debug-failure, project-scan, git-hygiene, background-jobs, verify-before-done, launch-android-app, web-preview, connectors. Do not print line statistics; the app counts them from your edits.`;
+Skills are in \`~/.config/opencode/skills/\`. Load the one that fits the task: image-output, attached-files, command-timeout, debug-failure, project-scan, git-hygiene, background-jobs, verify-before-done, launch-android-app, web-preview, connectors, school-lesson, visualize, summarize, code-review, make-website. Do not print line statistics; the app counts them from your edits.`;
 
 const SEC8 = `## 8. Connectors (MCP services)
 The app has a connector catalog. When the task needs a service that is not connected yet (check your available tools first), offer to connect it with a fenced block the app renders as a card with Connect / Not now buttons:
@@ -59,6 +59,66 @@ description: Make a picture only when asked. A text model says it cannot generat
 4. SVG: write \`in.svg\`, convert with \`rsvg-convert -w 1280 in.svg -o out.png\`.
 5. Save to \`${MEDIA}/name.png\`, check the file is not empty, show it with \`![description](${MEDIA}/name.png)\`.
 6. One picture per request. Do not add pictures to ordinary replies.
+`,
+  'school-lesson': `---
+name: school-lesson
+description: Teach a topic step by step when the user studies, asks to explain, or School mode is on.
+---
+
+# Lesson
+
+1. Ask nothing first: give the idea in two plain sentences.
+2. Explain in 3-5 steps with one everyday example. Show structure with a \`\`\`viz block (flow, tree or compare).
+3. End with one check question and \`[choices: A | B | C]\`. After the answer say if it is right and why.
+4. For homework, help the user solve it; do not hide the method.
+`,
+  'visualize': `---
+name: visualize
+description: Draw a diagram, chart, timeline or comparison in the chat.
+---
+
+# Visualize
+
+1. Pick the form: process=flow, hierarchy=tree, history=timeline, numbers=bars, options=compare, system=scheme.
+2. Output one \`\`\`viz block with JSON (double quotes, no comments). Use real data only.
+3. Up to 12 nodes; short titles (under 30 characters); details go in "text".
+4. For a free drawing output a \`\`\`svg block with a viewBox and no scripts or external links.
+5. Add one or two sentences after the diagram, not a retelling of it.
+`,
+  'summarize': `---
+name: summarize
+description: Shorten a long text, file or chat into the main points.
+---
+
+# Summary
+
+1. Read the whole source before summarizing; for big files read in parts.
+2. Give the answer first, then 3-6 points with numbers, names and dates kept exact.
+3. Head it with \`[icon:list] Краткая сводка\` when it closes a long reply.
+4. Offer a shorter version with \`[choices: Короче | Достаточно]\`.
+`,
+  'code-review': `---
+name: code-review
+description: Review code or a diff for bugs before the user ships it.
+---
+
+# Review
+
+1. Read the diff (\`git diff\`) and the code around each change.
+2. Report only real problems: file, line, what breaks, how to fix. Most serious first.
+3. Run the tests or a small script to confirm a suspected bug when possible.
+4. Do not change code unless asked; offer with \`[choices: Исправить | Оставить]\`.
+`,
+  'make-website': `---
+name: make-website
+description: Build a small website or web game and show it on the phone.
+---
+
+# Website
+
+1. Put it in /root/projects/<name>/index.html with styles and scripts that need no network.
+2. Design for a 360px wide screen first: big tap targets, no hover-only actions.
+3. Check the files load without errors, then offer \`<button data-action="preview" data-path="/root/projects/<name>/index.html">Открыть</button>\`.
 `,
   'attached-files': `---
 name: attached-files

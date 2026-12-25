@@ -203,8 +203,21 @@ try:
     pg.evaluate("OCM.store.set('onlyFreeModels',true)")
     close_sheets(pg)
 
+    # чат: теги Лири, схемы, реакции и меню сообщения (заглушка marked экранирует HTML, поэтому проверяем части по отдельности)
+    r=pg.evaluate("""()=>{const t=OCM.chatPre('[react:❤️] [e:happy] [icon:list] Итог\\n[choices: Да | Нет]\\n```txt\\n[e:happy]\\n```');
+      const v=OCM.chatViz('viz',JSON.stringify({type:'flow',steps:[{title:'<img src=x>'}]}));
+      return {emo:t.split('lc-emo').length-1,choices:t.includes('lc-choices'),icon:t.includes('data-ic="list"'),react:t.includes('react:'),code:t.includes('```txt\\n[e:happy]\\n```'),inj:v.querySelectorAll('img').length}}""")
+    chk('chat tags work outside code and diagrams stay safe',r=={'emo':1,'choices':True,'icon':True,'react':False,'code':True,'inj':0})
+    pg.evaluate("OCM.setTab('chat')"); pg.wait_for_timeout(300)
+    n=pg.locator('#msgs .msg').count()
+    if n:
+        pg.locator('#msgs .msg.user').first.dispatch_event('click'); pg.wait_for_timeout(250)
+        chk('message menu opens with reactions',pg.locator('.mm .mm-r').count()>=6 and pg.locator('.mm .mm-it').count()>=5)
+        pg.locator('.mm .mm-r').first.click(); pg.wait_for_timeout(250)
+        chk('reaction is shown on the message',pg.locator('#msgs .m-react').count()>=1 and pg.locator('.mm').count()==0)
+
     # 11. LiquidGlass library initialized the bottom nav
-    lg=pg.evaluate("()=>document.querySelectorAll('.glass-tabs lg-layer,canvas').length===0&&!!document.querySelector('.glass-tab.active')")
+    lg=pg.evaluate("()=>document.querySelectorAll('.glass-tabs lg-layer,canvas:not(#winter)').length===0&&!!document.querySelector('.glass-tab.active')")
     chk('bottom nav is plain CSS glass (no WebGL layers)',bool(lg))
 
     ch=pg.evaluate("""()=>{let bad=0,lens=new Set();for(let i=0;i<200;i++){const q=OCM._liryChain();lens.add(q.length);

@@ -45,8 +45,12 @@ O.chatInit=root=>{
     const items=[];
     if(O.native&&O.native.pickPath)items.push({icon:'folder',label:O.tr('File from phone','Файл с телефона'),sub:O.tr('Adds its path, no upload','Добавляет путь, без загрузки'),fn:()=>O.native.pickPath()});
     items.push({icon:'doc',label:O.tr('Upload to chat','Загрузить в чат'),sub:O.tr('Sends the file contents','Отправляет содержимое файла'),fn:()=>fileIn.click()});
+    const md=O.chatModes?O.chatModes():{};
+    items.push({icon:'bulb',label:md.school?O.tr('School mode: on','Режим школы: включён'):O.tr('School mode','Режим школы'),sub:O.tr('Step-by-step lessons with a check question','Объясняет по шагам и проверяет, поняли ли'),fn:()=>O.setChatMode('school',!md.school)});
+    items.push({icon:'sparkles',label:md.viz?O.tr('Visualization: on','Визуализация: включена'):O.tr('Visualization','Режим визуализации'),sub:O.tr('Draws diagrams in the chat','Рисует схемы прямо в чате'),fn:()=>O.setChatMode('viz',!md.viz)});
+    items.push({icon:'check',label:O.tr('Favorites','Избранное'),sub:O.tr('Saved messages','Сохранённые сообщения'),fn:()=>O.openFavorites()});
     if(O.openConnectors)items.push({icon:'plug',label:O.tr('Connectors','Коннекторы'),sub:O.tr('GitHub, Magnific, Meshy and more','GitHub, Magnific, Meshy и другие сервисы'),fn:()=>O.openConnectors()});
-    O.actions(O.tr('Attach','Прикрепить'),items);
+    O.actions(O.tr('Add','Добавить'),items);
   }},O.icon('plus'));
   agentChip=h('button',{class:'hud-pill agent-pill',onclick:()=>O.openAgents()},h('span',null,'Build'),O.icon('chevD'));
   modelChip=h('button',{class:'hud-pill model-pill',onclick:()=>O.openModels()},h('span',null,O.tr('Select model','Выбрать модель')),O.icon('chevD'));
@@ -59,6 +63,9 @@ O.chatInit=root=>{
   const wrap=h('div',{class:'chat-msgs-wrap',style:{position:'relative',flex:1,minHeight:0,display:'flex',flexDirection:'column'}},msgsEl,jumpEl);
   root.append(wrap,revEl,todoEl,statusEl,dockEl,comp);
   bus.on('open',()=>{renderAll();if(pending)showPending()});
+  // отправить готовый ответ из кнопки-предложения, не трогая набранный черновик
+  O.sendQuick=text=>{if(busy()||pending){O.toast('Подождите, Лири ещё отвечает');return false}const draft=ta.value;ta.value=text;onSend();ta.value=draft;onInput();return true};
+  O.chatBar&&setTimeout(O.chatBar,0);
   bus.on('msg',(sid,m)=>{if(sid!==S.sid)return;if(!m){renderAll();return;}const was=stick;ensureMsg(m);if(was)scrollEnd()});
   bus.on('part',(sid,m)=>{if(sid!==S.sid)return;const was=stick;ensureMsg(m);if(busy()||statusEl._k)renderStatus();if(was)scrollEnd()});
   bus.on('msg-removed',(sid,id)=>{const e=msgEls.get(id);if(e){e.remove();msgEls.delete(id)}});
@@ -156,15 +163,44 @@ function showEmpty(){
   const hello=hr<5?O.tr('Good night','Доброй ночи'):hr<12?O.tr('Good morning','Доброе утро'):hr<18?O.tr('Good afternoon','Добрый день'):O.tr('Good evening','Добрый вечер');
   const pr=O.profile&&O.profile(),name=pr&&pr.name&&!/^(dev|liry)$/i.test(pr.name)?', '+pr.name:'';
   const put=t=>{ta.value=t;onInput();ta.focus();ta.setSelectionRange(t.length,t.length)};
-  const chip=(ic,label,sub,text,i)=>h('button',{class:'hub-card',style:{animationDelay:(80+i*60)+'ms'},onclick:()=>put(text)},
-    h('span',{class:'hub-ic'},O.icon(ic)),h('b',null,label),h('span',null,sub));
+  const cards=IDEAS.slice(0,4).map((idea,i)=>{
+    const card=h('button',{class:'hub-card',style:{animationDelay:(80+i*60)+'ms'},onclick:()=>put(card._idea[3]+'')});
+    paintIdea(card,idea);return card});
   msgsEl.append(h('div',{class:'empty hub'},
     h('div',{class:'hub-hello'},h('div',{class:'hub-title'},hello+name),h('div',{class:'hub-sub'},O.tr('What shall we build?','Что сделаем?'))),
-    h('div',{class:'hub-grid'},
-      chip('plus',O.tr('New project','Новый проект'),O.tr('From an idea','С идеи'),O.tr('Create a new project: ','Создай новый проект: '),0),
-      chip('bug',O.tr('Find bugs','Найти ошибки'),O.tr('Check and fix','Проверить и починить'),O.tr('Check the project, find bugs and fix them','Проверь проект, найди ошибки и исправь их'),1),
-      chip('globe',O.tr('Website','Сделать сайт'),O.tr('With preview','С предпросмотром'),O.tr('Make a website: ','Сделай сайт: '),2),
-      chip('bulb',O.tr('Explain','Объяснить'),O.tr('How it works','Как всё устроено'),O.tr('Explain how this project works','Объясни, как устроен этот проект'),3))))}
+    h('div',{class:'hub-grid'},cards)));
+  rotateIdeas(cards)}
+// идеи проектов на главном: раз в 15 секунд карточки мигают и предлагают другое
+const IDEAS=[
+  ['plus','Новый проект','С идеи','Создай новый проект: '],
+  ['bug','Найти ошибки','Проверить и починить','Проверь проект, найди ошибки и исправь их'],
+  ['globe','Сделать сайт','С предпросмотром','Сделай сайт: '],
+  ['bulb','Объяснить','Как всё устроено','Объясни, как устроен этот проект'],
+  ['cube','Игра «Змейка»','Играть на телефоне','Сделай игру «Змейка» с управлением свайпами и покажи предпросмотр'],
+  ['chat','Telegram-бот','Отвечает сам','Сделай Telegram-бота: '],
+  ['code','Калькулятор','Красивый и быстрый','Сделай красивый калькулятор как веб-приложение и покажи предпросмотр'],
+  ['cloud','Погода','Прогноз на неделю','Сделай приложение погоды с прогнозом на неделю и покажи предпросмотр'],
+  ['check','Трекер привычек','Каждый день','Сделай трекер привычек с отметками по дням и покажи предпросмотр'],
+  ['palette','Портфолио','Сайт о себе','Сделай сайт-портфолио обо мне. Сначала спроси, что в нём показать'],
+  ['list','Заметки','С поиском','Сделай приложение заметок с поиском и покажи предпросмотр'],
+  ['zap','Платформер','Маленькая игра','Сделай 2D-платформер на canvas с сенсорным управлением и покажи предпросмотр'],
+  ['flask','Викторина','Проверить себя','Сделай викторину на тему: '],
+  ['image','Галерея','Фото красиво','Сделай галерею для моих фото с плавным просмотром'],
+  ['terminal','Скрипт-помощник','Убрать рутину','Напиши скрипт, который делает за меня: '],
+  ['shield','Генератор паролей','Надёжные пароли','Сделай генератор паролей и покажи предпросмотр']
+];
+function paintIdea(card,idea){card._idea=idea;card.textContent='';card.append(h('span',{class:'hub-ic'},O.icon(idea[0])),h('b',null,idea[1]),h('span',null,idea[2]))}
+let ideaTimer=null,ideaAt=4;
+function rotateIdeas(cards){
+  clearInterval(ideaTimer);
+  ideaTimer=setInterval(()=>{
+    if(!cards[0].isConnected){clearInterval(ideaTimer);return}
+    if(document.hidden)return;
+    cards.forEach((card,i)=>{const next=IDEAS[ideaAt++%IDEAS.length];setTimeout(()=>{
+      card.classList.remove('idea-blink');void card.offsetWidth;card.classList.add('idea-blink');
+      setTimeout(()=>paintIdea(card,next),420)},i*160)});
+  },15000);
+}
 function ensureMsg(m){
   if(!m||!m.info)return;
   const rv=revisionKey();if(rv&&m.info.id>=rv)return;
@@ -177,7 +213,10 @@ function ensureMsg(m){
   else{syncParts(el,m);metaUpdate(el,m)}}
 function buildMsg(m){
   const el=h('div',{class:'msg '+m.info.role,'data-id':m.info.id},h('div',{class:'m-body'}),h('div',{class:'m-meta'}));
-  el.addEventListener('click',e=>{if(e.target.closest('a,button,summary,input,textarea,pre,.st-line,.ocm-media-card,.m-meta'))return;if(getSelection&&String(getSelection()).length)return;el.classList.toggle('meta-open')});
+  // нажатие или долгое нажатие на сообщение открывает меню с реакциями
+  const skip='a,button,summary,input,textarea,pre,img,video,.codeblock,.st-line,.ocm-media-card,.m-meta,.lc-viz,.lc-choices,.att-grid';
+  const tap=e=>{if(e.target.closest(skip)||(getSelection&&String(getSelection()).length))return;e.preventDefault();msgActions(m)};
+  el.addEventListener('click',tap);el.addEventListener('contextmenu',tap);
   msgEls.set(m.info.id,el);syncParts(el,m);metaUpdate(el,m);return el}
 function showPart(m,p){
   if(m.info.role==='user')return(p.type==='text'&&!p.synthetic&&!p.ignored)||p.type==='file'||p.type==='agent';
@@ -191,7 +230,7 @@ function syncParts(el,m){
     if(pe.parentNode!==body||want!==pe)body.insertBefore(pe,want);
     fillPart(pe,p,m,fresh);prev=pe}
   for(const c of [...body.children]){if(!c.dataset.pid)continue;if(!keep.has(c.dataset.pid)){partEls.delete(c.dataset.pid);c.remove()}}
-  updateStatusLine(el,m)}
+  updateStatusLine(el,m);O.reactPaint&&O.reactPaint(el,m)}
 function fillPart(el,p,m,fresh){
   el._p=p;
   switch(p.type){
@@ -498,13 +537,18 @@ function prevUserMsg(m){
   return null;
 }
 function msgActions(m){
+  const el=msgEls.get(m.info.id);if(!el)return;
   const isUser=m.info.role==='user',src=isUser?m:prevUserMsg(m);
-  O.actions(isUser?'Сообщение':'Ответ',[
-  src?{label:isUser?'Вставить в поле ввода':'Повторить запрос',sub:isUser?'Изменить и отправить заново':'Вернуть вопрос в поле ввода',icon:isUser?'edit':'refresh',fn:()=>reuseUserText(src)}:null,
-  {label:'Копировать текст',icon:'copy',fn:()=>O.native.copy(msgText(m))},
-  {label:'Экспорт сессии в Markdown',icon:'doc',fn:()=>exportSessionMd()},
-  m.info.role==='user'?{label:'Отменить отсюда',sub:'Откатить это сообщение и всё после него',icon:'undo',fn:()=>revertTo(m)}:null,
-  {label:'Форк сессии отсюда',icon:'branch',fn:()=>forkAt(m)}])}
+  const info=[];const i=m.info;
+  if(i.modelID)info.push(i.modelID);
+  if(i.time&&i.time.completed&&i.time.created)info.push(((i.time.completed-i.time.created)/1000).toFixed(1)+' с');
+  if(i.tokens&&(i.tokens.output||i.tokens.input))info.push(O.fmtK((i.tokens.input||0)+(i.tokens.output||0))+' ток.');
+  if(i.cost)info.push('$'+i.cost.toFixed(4));
+  O.msgMenu(el,m,{text:msgText(m),info:info.join(' · '),
+    retry:src?()=>reuseUserText(src):null,
+    exportMd:()=>exportSessionMd(),
+    revert:isUser?()=>revertTo(m):null,
+    fork:()=>forkAt(m)})}
 function exportSessionMd(){
   if(!S.sid)return;
   const list=O.visibleMsgs(S.sid);
@@ -1197,10 +1241,11 @@ async function onSend(opts){
       O.updateReadmeForModel(S.model.modelID);
     }
   }catch(_){}
-  const sendText=pathAtts.length?(text?text+'\n\n':'')+PATH_HEAD+'\n'+pathAtts.map(a=>'- '+a.path).join('\n'):text;
+  let sendText=pathAtts.length?(text?text+'\n\n':'')+PATH_HEAD+'\n'+pathAtts.map(a=>'- '+a.path).join('\n'):text;
+  if(!voice&&sendText&&O.takeQuote)sendText=O.takeQuote(sendText);   // ответ с цитатой
   const savedPaths=pathAtts.slice();
   if(sendText)parts.push({type:'text',text:sendText});
-  mentions.filter(m=>text.includes(m.tok)).forEach(m=>{const p=JSON.parse(JSON.stringify(m.part));if(p.source&&p.source.text){p.source.text.start=text.indexOf(m.tok);p.source.text.end=p.source.text.start+m.tok.length}parts.push(p)});
+  mentions.filter(m=>text.includes(m.tok)).forEach(m=>{const p=JSON.parse(JSON.stringify(m.part));if(p.source&&p.source.text){p.source.text.start=sendText.indexOf(m.tok);p.source.text.end=p.source.text.start+m.tok.length}parts.push(p)});
   atts.forEach(a=>parts.push(a));
   const mid=O.mid();clear();if(!voice)bus.emit('send');
   if(!S.sid){
@@ -1213,7 +1258,7 @@ async function onSend(opts){
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));pending=null;bus.emit('msg',sid,m);hidePending();scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),O.chatSystem?O.chatSystem():'','You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
     return true;
   }catch(e){
     pending=null;hidePending();if(!S.sid)renderAll();
