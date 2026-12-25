@@ -28,7 +28,7 @@ globalThis.setTimeout = () => 0; globalThis.setInterval = () => 0;
 eval(fs.readFileSync(path.join(UI, 'agentkit.js'), 'utf8'));
 ok('AGENTS.md is patched once and has no t2i / +N -M rule', () => {
   window.OCM.native.writeText('/root/AGENTS.md', base);
-  assert(written.includes('OCM-AGENTKIT-3'));
+  assert(written.includes('OCM-AGENTKIT-4'));
   assert(written.includes('ocm-connector'));
   assert(!/t2i/.test(written));
   assert(!/MANDATORY/.test(written));

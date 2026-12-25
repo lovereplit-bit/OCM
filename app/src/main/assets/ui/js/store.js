@@ -4,7 +4,8 @@ const bus=O.bus={h:{},on(n,f){(this.h[n]=this.h[n]||[]).push(f)},emit(n,...a){(t
 const S=O.S={dir:'',sessions:[],childSessions:{},sid:null,status:{},unread:O.store.get('session_unread',{}),perms:[],questions:[],todos:{},diffs:{},
   providers:[],defaults:{},agents:[],commands:[],cfg:{},agent:'build',model:null,variant:null,mcp:{},lsp:[],branch:'',
   offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'light',accent:'auto',immersive:true,fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};
-if(!S.opts.themeV){S.opts.theme='light';S.opts.themeV=3}
+// тема по умолчанию идёт за временем телефона: днём светлая, с 21:00 до 7:00 тёмная
+if((S.opts.themeV||0)<4){S.opts.theme='auto';S.opts.themeV=4;delete S.opts.themeUntil}
 const activeWork=new Set(),seenUnreadMsgs=new Map();
 const rootSid=sid=>{let cur=sid,seen=new Set();while(cur&&S.childSessions&&S.childSessions[cur]&&!seen.has(cur)){seen.add(cur);cur=S.childSessions[cur].parentID}return cur||sid};
 const isViewing=sid=>!!(sid&&sid===S.sid&&(!O.getTab||O.getTab()==='chat'||innerWidth>=820)&&!document.hidden);
@@ -53,8 +54,15 @@ const relLum=c=>{
 };
 // Ночь: с 21:00 до 07:00 по местному времени.
 O.isNight=()=>{const hr=new Date().getHours();return hr>=21||hr<7};
-O.effectiveTheme=()=>{const t=(S.opts&&S.opts.theme)||'auto';return t==='auto'?(O.isNight()?'opencode':'light'):t};
-setInterval(()=>{if(S.opts&&S.opts.theme==='auto'&&document.documentElement.dataset.theme!==O.effectiveTheme())O.applyAppearance()},60000);
+// кнопка в меню меняет тему до следующей смены дня и ночи, потом тема снова идёт за часами
+const nextSwitch=()=>{const d=new Date(),h=d.getHours();d.setHours(h<7?7:h<21?21:31,0,0,0);return d.getTime()};
+O.setThemeTemp=t=>{S.opts.theme=t;S.opts.themeUntil=nextSwitch();O.saveOpts()};
+O.effectiveTheme=()=>{
+  if(S.opts&&S.opts.themeUntil&&Date.now()>=S.opts.themeUntil){S.opts.theme='auto';delete S.opts.themeUntil}
+  const t=(S.opts&&S.opts.theme)||'auto';return t==='auto'?(O.isNight()?'opencode':'light'):t};
+const followClock=()=>{if(S.opts&&document.documentElement.dataset.theme!==O.effectiveTheme())O.applyAppearance()};
+setInterval(followClock,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)followClock()});
 O.resolveAccentHex=()=>{
   const raw=S.opts&&S.opts.accent;
   if(raw&&raw!=='auto'&&parseHex(raw))return parseHex(raw).hex;
@@ -65,7 +73,8 @@ O.applyAppearance=()=>{
   const isLight=theme==='light';
   const root=document.documentElement;
   root.dataset.theme=theme;
-  root.dataset.lcg=S.opts.glass===false?'off':'on';root.dataset.anim=S.opts.anim===false?'off':'on';root.dataset.aura=S.opts.aura===false?'off':'on';
+  root.dataset.lcg='off';   // жидкое стекло убрано: все поверхности плотные
+  root.dataset.anim=S.opts.anim===false?'off':'on';root.dataset.aura=S.opts.aura===false?'off':'on';
   root.style.setProperty('--fs',((S.opts&&S.opts.fs)||14)+'px');
   const raw=parseHex(O.resolveAccentHex())||{r:161,g:161,b:170,hex:'#a1a1aa'};
   const lum=relLum(raw);

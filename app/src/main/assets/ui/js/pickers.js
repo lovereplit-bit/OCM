@@ -18,7 +18,7 @@ O.openSessions=()=>{
   const nameEl=h('b',null,prof.name||'Liry');
   const isDark=()=>O.effectiveTheme()==='opencode';
   const gear=h('button',{class:'lcd-theme','aria-label':O.tr('Theme','Тема'),title:O.tr('Light or dark theme','Светлая или тёмная тема'),onclick:e=>{
-    e.stopPropagation();S.opts.theme=isDark()?'light':'opencode';O.saveOpts();paintTheme(true)}});
+    e.stopPropagation();O.setThemeTemp(isDark()?'light':'opencode');paintTheme(true)}});
   const paintTheme=spin=>{gear.textContent='';const i=O.icon(isDark()?'sun':'moon');if(spin)i.classList.add('spin-in');gear.append(i)};
   paintTheme();
   const pc=h('div',{class:'lcd-prof profile-row'},ava,h('div',{class:'lcd-pt'},nameEl,h('span',null,O.tr('Profile','Профиль'))));
@@ -685,18 +685,16 @@ O.openThemes=()=>{
   const draw=()=>{
     box.replaceChildren(h('div',{class:'group-card lc-theme'},h('b',null,O.tr('Theme','Тема')),
       h('div',{class:'lc-choice'},[['auto',O.tr('Auto','Авто')],['light',O.tr('Light','Светлая')],['opencode',O.tr('Dark','Тёмная')]].map(([theme,label])=>
-        h('button',{'aria-pressed':String(theme===S.opts.theme),onclick:()=>{S.opts.theme=theme;O.saveOpts();draw()}},label))),
+        h('button',{'aria-pressed':String(theme===S.opts.theme),onclick:()=>{S.opts.theme=theme;delete S.opts.themeUntil;O.saveOpts();draw()}},label))),
       h('small',null,O.tr('Auto switches to dark at 21:00','Авто включает тёмную тему с 21:00 до 7:00'))));
 
     box.append(h('div',{class:'grp'},O.tr('Effects','Эффекты')));
     const fx=h('div',{class:'group-card'});
-    [['glass','star',O.tr('Liquid glass','Жидкое стекло'),O.tr('Blur and highlights on panels','Размытие и блики на панелях')],
-     ['anim','wave',O.tr('Window animations','Анимации окон'),O.tr('Opening, closing, transitions','Открытие, закрытие, переходы')],
+    [['anim','wave',O.tr('Window animations','Анимации окон'),O.tr('Opening, closing, transitions','Открытие, закрытие, переходы')],
      ['reveal','edit',O.tr('Text reveal','Появление текста'),O.tr('Words fade in as the answer streams','Слова проявляются по мере ответа')],
-     ['aura','cpu',O.tr('Live background','Живой фон'),O.tr('Soft gray shape while the agent works','Серая масса, пока агент работает')]
-    ].forEach(([k,ic,t,sub])=>fx.append(O.toggleRow(ic,t,sub,S.opts[k]!==false,v=>{S.opts[k]=v;O.saveOpts()})));
-    fx.children[0].after(h('label',{class:'lc-range'},O.tr('Opacity','Плотность стекла'),
-      h('input',{type:'range',min:78,max:98,value:Math.max(78,S.opts.frost||90),oninput:e=>{S.opts.frost=+e.target.value;O.applyAppearance()},onchange:()=>O.saveOpts()})));
+     ['aura','cpu',O.tr('Live background','Живой фон'),O.tr('Soft gray shape while the agent works','Серая масса, пока агент работает')],
+     ['winter','sparkles',O.tr('New Year decor','Новогоднее оформление'),O.tr('Snow until January 14; tilt the phone to shake it off','Снег до 14 января; наклоните телефон — осыплется')]
+    ].forEach(([k,ic,t,sub])=>fx.append(O.toggleRow(ic,t,sub,S.opts[k]!==false,v=>{S.opts[k]=v;O.saveOpts();if(k==='winter')O.winter&&O.winter.sync()})));
     box.append(fx);
 
     box.append(h('div',{class:'grp'},O.tr('Accent Color','Акцентный цвет')));
