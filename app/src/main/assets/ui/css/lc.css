@@ -709,8 +709,7 @@ html:root .lcs .hide,html:root .lcs-empty.hide{display:none !important}
 
 /* Лири в круге: кадр подогнан под каждый клип, фон кольца как фон клипов */
 html:root .liry-inner{background:#fdfdfd;position:relative}
-html:root .liry-video{transform:var(--fit,scale(.92));transform-origin:50% 50%;border-radius:0}
-html:root .liry-poster{transform:scale(.94)}
+html:root .liry-video{border-radius:0}
 
 .lm-link{display:flex;gap:8px;margin:0 0 12px}
 .lm-link input{flex:1;min-width:0}

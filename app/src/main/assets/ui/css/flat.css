@@ -301,7 +301,6 @@ html:root[data-theme] .top-menu-btn::after,html:root[data-theme] .top-menu-btn::
 html:root[data-theme] .liry-ring{padding:0 !important;overflow:hidden !important}
 html:root[data-theme] .liry-ring::before,html:root[data-theme] .liry-inner::after{content:none !important;display:none !important}
 html:root[data-theme] .liry-inner{background:#fff !important;clip-path:circle(50% at 50% 50%);isolation:isolate}
-html:root[data-theme] .liry-inner.has-media .liry-poster{visibility:hidden}
 html:root[data-theme] .liry-layer.liry-video{transition:none}
 
 /* ---------- чипы агента и модели: короткое «Build» не сжимается, длинное имя модели обрезается ---------- */
