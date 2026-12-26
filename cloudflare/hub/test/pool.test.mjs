@@ -137,3 +137,25 @@ test('секрет убрали: ключ из секретов удаляетс
   P.syncEnv(s, {});
   assert.deepEqual(Object.values(s.keys).map(k => k.secret), ['manual']);
 });
+
+test('cleanBase: без https и с хвостами эндпоинтов', async () => {
+  const { cleanBase, parseModelList } = await import('../src/providers.js');
+  assert.equal(cleanBase('api.example.com/v1'), 'https://api.example.com/v1');
+  assert.equal(cleanBase('https://api.example.com/v1/models'), 'https://api.example.com/v1');
+  assert.equal(cleanBase('https://api.example.com/v1/chat/completions'), 'https://api.example.com/v1');
+  assert.equal(cleanBase('https://api.example.com/v1/images/generations/'), 'https://api.example.com/v1');
+  assert.equal(cleanBase('http://api.example.com/v1'), '');
+  assert.deepEqual(parseModelList('custom', { data: [{ id: 'nsfw-high' }, { id: 'text-embedding-3' }] }), ['nsfw-high']);
+});
+
+test('kind=image: setModels, publicState и новые модели из секрета для известного адреса', () => {
+  const s = P.emptyState();
+  P.syncEnv(s, { CUSTOM_APIS: 'https://img.example.com/v1 k1 chat-model' }, T0);
+  assert.equal(Object.values(s.models)[0].kind, 'text');
+  P.syncEnv(s, { CUSTOM_APIS: 'https://img.example.com/v1 k1 chat-model,nsfw-high,nsfw-low' }, T0);
+  const kinds = Object.fromEntries(Object.values(s.models).map(m => [m.model, m.kind]));
+  assert.deepEqual(kinds, { 'chat-model': 'text', 'nsfw-high': 'image', 'nsfw-low': 'image' });
+  P.setModels(s, [{ provider: 'custom', base: 'img.example.com/v1/models', model: 'paint-x', kind: 'image' }], T0);
+  assert.equal(P.publicState(s, T0).models[0].kind, 'image');
+  assert.equal(P.publicState(s, T0).models[0].base, 'https://img.example.com/v1');
+});
