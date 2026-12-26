@@ -41,16 +41,29 @@ O.chatInit=root=>{
   nokeyEl=h('div',{class:'nokey hide'},h('span',{class:'grow'},O.tr('No models connected.','Модели не подключены.')),h('button',{class:'btn sm',onclick:()=>O.openConnect()},O.icon('key'),O.tr('Connect','Подключить')));
   ta=h('textarea',{rows:1,placeholder:O.tr('Message Liry…','Сообщение Лири…'),oninput:onInput,onclick:onInput,onkeyup:e=>{if(e.key.length>1)onInput()}});
   fileIn=h('input',{type:'file',multiple:true,class:'hide',accept:'image/*,application/pdf,text/*',onchange:onFiles});
+  let plusMenu=null;
+  const closePlus=()=>{if(plusMenu){plusMenu.remove();plusMenu=null;document.removeEventListener('pointerdown',plusOutside,true)}};
+  const plusOutside=e=>{if(plusMenu&&!plusMenu.contains(e.target)&&!plusBtn.contains(e.target))closePlus()};
+  const pickFiles=(accept,capture)=>{fileIn.accept=accept;if(capture)fileIn.setAttribute('capture','environment');else fileIn.removeAttribute('capture');fileIn.click()};
   const plusBtn=h('button',{class:'attach-btn',title:O.tr('Attach a file','Прикрепить файл'),onclick:()=>{
-    const items=[];
-    if(O.native&&O.native.pickPath)items.push({icon:'folder',label:O.tr('File from phone','Файл с телефона'),sub:O.tr('Adds its path, no upload','Добавляет путь, без загрузки'),fn:()=>O.native.pickPath()});
-    items.push({icon:'doc',label:O.tr('Upload to chat','Загрузить в чат'),sub:O.tr('Sends the file contents','Отправляет содержимое файла'),fn:()=>fileIn.click()});
+    if(plusMenu){closePlus();return}
     const md=O.chatModes?O.chatModes():{};
-    items.push({icon:'bulb',label:md.school?O.tr('School mode: on','Режим школы: включён'):O.tr('School mode','Режим школы'),sub:O.tr('Step-by-step lessons with a check question','Объясняет по шагам и проверяет, поняли ли'),fn:()=>O.setChatMode('school',!md.school)});
-    items.push({icon:'sparkles',label:md.viz?O.tr('Visualization: on','Визуализация: включена'):O.tr('Visualization','Режим визуализации'),sub:O.tr('Draws diagrams in the chat','Рисует схемы прямо в чате'),fn:()=>O.setChatMode('viz',!md.viz)});
-    items.push({icon:'check',label:O.tr('Favorites','Избранное'),sub:O.tr('Saved messages','Сохранённые сообщения'),fn:()=>O.openFavorites()});
-    if(O.openConnectors)items.push({icon:'plug',label:O.tr('Connectors','Коннекторы'),sub:O.tr('GitHub, Magnific, Meshy and more','GitHub, Magnific, Meshy и другие сервисы'),fn:()=>O.openConnectors()});
-    O.actions(O.tr('Add','Добавить'),items);
+    const row=(icon,label,sub,fn)=>h('button',{class:'plus-row',onclick:()=>{closePlus();fn()}},
+      h('span',{class:'plus-ic'},O.icon(icon)),h('span',{class:'plus-txt'},h('b',null,label),sub?h('i',null,sub):null));
+    plusMenu=h('div',{class:'plus-menu',role:'menu'},
+      row('camera',O.tr('Camera','Камера'),O.tr('Take a photo','Сделать снимок'),()=>pickFiles('image/*',true)),
+      row('image',O.tr('Photos','Фото'),O.tr('From the gallery','Из галереи'),()=>pickFiles('image/*')),
+      row('video',O.tr('Videos','Видео'),O.tr('From the gallery','Из галереи'),()=>pickFiles('video/*')),
+      row('doc',O.tr('Files','Файлы'),O.tr('Upload to chat: documents and text','Загрузить в чат: документы и текст'),()=>pickFiles('image/*,application/pdf,text/*')),
+      O.native&&O.native.pickPath?row('folder',O.tr('File from phone','Файл с телефона'),O.tr('Adds its path, no upload','Добавляет путь, без загрузки'),()=>O.native.pickPath()):null,
+      h('div',{class:'plus-sep'}),
+      row('bulb',md.school?O.tr('School mode: on','Режим школы: включён'):O.tr('School mode','Режим школы'),null,()=>O.setChatMode('school',!md.school)),
+      row('sparkles',md.viz?O.tr('Visualization: on','Визуализация: включена'):O.tr('Visualization','Режим визуализации'),null,()=>O.setChatMode('viz',!md.viz)),
+      row('check',O.tr('Favorites','Избранное'),null,()=>O.openFavorites()),
+      O.openConnectors?row('plug',O.tr('Connectors','Коннекторы'),null,()=>O.openConnectors()):null);
+    comp.append(plusMenu);
+    requestAnimationFrame(()=>plusMenu&&plusMenu.classList.add('on'));
+    document.addEventListener('pointerdown',plusOutside,true);
   }},O.icon('plus'));
   agentChip=h('button',{class:'hud-pill agent-pill',onclick:()=>O.openAgents()},h('span',null,'Build'),O.icon('chevD'));
   modelChip=h('button',{class:'hud-pill model-pill',onclick:()=>O.openModels()},h('span',null,O.tr('Select model','Выбрать модель')),O.icon('chevD'));
@@ -250,7 +263,7 @@ function fillPart(el,p,m,fresh){
     if(isImg&&mediaSrc&&el._src===mediaSrc)break;
     el.textContent='';el._src=mediaSrc;
     if(isImg&&mediaSrc&&O.renderMediaCard){
-      el.append(O.renderMediaCard({rawSrc:mediaSrc,caption:p.description||p.caption||'',filename:fname,compact:m.info.role==='user'}));
+      el.append(O.renderMediaCard({rawSrc:mediaSrc,caption:p.description||p.caption||'',filename:fname,userPhoto:m.info.role==='user'}));
     }else if(isImg&&mediaSrc){
       el.append(h('img',{class:'thumb',src:mediaSrc}));
     }else if(mediaSrc&&O.renderFileCard&&!/^data:/i.test(mediaSrc)&&!/directory/i.test(p.mime||'')&&!mediaSrc.replace(/[?#].*$/,'').endsWith('/')){
@@ -1196,8 +1209,10 @@ async function onSend(opts){
     clear();try{const sid=await sess();api('POST','/session/'+sid+'/shell',{agent:S.agent,model:S.model,command:cmd},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}
   if(O.imggen.isSelected()){
     if(voice){O.toast(O.tr('Image models do not work in voice chat','Картиночная модель не работает в голосовом чате'));return false}
-    if(atts.length||pathAtts.length){O.toast(O.tr('The image generator takes text only. Remove the attachments.','Генератор картинок принимает только текст. Уберите вложения.'),3500);return false}
-    return sendImage(text);
+    const photos=atts.filter(a=>(a.mime||'').startsWith('image/')&&/^data:/.test(a.url||''));
+    if(pathAtts.length||photos.length!==atts.length){O.toast(O.tr('Edit mode takes photos only: one character photo, a second for the pose. Remove the other attachments.','Для edit нужны только фото: первое — персонаж, второе — поза. Уберите остальные вложения.'),3500);return false}
+    if(photos.length>2){O.toast(O.tr('Attach at most two photos: the first is the character, the second is the pose.','Можно прикрепить не больше двух фото: первое — персонаж, второе — поза.'),3500);return false}
+    return sendImage(text,photos);
   }
   const parts=[];
   try{
@@ -1238,7 +1253,7 @@ async function onSend(opts){
   }}
 // Картинка: свой запрос и своя карточка, модель и variant пользователя не трогаются.
 let sending=false;
-async function sendImage(text){
+async function sendImage(text,photos=[]){
   if(sending)return false;sending=true;
   const model=Object.assign({},S.model),variant=S.variant,fresh=!S.sid;
   clear();bus.emit('send');
@@ -1247,10 +1262,10 @@ async function sendImage(text){
     if(!sid)throw new Error(O.tr('Could not create session','Не удалось создать сессию'));
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     if(fresh){O.store.set('session.model.'+sid,model);S.model=model;S.variant=variant;bus.emit('meta')}   // новый чат не должен менять выбор
-    O.imggen.start(sid,text,model);scrollEnd(true);
+    O.imggen.start(sid,text,model,photos);scrollEnd(true);
     if(fresh)api('PATCH','/session/'+sid,{title:text.slice(0,60)}).catch(()=>{});
     return true;
-  }catch(e){O.toast(e.message,4000);ta.value=text;onInput();return false}
+  }catch(e){O.toast(e.message,4000);ta.value=text;atts=photos.slice();renderAtts();onInput();return false}
   finally{sending=false}
 }
 function clear(){wdNudges=0;ta.value='';atts=[];pathAtts=[];mentions=[];renderAtts();autosize();hidePop();updateSend()}

@@ -61,6 +61,40 @@ O.renderMediaCard=opts=>{
   const fname=String(opts.filename||'').trim()||O.basename(rawSrc.split('?')[0])||'image.png';
   const compact=Boolean(opts.compact);
 
+  // Фото от человека оформляется как карточка сгенерированной картинки ИИ:
+  // большое скруглённое фото, действия плотной пилюлей поверх угла, подпись под фото.
+  if(opts.userPhoto){
+    const open=()=>O.openImageLightbox(img.src||src,caption||O.tr('Image','Изображение'),fname);
+    const img=h('img',{class:'ig-img',src,alt:caption||fname,loading:'lazy',onclick:open,
+      onload:()=>{if(img.naturalWidth&&img.naturalHeight){
+        const r=img.naturalWidth/img.naturalHeight;
+        card.style.aspectRatio=img.naturalWidth+' / '+img.naturalHeight;
+        // очень высокое фото не растягивает ленту: высота как у ИИ-карточки, ширина по пропорциям
+        card.style.width='min(280px,100%,'+Math.round(420*r)+'px)';
+        cap.style.width=card.style.width;
+      }}});
+    const card=h('div',{class:'ig-card ig-done ig-user-card'},img);
+    const act=(icon,label,fn)=>h('button',{type:'button','aria-label':label,title:label,onclick:e=>{e.stopPropagation();fn()}},O.icon(icon));
+    card.append(h('div',{class:'ig-acts'},
+      act('maximize',O.tr('Open','Открыть'),open),
+      act('download',O.tr('Download','Скачать'),()=>{if(O.native&&O.native.saveImage)O.native.saveImage(img.src||src,fname)}),
+      act('share',O.tr('Share','Поделиться'),()=>{if(O.native&&O.native.shareImage)O.native.shareImage(img.src||src,fname)})));
+    img.addEventListener('error',()=>{
+      if(img._retried||!/^(https?:)/i.test(rawSrc)||!O.native||!O.native.cacheMedia){
+        card.textContent='';
+        card.append(h('div',{class:'ig-fail'},h('span',null,O.tr('Preview unavailable','Предпросмотр недоступен'))));
+        return;
+      }
+      img._retried=true;
+      O.native.cacheMedia(rawSrc,fname).then(r=>{
+        if(r&&r.ok&&r.url){img.src=r.url}
+        else{card.textContent='';card.append(h('div',{class:'ig-fail'},h('span',null,O.tr('Image failed to load','Не удалось загрузить фото'))))}
+      });
+    });
+    const cap=h('div',{class:'ig-user-cap',title:caption||fname},caption||fname);
+    return h('div',{class:'ig-user-photo'},card,cap);
+  }
+
   const img=h('img',{
     class:'ocm-media-img',
     src,

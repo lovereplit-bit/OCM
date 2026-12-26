@@ -123,7 +123,11 @@ O.openModels=()=>{
       }},label)));
   };
   filters();
-  const brand=x=>h('span',{class:'model-ava'},O.brandIcon(x.mid)||h('b',null,String(x.name||x.mid).trim().charAt(0).toUpperCase()));
+  const isPhoto=x=>O.imggen&&O.imggen.isLiryPhoto?O.imggen.isLiryPhoto(x):/(^|\/)liry-photo$/.test(x.mid||'');
+  const brand=x=>{
+    if(isPhoto(x)){const src=(window.OCM_LIRY_ASSETS&&window.OCM_LIRY_ASSETS.poster)||'';
+      if(src)return h('span',{class:'model-ava'},h('img',{class:'model-photo',src,alt:'',draggable:false}))}
+    return h('span',{class:'model-ava'},O.brandIcon(x.mid)||h('b',null,String(x.name||x.mid).trim().charAt(0).toUpperCase()))};
 
   let curEffort=O.store.get('effort','Default');
   const effortTxt=h('span',null,curEffort+' ›');
@@ -178,8 +182,17 @@ O.openModels=()=>{
       return;
     }
 
+    // первые 3 дня liry-photo предлагаем сверху с бейджем uncensored; отсчёт с первого показа
+    let promo=null;
+    const photo=all.find(isPhoto);
+    if(photo){
+      let startedAt=O.store.get('liryPhotoPromoAt',0);
+      if(!startedAt){startedAt=Date.now();O.store.set('liryPhotoPromoAt',startedAt)}
+      if(O.imggen&&O.imggen.promoActive(startedAt,Date.now()))promo=items.find(isPhoto)||null;
+    }
     const activeKey=S.model?(S.model.providerID+'/'+S.model.modelID):'';
     items.sort((a,b)=>{
+      if(promo&&(a===promo)!==(b===promo))return a===promo?-1:1;
       const aOn=(a.pid+'/'+a.mid)===activeKey;
       const bOn=(b.pid+'/'+b.mid)===activeKey;
       if(aOn!==bOn)return aOn?-1:1;
@@ -192,8 +205,9 @@ O.openModels=()=>{
       const isSel=activeKey===(x.pid+'/'+x.mid);
       const isFree=O.isModelFree(x);
       const isCust=Boolean(x.isCustom);
-      const badgeCls=isCust?'badge-custom':(isFree?'badge-free':'badge-paid');
-      const badgeTxt=isCust?'API':(isFree?'FREE':O.tr('Paid','Платная'));
+      const isPromo=!!promo&&x===promo;
+      const badgeCls=isPromo?'badge-promo':isCust?'badge-custom':(isFree?'badge-free':'badge-paid');
+      const badgeTxt=isPromo?'uncensored':isCust?'API':(isFree?'FREE':O.tr('Paid','Платная'));
       const badge=h('span',{class:'badge-model '+badgeCls},badgeTxt);
 
       const ctx=x.m&&x.m.limit&&x.m.limit.context,parts=[];
@@ -205,9 +219,9 @@ O.openModels=()=>{
       if(!isFree&&!isCust&&x.m&&x.m.cost&&typeof x.m.cost.input==='number'&&x.m.cost.input>0){
         parts.push('$'+x.m.cost.input+'/1M');
       }
-      const sub=parts.join(' · ');
+      const sub=isPromo?O.tr('Image generation','Генерация картинок')+' · '+(x.pname||x.pid):parts.join(' · ');
 
-      const row=h('button',{class:'model-row'+(isSel?' on':'')+(isCust?' model-row-custom':''),onclick:()=>{
+      const row=h('button',{class:'model-row'+(isSel?' on':'')+(isCust?' model-row-custom':'')+(isPromo?' model-row-promo':''),onclick:()=>{
         O.setModel(x.pid,x.mid);
         s.close();
       }},
