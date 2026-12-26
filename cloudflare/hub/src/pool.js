@@ -183,7 +183,7 @@ export function parseEnvKeys(env) {
   const out = [];
   for (const [name, provider] of Object.entries(ENV_KEYS))
     for (const secret of String(env?.[name] || '').split(/[\s,;]+/).filter(Boolean)) out.push({ provider, base: '', secret, models: [] });
-  for (const line of [env?.CUSTOM_APIS, env?.CUSTOM_APIS_2].map(v => String(v || '')).join('\n').split(/\n+/)) {
+  for (const line of [env?.CUSTOM_APIS, env?.CUSTOM_APIS_2, env?.CUSTOM_APIS_3].map(v => String(v || '')).join('\n').split(/\n+/)) {
     const [url, secret, models] = line.trim().split(/\s+/);
     const base = url ? cleanBase(url) : '';
     if (base && secret) out.push({ provider: 'custom', base, secret, models: (models || '').split(',').filter(Boolean) });
