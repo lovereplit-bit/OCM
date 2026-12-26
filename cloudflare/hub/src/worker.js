@@ -5,7 +5,7 @@
  * Состояние лежит в Durable Objects, KV не нужен. Инструкция: ../README.md
  */
 import { Pool, News } from './objects.js';
-import { PROVIDERS, isProvider, upstream, cleanBase, parseModelList } from './providers.js';
+import { PROVIDERS, isProvider, upstream, cleanBase, parseModelList, modelKind } from './providers.js';
 import { classify } from './pool.js';
 
 export { Pool, News };
@@ -105,6 +105,7 @@ async function chat(req, env, user) {
   const r = await pool(env, { op: 'resolve', model: body.model });
   if (!r.model) return r.why ? refusal(r.why) : json({ error: { code: 'model_unavailable', message: 'Эту модель администратор выключил или убрал' } }, 404);
   const m = r.model, tried = [];
+  if (modelKind(m.model, m.kind) === 'image') return json({ error: { code: 'image_model', message: 'Это картиночная модель: запрос идёт в /v1/images/generations' } }, 400);
   let last = null, why = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     const l = await pool(env, { op: 'lease', group: m.group, model: m.model, exclude: tried, user, skipLimit: attempt > 0 });
@@ -132,6 +133,38 @@ async function chat(req, env, user) {
   return refusal(why || { code: 'down' }, last);
 }
 
+/** Генерация картинки: тот же пул ключей и ротация, что у чата, но /images/generations у провайдера. */
+async function images(req, env, user) {
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body.model !== 'string' || typeof body.prompt !== 'string' || !body.prompt.trim())
+    return json({ error: { code: 'invalid_request', message: 'Нужны model и prompt' } }, 400);
+  const r = await pool(env, { op: 'resolve', model: body.model });
+  if (!r.model) return r.why ? refusal(r.why) : json({ error: { code: 'model_unavailable', message: 'Эту модель администратор выключил или убрал' } }, 404);
+  const m = r.model, tried = [];
+  let last = null, why = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const l = await pool(env, { op: 'lease', group: m.group, model: m.model, exclude: tried, user, skipLimit: attempt > 0 });
+    if (l.error === 'rate') return json({ error: { code: 'user_rate', message: 'Слишком много запросов, подождите' } }, 429, { 'Retry-After': String(l.retry || 30) });
+    if (!l.key) { why = l.why; break; }
+    tried.push(l.key.id);
+    const out = { model: m.model, prompt: body.prompt, n: Math.min(Math.max(Number(body.n) || 1, 1), 4),
+      size: typeof body.size === 'string' && /^\d{2,4}x\d{2,4}$/.test(body.size) ? body.size : (m.model.endsWith('nsfw-low') ? '384x512' : '512x768') };
+    for (const k of ['negative_prompt', 'steps', 'cfg', 'seed', 'response_format']) if (body[k] !== undefined) out[k] = body[k];
+    const up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);   // таймаут до начала ответа, тело с b64 не обрываем
+    const res = await toResult(up);
+    const cls = classify(res, l.key.provider, Date.now());
+    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: cls.kind === 'ok' ? m.id : undefined });
+    if (cls.kind === 'ok') {
+      const h = up.response.headers;
+      return new Response(up.response.body, { headers: { ...CORS, 'Content-Type': h.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } });
+    }
+    if (cls.kind === 'client') return json({ error: 'upstream_rejected', status: res.status, message: String(res.body).slice(0, 400) }, res.status || 400);
+    last = res;
+  }
+  if (!why) why = (await pool(env, { op: 'lease', group: m.group, model: m.model, user, skipLimit: true })).why;
+  return refusal(why || { code: 'down' }, last);
+}
+
 /** Модель, не ответившая на проверку за это время, убирается из списка до следующей проверки. */
 export const PROBE_MS = 10000;
 /** Проверка одной модели тестовым запросом (до 3 ключей). Возвращает { ok, ms, note } или null (неясно). */
@@ -144,21 +177,31 @@ async function probeModel(env, id) {
     if (!l.key) return null;
     tried.push(l.key.id);
     const t0 = Date.now();
+    const img = modelKind(m.model, m.kind) === 'image';
     const ask = { model: m.model, messages: [{ role: 'user', content: 'Reply with OK' }] };
-    let up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify({ ...ask, max_tokens: 16 }) }, PROBE_MS);
+    // Картиночную модель генерацией не проверяем (квота): хватает GET /models и наличия модели в списке.
+    let up = img
+      ? await fetchUpstream(l.key, '/models', { method: 'GET' }, PROBE_MS)
+      : await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify({ ...ask, max_tokens: 16 }) }, PROBE_MS);
     let res = await toResult(up);
-    if (res.status === 400 || res.status === 422) {          // модель не принимает max_tokens — спрашиваем без него
+    if (!img && (res.status === 400 || res.status === 422)) {          // модель не принимает max_tokens — спрашиваем без него
       up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(ask) }, PROBE_MS);
       res = await toResult(up);
     }
-    const cls = classify(res, l.key.provider, Date.now());
-    let ok = false;
-    if (cls.kind === 'ok') { const j = await up.response.json().catch(() => null); up.done(); ok = !!j?.choices?.[0]; }
+    let cls = classify(res, l.key.provider, Date.now());
+    let ok = false, missing = false;
+    if (cls.kind === 'ok') {
+      const j = await up.response.json().catch(() => null); up.done();
+      if (img) { const ids = parseModelList(l.key.provider, j); ok = ids.includes(m.model); missing = !ok; }
+      else ok = !!j?.choices?.[0];
+    }
+    if (missing) cls = { kind: 'client', reason: 'model_missing' };   // проблема модели, ключ не наказываем
     await pool(env, { op: 'report', keyId: l.key.id, upstream: m.model, cls: ok || cls.kind !== 'ok' ? cls : { kind: 'transient', reason: 'empty' } });
     const ms = Date.now() - t0;
     if (ok) return { ok: true, ms };
     if (cls.kind === 'client' || cls.kind === 'transient' || cls.kind === 'ok') {   // проблема модели, а не ключа
       const note = res.network && ms >= PROBE_MS - 200 ? 'не ответила за ' + PROBE_MS / 1000 + ' секунд'
+        : missing ? 'модели нет в списке провайдера (GET /models)'
         : cls.kind === 'ok' ? 'пустой ответ' : upstreamNote(res).split(l.key.secret).join('•••');
       return { ok: false, ms, note };
     }
@@ -221,18 +264,30 @@ async function adminRoute(req, env, parts) {
   }
   if (act === 'discover' && req.method === 'POST') {
     if (!isProvider(body.provider)) return json({ error: 'provider' }, 400);
-    const { key } = await pool(env, { op: 'firstKey', provider: body.provider, base: body.base }); if (!key) return json({ error: 'nokey', message: 'Сначала добавьте ключ' }, 404);
+    const { key } = await pool(env, { op: 'firstKey', provider: body.provider, base: body.base });
+    if (!key) return json({ error: 'nokey', message: 'Сначала добавьте ключ этого API — без него список моделей не запросить' }, 404);
     const r = await pingKey(key, null);
-    return json({ ok: r.ok, models: r.models?.length ? r.models : PROVIDERS[body.provider].models, fallback: !r.models?.length, status: r.status });
+    const fallback = !r.models?.length && body.provider !== 'custom';
+    return json({ ok: r.ok, base: key.base || '', models: r.models?.length ? r.models : (fallback ? PROVIDERS[body.provider].models : []),
+      fallback, status: r.status, kind: r.cls.kind,
+      message: r.ok ? '' : (r.status === 404 ? 'Провайдер ответил 404 на /models: проверьте адрес (нужен …/v1) и что API не приватный. ID модели можно вписать вручную.'
+        : r.status === 401 || r.status === 403 ? 'Ключ не принят (HTTP ' + r.status + '). ID модели можно вписать вручную.'
+        : 'Список моделей получить не удалось' + (r.status ? ' (HTTP ' + r.status + ')' : '') + '. ID модели можно вписать вручную.') });
   }
   if (act === 'models' && req.method === 'PUT') return json(await pool(env, { op: 'setModels', models: body.models }));
   if (act === 'settings' && req.method === 'PUT') return json(await pool(env, { op: 'settings', probeMinutes: body.probeMinutes }));
   if (act === 'probe' && req.method === 'POST') return json(await runProbes(env));
-  if (act === 'ping' && req.method === 'POST') {        // «прозвон» своего API до сохранения
-    const base = cleanBase(body.base); if (!base) return json({ ok: false, error: 'Нужен адрес https://…' }, 400);
-    if (typeof body.key !== 'string' || !body.key.trim()) return json({ ok: false, error: 'Нужен ключ' }, 400);
-    const r = await pingKey({ provider: 'custom', base, secret: body.key.trim() }, typeof body.model === 'string' ? body.model : '');
-    return json({ ok: r.ok, ms: r.ms, status: r.status, kind: r.cls.kind, error: r.error, models: r.models || [] });
+  if (act === 'ping' && req.method === 'POST') {        // «прозвон» своего API до сохранения или уже сохранённым ключом
+    let base = cleanBase(body.base);
+    let secret = typeof body.key === 'string' ? body.key.trim() : '';
+    if (!secret || !base) {                              // ключ уже добавлен — прозваниваем им, поле ввода пустое
+      const { key } = await pool(env, { op: 'firstKey', provider: 'custom', base });
+      if (key) { secret = secret || key.secret; base = base || key.base; }
+    }
+    if (!base) return json({ ok: false, error: 'Нужен адрес вида https://api.example.com/v1' }, 400);
+    if (!secret) return json({ ok: false, error: 'Нужен ключ: вставьте его или сначала нажмите «Добавить ключи»' }, 400);
+    const r = await pingKey({ provider: 'custom', base, secret }, typeof body.model === 'string' ? body.model : '');
+    return json({ ok: r.ok, base, ms: r.ms, status: r.status, kind: r.cls.kind, error: r.error, models: r.models || [] });
   }
   return json({ error: 'not_found' }, 404);
 }
@@ -251,9 +306,10 @@ export default {
         if (!user) return json({ error: 'unauthorized' }, 401);
         if (parts[1] === 'models' && req.method === 'GET') {
           const st = await pool(env, { op: 'state' });
-          return json({ object: 'list', data: st.models.filter(m => m.available && m.enabled).map(m => ({ id: m.id, object: 'model', name: m.name, provider: m.provider })) }, 200, { 'Cache-Control': 'public, max-age=60' });
+          return json({ object: 'list', data: st.models.filter(m => m.available && m.enabled).map(m => ({ id: m.id, object: 'model', name: m.name, provider: m.provider, kind: m.kind || 'text' })) }, 200, { 'Cache-Control': 'public, max-age=60' });
         }
         if (parts[1] === 'chat' && parts[2] === 'completions' && req.method === 'POST') return await chat(req, env, user);
+        if (parts[1] === 'images' && parts[2] === 'generations' && req.method === 'POST') return await images(req, env, user);
       }
       return json({ error: 'not_found' }, 404);
     } catch (e) { return json({ error: 'internal', message: String(e && e.message || e).slice(0, 200) }, 500); }
