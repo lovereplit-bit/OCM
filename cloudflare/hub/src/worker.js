@@ -133,11 +133,28 @@ async function chat(req, env, user) {
   return refusal(why || { code: 'down' }, last);
 }
 
+
+/** Edit-вход генератора: только data URI/base64, максимум 2 фото (персонаж + поза), http-URL не принимаются. */
+export function editImages(body) {
+  const raw = [];
+  if (Array.isArray(body.images)) raw.push(...body.images);
+  else if (body.images !== undefined) return null;
+  for (const k of ['character_image', 'image', 'image_url', 'pose_image']) if (typeof body[k] === 'string') raw.push(body[k]);
+  if (!raw.length) return [];
+  if (raw.length > 2) return null;
+  const ok = v => typeof v === 'string' && v.length <= 12_000_000 &&
+    (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/.test(v) || /^[A-Za-z0-9+/]{100,}={0,2}$/.test(v));
+  return raw.every(ok) ? raw : null;
+}
+
 /** Генерация картинки: тот же пул ключей и ротация, что у чата, но /images/generations у провайдера. */
 async function images(req, env, user) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body.model !== 'string' || typeof body.prompt !== 'string' || !body.prompt.trim())
     return json({ error: { code: 'invalid_request', message: 'Нужны model и prompt' } }, 400);
+  const edit = editImages(body);
+  if (edit === null)
+    return json({ error: { code: 'invalid_request', message: 'Для edit нужны 1–2 фото data URI/base64, http-URL не принимаются' } }, 400);
   const r = await pool(env, { op: 'resolve', model: body.model });
   if (!r.model) return r.why ? refusal(r.why) : json({ error: { code: 'model_unavailable', message: 'Эту модель администратор выключил или убрал' } }, 404);
   const m = r.model, tried = [];
@@ -150,6 +167,7 @@ async function images(req, env, user) {
     const out = { model: m.model, prompt: body.prompt, n: Math.min(Math.max(Number(body.n) || 1, 1), 4),
       size: typeof body.size === 'string' && /^\d{2,4}x\d{2,4}$/.test(body.size) ? body.size : (m.model.endsWith('nsfw-low') ? '384x512' : '512x768') };
     for (const k of ['negative_prompt', 'steps', 'cfg', 'seed', 'response_format']) if (body[k] !== undefined) out[k] = body[k];
+    if (edit.length) out.images = edit;
     const up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);   // таймаут до начала ответа, тело с b64 не обрываем
     const res = await toResult(up);
     const cls = classify(res, l.key.provider, Date.now());
