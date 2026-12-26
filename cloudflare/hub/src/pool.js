@@ -99,6 +99,9 @@ export function explain(state, group, model, now) {
 const DAY_RE = /per[\s_-]?day|daily|\bRPD\b|\bTPD\b|requests? per day|tokens? per day/i;
 const MIN_RE = /per[\s_-]?(minute|second|hour)|\bRPM\b|\bTPM\b|rate[\s_-]?limit/i;
 const QUOTA_RE = /insufficient[_\s]?quota|exceeded your current quota|out of (credits|quota)|credits? (exhausted|depleted)|billing|quota (exhausted|exceeded)|payment required/i;
+/** UTIM: владелец велел не проверять его раз в 5 минут, а при ошибке квоты выключать ключ ровно на сутки. */
+export const utimBase = base => { try { return new URL(cleanBase(base)).hostname === 'api.utim.dev'; } catch { return false; } };
+const UTIM_QUOTA_RE = /insufficient[_\s]?(quota|balance|funds|credits?)|exceeded your current quota|out of (credits|quota)|credits? (exhausted|depleted|balance)|billing|quota (exhausted|exceeded)|payment required|balance (is )?(zero|insufficient|low|empty)|no (credits|balance)|top[_\s-]?up|recharge|monthly credits|free credits/i;
 
 export function parseRetryAfter(v, now) {
   if (v == null || v === '') return null;
@@ -112,21 +115,26 @@ export function parseRetryAfter(v, now) {
  * r: { status, retryAfter, body, network }
  * Вид результата: ok | client (ошибка запроса, не ключа) | transient | cooldown | exhausted | invalid
  */
-export function classify(r, provider, now) {
+export function classify(r, provider, now, base = '') {
   if (r.network) return { kind: 'transient', reason: 'network' };
   const s = r.status, body = String(r.body || '').slice(0, 1200);
   if (s >= 200 && s < 300) return { kind: 'ok' };
   const ra = parseRetryAfter(r.retryAfter, now);
+  const utim = provider === 'custom' && utimBase(base);
   const exhausted = reason => ({ kind: 'exhausted', reason, until: ra != null && ra > 0 ? now + ra + 5e3 : nextReset(provider, now) });
-  if (s === 402) return exhausted('credits');
+  const utimQuota = reason => ({ kind: 'exhausted', reason, until: now + DAY });   // ключ целиком, ровно сутки с ошибки
+  if (s === 402) return utim ? utimQuota('credits') : exhausted('credits');
   if (s === 401 || s === 403) {
+    if (utim && UTIM_QUOTA_RE.test(body) && !/invalid|unauthori|api[_\s-]?key|permission/i.test(body)) return utimQuota('quota');
     if (QUOTA_RE.test(body) && !/invalid|unauthori|api[_\s-]?key|permission/i.test(body)) return exhausted('quota');
     // 403 «нет доступа к этой модели» — проблема пары ключ+модель, а не самого ключа
     if (s === 403 && (/model/i.test(body) || !KEY_RE.test(body))) return { kind: 'invalid', scope: 'model', reason: 'no access', until: now + HOUR };
     return { kind: 'invalid', reason: 'auth ' + s, until: now + 6 * HOUR };
   }
-  if (s === 429 || (s === 503 && /quota|rate/i.test(body))) {
+  if (s === 429 || (s === 503 && (/quota|rate/i.test(body) || (utim && /balance|credits/i.test(body))))) {
     const perModel = c => ({ ...c, scope: 'model' });   // лимиты провайдеры считают по моделям
+    // UTIM: квота/суточный лимит — весь ключ на сутки; обычный rate limit без слов о квоте ключ на сутки не вырубает
+    if (utim && (UTIM_QUOTA_RE.test(body) || DAY_RE.test(body)) && !/per[\s_-]?(minute|second|hour)|\bRPM\b|\bTPM\b/i.test(body)) return utimQuota('quota');
     if (ra != null && ra > 15 * MIN) return perModel({ kind: 'exhausted', reason: 'limit', until: now + ra + 5e3 });
     if (DAY_RE.test(body)) return perModel(exhausted('daily'));
     const rate = perModel({ kind: 'cooldown', reason: 'rate', until: now + clamp(ra ?? 30e3, 5e3, 15 * MIN) });
@@ -256,8 +264,8 @@ export function groupUsable(state, group) {
 }
 /** Тестовые запросы получают только свои API: у известных провайдеров они зря съедали бы бесплатную квоту. */
 export const probed = provider => !!PROVIDERS[provider]?.custom;
-/** Картиночные модели не проверяем вообще: владелец уверен в своём генераторе, а проверка только прятала бы модель при сне хостинга. */
-export const answering = m => modelKind(m.model, m.kind) === 'image' || !probed(m.provider) || m.fails < 2;
+/** Картиночные модели и UTIM не проверяем вообще: владелец уверен в них, а проверка только прятала бы модели. */
+export const answering = m => modelKind(m.model, m.kind) === 'image' || utimBase(m.base) || !probed(m.provider) || m.fails < 2;
 /** Модель видна пользователям: включена, у группы есть живые ключи, а свой API ещё и отвечает на проверки. */
 export function visible(state, m, now = Date.now()) {
   return m.enabled && answering(m) && Object.values(state.keys).some(k => {
@@ -276,7 +284,7 @@ const SLACK = 30e3;
 /** Какие модели своих API пора проверить (самые давние первыми). Живой успешный запрос считается проверкой. */
 export function dueProbes(state, now, limit = 30) {
   return Object.values(state.models)
-    .filter(m => probed(m.provider) && modelKind(m.model, m.kind) !== 'image' && m.enabled && groupUsable(state, m.group) && Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) - SLACK <= now)
+    .filter(m => probed(m.provider) && modelKind(m.model, m.kind) !== 'image' && !utimBase(m.base) && m.enabled && groupUsable(state, m.group) && Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) - SLACK <= now)
     .sort((a, b) => a.checked - b.checked).slice(0, limit);
 }
 export function applyProbe(state, id, ok, now, { ms = 0, note = '' } = {}) {

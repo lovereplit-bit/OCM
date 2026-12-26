@@ -90,9 +90,9 @@ export async function pingKey(key, model) {
   if (res.status !== 200 && model) {
     const c = await fetchUpstream(key, '/chat/completions', { body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Reply OK' }], max_tokens: 8 }) }, 20000);
     res = await toResult(c);
-    if (res.status === 200) return { ok: true, ms: Date.now() - t0, status: 200, via: 'chat', cls: classify(res, key.provider, Date.now()) };
+    if (res.status === 200) return { ok: true, ms: Date.now() - t0, status: 200, via: 'chat', cls: classify(res, key.provider, Date.now(), key.base) };
   }
-  const cls = classify(res, key.provider, Date.now());
+  const cls = classify(res, key.provider, Date.now(), key.base);
   let models = [];
   if (res.status === 200) models = parseModelList(key.provider, await up.response.json().catch(() => null));
   return { ok: res.status === 200, ms: Date.now() - t0, status: res.status || 0, via: 'models', cls, models, error: res.network ? 'нет связи с сервером' : undefined };
@@ -119,7 +119,7 @@ async function chat(req, env, user) {
       const r2 = await toResult(again);
       if (r2.status !== 400 && r2.status !== 422) { up = again; res = r2; }
     }
-    const cls = classify(res, l.key.provider, Date.now());
+    const cls = classify(res, l.key.provider, Date.now(), l.key.base);
     await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: cls.kind === 'ok' ? m.id : undefined });
     if (cls.kind === 'ok') {
       const h = up.response.headers;
@@ -170,7 +170,7 @@ async function images(req, env, user) {
     if (edit.length) out.images = edit;
     const up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);   // таймаут до начала ответа, тело с b64 не обрываем
     const res = await toResult(up);
-    const cls = classify(res, l.key.provider, Date.now());
+    const cls = classify(res, l.key.provider, Date.now(), l.key.base);
     await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: cls.kind === 'ok' ? m.id : undefined });
     if (cls.kind === 'ok') {
       const h = up.response.headers;
@@ -206,7 +206,7 @@ async function probeModel(env, id) {
       up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(ask) }, PROBE_MS);
       res = await toResult(up);
     }
-    let cls = classify(res, l.key.provider, Date.now());
+    let cls = classify(res, l.key.provider, Date.now(), l.key.base);
     let ok = false, missing = false;
     if (cls.kind === 'ok') {
       const j = await up.response.json().catch(() => null); up.done();
