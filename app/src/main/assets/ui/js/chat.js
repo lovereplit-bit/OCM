@@ -660,11 +660,21 @@ function renderRevert(){const s=cur();revEl.textContent='';
   if(trail.length&&S.sid&&O.child(S.sid)){revEl.classList.remove('hide');revEl.append(h('div',{class:'card revert-banner',style:{display:'flex',alignItems:'center',gap:'10px'}},h('span',{class:'grow'},'Сессия субагента'),h('button',{class:'btn sm',onclick:()=>{const p=trail.pop();O.openSession(p)}},'Назад')));return}
   if(s&&s.revert){revEl.classList.remove('hide');revEl.append(h('div',{class:'card revert-banner',style:{display:'flex',alignItems:'center',gap:'10px'}},h('span',{class:'revert-icon'},O.icon('undo')),h('span',{class:'grow',style:{color:'var(--fg)'}},'Изменения отменены'),h('button',{class:'btn sm',onclick:doRedo},O.icon('redo'),'Вернуть')))}
   else revEl.classList.add('hide')}
-function renderTodos(){const t=(S.todos[S.sid]||[]);todoEl.textContent='';
+let todoOpen=false;
+function renderTodos(){const t=(S.todos[S.sid]||[]).filter(x=>x.status!=='cancelled');todoEl.textContent='';
   if(!t.length||t.every(x=>x.status==='completed')){todoEl.classList.add('hide');return}
-  todoEl.classList.remove('hide');const done=t.filter(x=>x.status==='completed').length;
-  const list=h('div',{class:'hide',style:{marginTop:'6px'}},t.map(x=>h('div',{class:'todo-i'+(x.status==='completed'?' done':'')},O.icon(x.status==='completed'?'check':'chevR'),x.content)));
-  todoEl.append(h('div',{class:'card',style:{padding:'8px 12px'}},h('button',{style:{display:'flex',alignItems:'center',gap:'8px',width:'100%'},onclick:()=>list.classList.toggle('hide')},O.icon('list'),h('b',{class:'grow',style:{textAlign:'left'}},'Задачи '+done+'/'+t.length),O.icon('chevD')),list))}
+  todoEl.classList.remove('hide');
+  const done=t.filter(x=>x.status==='completed').length;
+  const cur=t.find(x=>x.status==='in_progress')||t.find(x=>x.status!=='completed');
+  const list=h('ol',{class:'tk-list'},t.map(x=>h('li',{class:x.status==='completed'?'done':x===cur?'now':''},
+    h('i',null,x.status==='completed'?O.icon('check'):null),h('span',null,x.content))));
+  const card=h('div',{class:'tk'+(todoOpen?' open':'')});
+  const head=h('button',{class:'tk-head','aria-expanded':String(todoOpen),onclick:()=>{todoOpen=!todoOpen;card.classList.toggle('open',todoOpen);head.setAttribute('aria-expanded',String(todoOpen))}},
+    h('span',{class:'tk-ring',style:{'--p':Math.round(done/t.length*100)}},h('b',null,done+'/'+t.length)),
+    h('span',{class:'tk-t'},h('b',null,O.tr('Tasks','Задачи')),h('span',null,cur?cur.content:'')),
+    h('span',{class:'tk-chev'},O.icon('chevD')));
+  card.append(head,h('div',{class:'tk-wrap'},list));
+  todoEl.append(card)}
 function renderStatus(){const s=S.status[S.sid];
   const lm=S.sid&&O.visibleMsgs(S.sid).slice(-1)[0];
   const said=lm&&lm.info.role==='assistant'&&lm.parts.some(p=>p.type==='text'&&String(p.text||'').trim());
@@ -682,11 +692,14 @@ function renderStatus(){const s=S.status[S.sid];
     h('div',{class:'rc-foot'},h('span',{class:'rc-n'},h('span',{class:'spin'}),O.tr('Retry ','Повтор ')+s.attempt),
       h('button',{class:'btn sm',onclick:async()=>{try{await api('POST','/session/'+sid+'/abort',{})}catch(e){O.toast(e.message)}}},O.tr('Stop','Остановить')),
       h('button',{class:'btn sm pri',onclick:async()=>{try{await api('POST','/session/'+sid+'/abort',{})}catch(e){}O.openModels()}},O.tr('Another model','Другая модель')))))}
+const askCache=new Map();
 function renderDock(){dockEl.textContent='';
   const curPerms=S.perms.filter(p=>p.sessionID===S.sid);
   const curQuestions=S.questions.filter(q=>q.sessionID===S.sid);
   curPerms.forEach(p=>dockEl.append(permCard(p)));
-  curQuestions.forEach(q=>dockEl.append(questionCard(q)));
+  // окно вопроса переиспользуется, чтобы выбранные ответы не слетали при обновлениях
+  for(const id of askCache.keys())if(!S.questions.some(q=>q.id===id))askCache.delete(id);
+  curQuestions.forEach(q=>{if(!askCache.has(q.id))askCache.set(q.id,questionCard(q));dockEl.append(askCache.get(q.id))});
   const other=S.perms.filter(p=>p.sessionID!==S.sid)[0]||S.questions.filter(q=>q.sessionID!==S.sid)[0];
   if(other)dockEl.append(h('button',{class:'hud-dock-card',style:{padding:'12px 16px',display:'flex',alignItems:'center',gap:'10px',textAlign:'left',cursor:'pointer'},onclick:()=>O.openSession(other.sessionID)},O.icon('alert','warn'),h('b',null,'Другая сессия ждёт вас')));
   if(chatRoot){chatRoot.classList.toggle('dock-active',curPerms.length>0||curQuestions.length>0)}
@@ -732,55 +745,51 @@ function questionCard(q){const qs=q.questions||[];const sel=qs.map(()=>new Set()
     }catch(e){O.toast(e.message)}
   };
   const rej=async()=>{try{await api('POST','/question/'+q.id+'/reject',{});S.questions=S.questions.filter(x=>x.id!==q.id);renderDock()}catch(e){O.toast(e.message)}};
-  const body=qs.map((x,i)=>{
+  // по одному вопросу на экране: точки сверху, «Дальше», в конце «Ответить»
+  let at=0;
+  const answered=k=>sel[k].size>0||!!custom[k].trim();
+  const pages=qs.map((x,i)=>{
     const isMulti=!!x.multiple;
-    const qBadge=qs.length>1?h('div',{class:'dock-q-num'},O.tr('Question','Вопрос')+' '+(i+1)+' / '+qs.length):null;
-    const opts=h('div',{class:'dock-opts-list'},(x.options||[]).map(o=>{
-      const isInit=sel[i].has(o.label);
-      const indicator=h('div',{class:'dock-opt-indicator'+(isMulti?' check':'')});
-      const b=h('button',{
-        class:'dock-opt-row'+(isMulti?' multiple':'')+(isInit?' on':''),
+    const opts=h('div',{class:'ask-opts',role:isMulti?'group':'radiogroup'},(x.options||[]).map(o=>
+      h('button',{type:'button',class:'ask-opt'+(isMulti?' multi':'')+(sel[i].has(o.label)?' on':''),role:isMulti?'checkbox':'radio','aria-checked':String(sel[i].has(o.label)),
         onclick:()=>{
-          if(isMulti){
-            sel[i].has(o.label)?sel[i].delete(o.label):sel[i].add(o.label);
-          }else{
-            sel[i].clear();
-            sel[i].add(o.label);
-          }
-          opts.querySelectorAll('.dock-opt-row').forEach((bb,k)=>bb.classList.toggle('on',sel[i].has(x.options[k].label)));
-        }
-      },
-      indicator,
-      h('div',{class:'dock-opt-content'},
-        h('span',{class:'dock-opt-label'},o.label),
-        o.description?h('span',{class:'dock-opt-desc'},o.description):null));
-      return b;
-    }));
-    const inp=x.custom===false?null:h('input',{
-      class:'dock-custom-inp',
-      placeholder:O.tr('Type your own answer...','Свой вариант ответа...'),
-      oninput:e=>{custom[i]=e.target.value},
-      onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();send()}},
-      onfocus:e=>{setTimeout(()=>e.target.scrollIntoView({behavior:'smooth',block:'center'}),250)}
-    });
-    return h('div',{class:'dock-q-section'},
-      qBadge,
-      x.header?h('div',{class:'dock-q-header'},x.header):null,
-      h('div',{class:'dock-q-title'},x.question),
-      opts,
-      inp);
+          if(isMulti){sel[i].has(o.label)?sel[i].delete(o.label):sel[i].add(o.label)}
+          else{sel[i].clear();sel[i].add(o.label);custom[i]='';const c=pages[i].querySelector('.ask-inp');if(c)c.value=''}
+          paint()}},
+        h('i',null,O.icon('check')),
+        h('span',null,h('b',null,o.label),o.description?h('small',null,o.description):null))));
+    const inp=x.custom===false?null:h('input',{class:'ask-inp',type:'text',
+      placeholder:O.tr('Your own answer…','Свой вариант…'),
+      oninput:e=>{custom[i]=e.target.value;if(!isMulti&&e.target.value.trim())sel[i].clear();paint()},
+      onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();step()}},
+      onfocus:e=>{setTimeout(()=>e.target.scrollIntoView({block:'nearest'}),250)}});
+    return h('div',{class:'ask-page'},
+      x.header?h('div',{class:'ask-kicker'},x.header):null,
+      h('div',{class:'ask-q'},x.question),
+      isMulti?h('div',{class:'ask-hint'},O.tr('You can pick several','Можно выбрать несколько')):null,
+      opts,inp);
   });
-  return h('div',{class:'hud-dock-card'},
-    h('div',{class:'hud-dock-header'},
-      h('div',{class:'hud-dock-header-left'},
-        h('div',{class:'badge-icon'},O.icon('help')),
-        h('b',null,O.tr('Liry asks','Лири спрашивает'))),
-      h('span',{class:'mut',style:{fontSize:'11.5px',background:'var(--bg3)',padding:'3px 8px',borderRadius:'999px'}},
-        qs.length>1?(qs.length+' '+O.tr('questions','вопроса')):(O.tr('Action needed','Требуется выбор')))),
-    h('div',{class:'hud-dock-body'},body),
-    h('div',{class:'hud-dock-footer'},
-      h('button',{class:'btn-dock-skip',onclick:rej},O.tr('Skip','Пропустить')),
-      h('button',{class:'btn-dock-submit',onclick:send},O.icon('send'),O.tr('Send reply','Отправить ответ'))));
+  const step=()=>{if(!answered(at)){O.toast(O.tr('Pick an option or type an answer','Выбери вариант или напиши ответ'));return}
+    if(at<qs.length-1){at++;paint()}else send()};
+  const dots=h('div',{class:'ask-dots'},qs.map((_,k)=>h('button',{type:'button','aria-label':O.tr('Question ','Вопрос ')+(k+1),onclick:()=>{at=k;paint()}})));
+  const next=h('button',{type:'button',class:'ask-btn pri',onclick:step});
+  function paint(){
+    pages.forEach((pg,k)=>{pg.hidden=k!==at;
+      pg.querySelectorAll('.ask-opt').forEach((b,n)=>{const on=sel[k].has(qs[k].options[n].label);b.classList.toggle('on',on);b.setAttribute('aria-checked',String(on))})});
+    [...dots.children].forEach((d,k)=>{d.className=k===at?'on':answered(k)?'done':''});
+    next.textContent=at<qs.length-1?O.tr('Next','Дальше'):O.tr('Answer','Ответить');
+    next.classList.toggle('off',!answered(at));
+  }
+  paint();
+  return h('div',{class:'ask'},
+    h('div',{class:'ask-head'},
+      h('span',{class:'ask-ava'},O.icon('help')),
+      h('b',null,O.tr('Liry asks','Лири спрашивает')),
+      qs.length>1?dots:null),
+    h('div',{class:'ask-body'},pages),
+    h('div',{class:'ask-foot'},
+      h('button',{type:'button',class:'ask-btn',onclick:rej},O.tr('Skip','Пропустить')),
+      next));
 }
 
 // ---- composer ----

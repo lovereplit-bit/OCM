@@ -134,8 +134,9 @@ O.openPreview=function(relPath){
   }catch(e){console.error('preparePreview error:',e)}
 
   let isMobile=true;
-  // Frame without restrictive sandbox attribute so local assets and scripts execute seamlessly
+  // Скрипты работают, но страница изолирована: без allow-same-origin ей не видны данные приложения
   const frame=h('iframe',{
+    sandbox:'allow-scripts allow-forms allow-modals allow-pointer-lock',
     class:'web-preview-frame',
     src:previewUrl
   });
@@ -160,7 +161,7 @@ O.openPreview=function(relPath){
       if(e.key==='Enter'){
         const v=e.target.value.trim();
         if(v.startsWith('http://')||v.startsWith('https://')){
-          frame.src=v;
+          O.native.openLink(v);   // чужие сайты — только во внешнем браузере: внутри им был бы виден мост приложения
         }else if(O.native&&O.native.preparePreview){
           const p=O.native.preparePreview(v);
           if(p)frame.src=p;

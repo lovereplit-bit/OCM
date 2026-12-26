@@ -276,7 +276,10 @@ try:
     pg.wait_for_timeout(400)
     chk('agent sheet does not show the phone agent','Liry-local' not in pg.locator('.sh-root').last.inner_text())
     close_sheets(pg)
-    chk('avatar clips are framed for the circle',pg.evaluate("[...document.querySelectorAll('.liry-video')].some(v=>v.style.getPropertyValue('--fit').includes('scale'))"))
+    # кадры уже подогнаны под круг в самих файлах: стили не должны их сдвигать, а клип обязан быть на месте
+    pg.wait_for_timeout(600)
+    chk('avatar clip is shown without extra transforms',pg.evaluate("(()=>{const v=[...document.querySelectorAll('.liry-video')].filter(v=>v.offsetWidth);return v.length>0&&v.every(v=>getComputedStyle(v).transform==='none')&&v.some(v=>!!v.getAttribute('src'))})()"))
+    chk('typing has no interface sounds',pg.evaluate("(()=>{let n=0;const old=OCM._sfxCtx;OCM._sfxCtx={state:'running',currentTime:0,createGain(){n++;throw new Error('sound')}};['send','tab','post','voice-stop','voice-close'].forEach(k=>OCM.playSfx(k));const quiet=n===0;OCM.playSfx('error');OCM._sfxCtx=old;return quiet&&n===1})()"))
     pg.evaluate('OCM.openVoiceSettings()')
     chk('Irina is selected by default',pg.evaluate('OCM.voiceName()')=='Ирина')
     close_sheets(pg)
@@ -292,6 +295,10 @@ try:
     n=pg.evaluate('OCM.gateway.sync(true)')
     chk('shared models arrive for an ordinary user',n==1 and pg.evaluate('OCM.S.providers.some(p=>p.id==="liry-cloud")'))
     chk('provider is named Liry Cloud',pg.evaluate('OCM.provLabel("liry-cloud")')=='Liry Cloud')
+    # предпросмотр чужих страниц изолирован от приложения
+    pg.evaluate("OCM.openPreview('.')"); pg.wait_for_timeout(300)
+    chk('full preview is sandboxed',pg.evaluate("(()=>{const s=document.querySelector('.web-preview-frame').getAttribute('sandbox')||'';return s.includes('allow-scripts')&&!s.includes('allow-same-origin')})()"))
+    close_sheets(pg)
     pg.evaluate('OCM.openSettings()'); pg.wait_for_timeout(500)
     st=pg.locator('.sh-root').last.inner_text()
     chk('no shared-models entry for ordinary users','Общие модели' not in st and 'Общий API' not in st)

@@ -53,8 +53,9 @@
     const target=path.startsWith('/')?path:O.S.dir+'/'+(path||'index.html');
     const url=O.native.preparePreview(target);
     if(!url)return O.openPreview(path);
-    const frame=h('iframe',{sandbox:"",src:url,title:O.basename(target)});
-    const panel=h('div',{class:'lc-preview lc-gl'},h('header',null,h('span',null,O.basename(target)),
+    // скрипты включены, чтобы страницей и игрой можно было пользоваться прямо в чате (без доступа к нашему origin)
+    const frame=h('iframe',{sandbox:'allow-scripts allow-forms allow-modals allow-pointer-lock',src:url,title:O.basename(target)});
+    const panel=h('div',{class:'lc-preview'},h('header',null,O.icon('globe'),h('span',null,O.basename(target)),
       h('button',{class:'ibtn',title:O.tr('Refresh','Обновить'),onclick:()=>frame.src=url},O.icon('refresh')),
       h('button',{class:'ibtn',title:O.tr('Expand','Развернуть'),onclick:()=>O.openPreview(path)},O.icon('out')),
       h('button',{class:'ibtn',title:O.tr('Close','Закрыть'),onclick:()=>panel.remove()},O.icon('x'))),frame);
