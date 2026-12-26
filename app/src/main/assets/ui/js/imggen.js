@@ -11,12 +11,30 @@ const QUALITY='masterpiece, best quality, detailed';
 const isImageDef=m=>!!m&&(m.kind==='image'||!!(m.modalities&&Array.isArray(m.modalities.output)&&m.modalities.output.includes('image'))||
   !!(m.capabilities&&m.capabilities.output&&m.capabilities.output.image));
 const lightVariant=m=>{const v=(m&&m.variants)||{};return VARIANT_ORDER.find(k=>v[k]&&!v[k].disabled)||null};
-const isZenTextFree=(key,m)=>{
-  if(!m||m.status==='deprecated'||isImageDef(m))return false;
-  const c=m.cost;if(c&&(c.input>0||c.output>0))return false;
+const isZenText=(key,m)=>{
+  if(!m||m.status==='deprecated'||isImageDef(m)||/(^|\/)liry-photo$/.test(String(m.id||key||'')))return false;
   if(NOT_TEXT.test([key,m.id,m.name,m.family].join(' ')))return false;
   const out=m.modalities&&m.modalities.output,cap=m.capabilities&&m.capabilities.output;
   return !(Array.isArray(out)&&!out.includes('text'))&&!(cap&&cap.text===false)};
+// бесплатность как в остальном приложении (O.isModelFree): флаг free, имя/id с free,
+// cost отсутствует/пустой или все цены нулевые (числа могут быть строками, рядом cache)
+const isFreeModel=(key,m)=>{
+  if(!m)return false;
+  if(m.free===true)return true;
+  if(/free|[-_]free(?=$|[-_ ])/i.test([key,m.id,m.name].join(' ')))return true;
+  const c=m.cost;
+  if(!c||typeof c!=='object')return true;
+  const vals=[c.input,c.output,c.cache_read,c.cache_write,c.cache&&c.cache.read,c.cache&&c.cache.write]
+    .filter(v=>v!=null).map(Number);
+  return !vals.some(v=>v>0)};
+const isZenTextFree=(key,m)=>isZenText(key,m)&&isFreeModel(key,m);
+// переводчик: только бесплатные текстовые модели OpenCode Zen, случайный порядок;
+// online-фильтр не должен вырезать весь пул (он про хаб, не про Zen)
+const zenPoolFrom=(entries,online,rnd)=>{
+  const all=(entries||[]).filter(([k,m])=>isZenTextFree(k,m)).map(([k,m])=>({id:m.id||k,m}));
+  let pool=online?all.filter(x=>online(x.id)):all;
+  if(!pool.length)pool=all;
+  return pool.map(x=>[rnd?rnd():Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])};
 const parseSize=v=>{const x=/^\s*(\d{2,5})\s*[x×*]\s*(\d{2,5})\s*$/i.exec(String(v||''));return x?[+x[1],+x[2]]:DEF_SIZE};
 // ожидаемое время 30–55 с по площади и шагам
 const expectedMs=(w,h,steps)=>{const f=(w*h)/(DEF_SIZE[0]*DEF_SIZE[1])*(steps>0?steps/25:1);
@@ -48,7 +66,7 @@ const isLiryPhoto=x=>/(^|\/)liry-photo$/.test(String((x&&(x.mid||x.id||x.modelID
 const isImageEntry=x=>!!x&&(isImageDef(x.m||x)||isLiryPhoto(x));
 const PROMO_MS=3*864e5;
 const promoActive=(startedAt,now)=>!!startedAt&&now-startedAt<PROMO_MS;
-const pure={isImageDef,lightVariant,isZenTextFree,parseSize,expectedMs,prepPct,genPct,oneLine,wrapPlain,parseImages,isLiryPhoto,isImageEntry,promoActive,PROMO_MS,hasCyrillic,acceptPrompt};
+const pure={isImageDef,lightVariant,isZenText,isZenTextFree,zenPoolFrom,parseSize,expectedMs,prepPct,genPct,oneLine,wrapPlain,parseImages,isLiryPhoto,isImageEntry,promoActive,PROMO_MS,hasCyrillic,acceptPrompt};
 if(typeof module!=='undefined'&&module.exports){module.exports=pure;return}
 
 const O=root.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
@@ -77,15 +95,15 @@ function credentials(pid,t){
   if(key)headers.Authorization='Bearer '+key;
   return{base,headers}}
 
-// ---------- подготовка запроса бесплатной моделью Zen ----------
+// ---------- подготовка запроса бесплатной моделью OpenCode Zen ----------
 const SYSTEM='You write prompts for an image generator. Output English only: always translate Russian (or any other language) into English, never reply in Russian. Translate the user phrase into English and turn it into one line of comma-separated tags: subject and scene, style, composition, lighting, details. Start with: '+QUALITY+'. Keep the meaning of the phrase and add nothing of your own. Reply with the finished prompt only, one line, no explanations. Never call tools.';
 const TOOLS_OFF={'*':false,bash:false,edit:false,write:false,read:false,grep:false,glob:false,list:false,task:false,webfetch:false,websearch:false,todowrite:false,todoread:false,skill:false,question:false,apply_patch:false,lsp:false};
 const zenPool=()=>{const p=S.providers.find(x=>x.id==='opencode');
-  return Object.entries((p&&p.models)||{}).filter(([k,m])=>isZenTextFree(k,m)&&(!O.modelOnline||O.modelOnline({pid:'opencode',mid:m.id||k}))).map(([k,m])=>({id:m.id||k,m}))};
+  return zenPoolFrom(Object.entries((p&&p.models)||{}),O.modelOnline?id=>O.modelOnline({pid:'opencode',mid:id}):null)};
 const textOf=msg=>((msg&&msg.parts)||[]).filter(p=>p.type==='text'&&!p.synthetic).map(p=>p.text||'').join('\n');
 async function rewrite(phrase){
-  const pool=zenPool().sort(()=>Math.random()-.5);
-  const attempts=Math.min(3,pool.length);
+  const pool=zenPool();
+  const attempts=Math.min(6,pool.length);
   for(let i=0;i<attempts;i++){
     const pick=pool[i],variant=lightVariant(pick.m);
     let sid=null,failed=false;
@@ -95,14 +113,14 @@ async function rewrite(phrase){
       if(O.hidden)O.hidden.add(sid);
       const body={agent:'build',model:{providerID:'opencode',modelID:pick.id},system:SYSTEM,tools:TOOLS_OFF,parts:[{type:'text',text:phrase}]};
       if(variant)body.variant=variant;
-      const resp=await api('POST','/session/'+sid+'/message',body,{timeout:20000});
+      const resp=await api('POST','/session/'+sid+'/message',body,{timeout:30000});
       if(resp&&resp.info&&resp.info.error)throw new Error('model error');
       let text=textOf(resp);
       if(!text){const arr=await api('GET','/session/'+sid+'/message',null,{timeout:8000});
         text=(Array.isArray(arr)?arr:[]).filter(m=>m.info&&m.info.role==='assistant').map(textOf).join('\n')}
       const out=acceptPrompt(text);
       if(out)return out;
-      failed=true;   // кириллица или пусто: пробуем другую бесплатную модель
+      failed=true;   // кириллица или пусто: пробуем другую модель Zen
     }catch(_){failed=true}
     finally{if(sid)drop(sid,failed)}
   }
