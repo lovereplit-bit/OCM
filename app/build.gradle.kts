@@ -18,7 +18,8 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         ndk { abiFilters.add("arm64-v8a") }
-        buildConfigField("String", "GITHUB_REPO", "\"lovereplit-bit/OCM\"")
+        // OTA смотрит в публичный релизный репозиторий: код OCM приватный, там только APK.
+        buildConfigField("String", "GITHUB_REPO", "\"lovereplit-bit/liry-code-releases\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${System.getenv("GOOGLE_WEB_CLIENT_ID") ?: ""}\"")
     }
 
