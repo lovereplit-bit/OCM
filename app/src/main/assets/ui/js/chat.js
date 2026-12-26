@@ -214,13 +214,13 @@ function ensureMsg(m){
 function buildMsg(m){
   const el=h('div',{class:'msg '+m.info.role,'data-id':m.info.id},h('div',{class:'m-body'}),h('div',{class:'m-meta'}));
   // нажатие или долгое нажатие на сообщение открывает меню с реакциями
-  const skip='a,button,summary,input,textarea,pre,img,video,.codeblock,.st-line,.ocm-media-card,.m-meta,.lc-viz,.lc-choices,.att-grid';
+  const skip='a,button,summary,input,textarea,pre,img,video,.codeblock,.st-line,.ocm-media-card,.m-meta,.lc-viz,.lc-choices,.att-grid,.ig-card,.ig-prompt';
   const tap=e=>{if(e.target.closest(skip)||(getSelection&&String(getSelection()).length))return;e.preventDefault();msgActions(m)};
   el.addEventListener('click',tap);el.addEventListener('contextmenu',tap);
   msgEls.set(m.info.id,el);syncParts(el,m);metaUpdate(el,m);return el}
 function showPart(m,p){
   if(m.info.role==='user')return(p.type==='text'&&!p.synthetic&&!p.ignored)||p.type==='file'||p.type==='agent';
-  switch(p.type){case'text':return true;case'reasoning':{if(!S.opts.thinking)return false;const t=p.text||p.reasoning||p.thinking||'';return String(t).trim()!==''||!(p.time&&p.time.end)}case'tool':case'file':case'patch':case'retry':case'compaction':return true}return false}
+  switch(p.type){case'text':case'imagegen':return true;case'reasoning':{if(!S.opts.thinking)return false;const t=p.text||p.reasoning||p.thinking||'';return String(t).trim()!==''||!(p.time&&p.time.end)}case'tool':case'file':case'patch':case'retry':case'compaction':return true}return false}
 function syncParts(el,m){
   const body=el.firstChild;const keep=new Set();let prev=null;
   for(const p of m.parts){if(!showPart(m,p))continue;keep.add(p.id);
@@ -234,6 +234,7 @@ function syncParts(el,m){
 function fillPart(el,p,m,fresh){
   el._p=p;
   switch(p.type){
+  case'imagegen':O.imggen.fill(el,p);break;
   case'text':
     if(m.info.role==='user'){el.className='part p-user';if(el._t!==p.text){el._t=p.text;O.renderUserText(el,p.text)}}
     else{el.className='part p-text';const lm=O.visibleMsgs(S.sid).slice(-1)[0];el._anim=busy()&&lm&&lm.info.id===m.info.id;if(fresh)render(el);else sched(p.id,()=>render(el))}break;
@@ -413,7 +414,7 @@ function metaUpdate(el,m){
   const meta=el.lastChild;const i=m.info;meta.textContent='';
   const at=i.time&&(i.role==='user'?i.time.created:i.time.completed);
   if(at&&i.role!=='user')el.firstChild.dataset.time=new Date(at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});   // на своих сообщениях — только текст
-  if(i.role==='assistant'){
+  if(i.role==='assistant'&&!i.img){
     const t=[];if(i.modelID)t.push(i.modelID);
     if(i.time&&i.time.completed&&i.time.created)t.push(((i.time.completed-i.time.created)/1000).toFixed(1)+'s');
     if(i.tokens&&(i.tokens.output||i.tokens.input))t.push(O.fmtK((i.tokens.input||0)+(i.tokens.output||0))+' tok');
@@ -496,6 +497,7 @@ function paintStatus(st){
   st._shown=info.label+'|'+info.detail}
 function updateStatusLine(el,m){
   if(!m||m.info.role!=='assistant')return;
+  if(m.info.img){markEmpty(msgEls.get(m.info.id)||el);return}   // у картинки свой прогресс, строки статуса нет
   const turn=turnOf(m),lastM=turn.msgs[turn.msgs.length-1];
   if(!turn.last){const lastEl=msgEls.get(lastM.info.id);if(lastEl&&lastEl!==el)updateStatusLine(lastEl,lastM);else markEmpty(el);return}
   const body=el.firstChild;let st=body.querySelector(':scope>.st-line');
@@ -549,8 +551,8 @@ function msgActions(m){
   O.msgMenu(el,m,{text:msgText(m),info:info.join(' · '),
     retry:src?()=>reuseUserText(src):null,
     exportMd:()=>exportSessionMd(),
-    revert:isUser?()=>revertTo(m):null,
-    fork:()=>forkAt(m)})}
+    revert:isUser&&!i.img?()=>revertTo(m):null,
+    fork:i.img?null:()=>forkAt(m)})}
 function exportSessionMd(){
   if(!S.sid)return;
   const list=O.visibleMsgs(S.sid);
@@ -1069,7 +1071,7 @@ const BUILTINS=[
  {n:'exit',d:'Свернуть приложение (сервер продолжает работать)',i:'out',run:()=>OC.minimize()}];
 async function sess(){if(S.sid)return S.sid;const s=await O.newSession();return s.id}
 async function doInit(){if(!S.model)return O.openConnect();try{const sid=await sess();api('POST','/session/'+sid+'/init',{messageID:O.mid(),providerID:S.model.providerID,modelID:S.model.modelID},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}}
-async function doUndo(){const l=O.visibleMsgs(S.sid||'').filter(m=>m.info.role==='user');if(!l.length)return O.toast('Нечего отменять');revertTo(l[l.length-1])}
+async function doUndo(){const l=O.visibleMsgs(S.sid||'').filter(m=>m.info.role==='user'&&!m.info.img);if(!l.length)return O.toast('Нечего отменять');revertTo(l[l.length-1])}
 async function doRedo(){try{await api('POST','/session/'+S.sid+'/unrevert',{})}catch(e){O.toast(e.message)}}
 async function doCompact(){if(!S.sid||!S.model)return;try{await api('POST','/session/'+S.sid+'/summarize',{providerID:S.model.providerID,modelID:S.model.modelID},{timeout:600000});O.toast('Сессия сжата')}catch(e){O.toast(e.message)}}
 async function doShare(){try{const s=await api('POST','/session/'+S.sid+'/share',{});const u=s.share&&s.share.url;if(u){O.native.copy(u);O.native.share(u)}}catch(e){O.toast(e.message)}}
@@ -1156,62 +1158,6 @@ function renderAtts(){
     scroll);
   updateSend()}
 
-function parseT2iImages(data){
-  const imgs=[];let text='';
-  const seen=new Set();
-  const add=src=>{
-    const s=String(src||'').trim();if(!s||seen.has(s))return;
-    seen.add(s);imgs.push(s);
-  };
-  if(!data||typeof data!=='object')return{imgs,text};
-  if(Array.isArray(data.data)){
-    data.data.forEach(it=>{
-      if(!it)return;
-      if(it.b64_json)add('data:image/png;base64,'+it.b64_json);
-      else if(it.url)add(it.url);
-    });
-  }
-  if(data.url)add(data.url);
-  if(data.image)add(typeof data.image==='string'&&!data.image.startsWith('http')&&!data.image.startsWith('data:')?('data:image/png;base64,'+data.image):data.image);
-  if(Array.isArray(data.images)){
-    data.images.forEach(it=>{
-      if(typeof it==='string')add(it);
-      else if(it&&it.b64_json)add('data:image/png;base64,'+it.b64_json);
-      else if(it&&((it.image_url&&it.image_url.url)||it.url))add((it.image_url&&it.image_url.url)||it.url);
-    });
-  }
-  const msg=data.choices&&data.choices[0]&&data.choices[0].message;
-  if(msg){
-    if(Array.isArray(msg.images)){
-      msg.images.forEach(it=>{
-        if(typeof it==='string')add(it);
-        else if(it&&it.b64_json)add('data:image/png;base64,'+it.b64_json);
-        else if(it&&((it.image_url&&it.image_url.url)||it.url))add((it.image_url&&it.image_url.url)||it.url);
-      });
-    }
-    if(Array.isArray(msg.content)){
-      msg.content.forEach(c=>{
-        if(!c)return;
-        if(c.type==='image_url'&&c.image_url&&c.image_url.url)add(c.image_url.url);
-        else if(c.type==='image'&&(c.url||c.data))add(c.url||('data:'+(c.mime_type||'image/png')+';base64,'+c.data));
-        else if(c.type==='text'&&c.text)text+=(text?'\n':'')+c.text;
-      });
-    }else if(typeof msg.content==='string'){
-      let cleaned=msg.content;
-      const b64Re=/!\[[^\]]*\]\((data:image\/[^)\s]+)\)|(data:image\/[a-zA-Z0-9+]+;base64,[A-Za-z0-9+/=]+)/g;
-      let m;
-      while((m=b64Re.exec(msg.content))!==null){add(m[1]||m[2]);cleaned=cleaned.replace(m[0],'')}
-      const mdUrlRe=/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g;
-      while((m=mdUrlRe.exec(msg.content))!==null){add(m[1]);cleaned=cleaned.replace(m[0],'')}
-      const bareUrlRe=/https?:\/\/[^\s"'<>]+\.(?:png|jpe?g|webp|gif|avif)(?:\?[^\s"'<>]*)?/gi;
-      while((m=bareUrlRe.exec(cleaned))!==null){add(m[0])}
-      text=cleaned.trim();
-    }
-  }
-  return{imgs,text};
-}
-
-
 // «Лири печатает»: маленькое сообщение с тремя прыгающими точками, пропадает, когда начинается текст
 const typingBubble=()=>h('span',{class:'typing',role:'status','aria-label':O.tr('Liry is typing','Лири печатает')},h('i'),h('i'),h('i'));
 let pending=null,pendingEl=null;
@@ -1248,6 +1194,11 @@ async function onSend(opts){
   if(!voice&&text.startsWith('!')){const cmd=text.slice(1).trim();
     if(/^opencode(\s+tui)?\s*$/i.test(cmd)){O.toast('Приложение уже является интерфейсом OpenCode. TUI — во вкладке «Терминал» → Shell, агент — во вкладке «Чат»',6000);clear();return}
     clear();try{const sid=await sess();api('POST','/session/'+sid+'/shell',{agent:S.agent,model:S.model,command:cmd},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}
+  if(O.imggen.isSelected()){
+    if(voice){O.toast(O.tr('Image models do not work in voice chat','Картиночная модель не работает в голосовом чате'));return false}
+    if(atts.length||pathAtts.length){O.toast(O.tr('The image generator takes text only. Remove the attachments.','Генератор картинок принимает только текст. Уберите вложения.'),3500);return false}
+    return sendImage(text);
+  }
   const parts=[];
   try{
     if(O.updateReadmeForModel && S.model && S.model.modelID){
@@ -1285,6 +1236,23 @@ async function onSend(opts){
     if(!voice){ta.value=text;pathAtts=savedPaths;renderAtts();onInput()}
     return false;
   }}
+// Картинка: свой запрос и своя карточка, модель и variant пользователя не трогаются.
+let sending=false;
+async function sendImage(text){
+  if(sending)return false;sending=true;
+  const model=Object.assign({},S.model),variant=S.variant,fresh=!S.sid;
+  clear();bus.emit('send');
+  try{
+    const sid=await sess();
+    if(!sid)throw new Error(O.tr('Could not create session','Не удалось создать сессию'));
+    if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
+    if(fresh){O.store.set('session.model.'+sid,model);S.model=model;S.variant=variant;bus.emit('meta')}   // новый чат не должен менять выбор
+    O.imggen.start(sid,text,model);scrollEnd(true);
+    if(fresh)api('PATCH','/session/'+sid,{title:text.slice(0,60)}).catch(()=>{});
+    return true;
+  }catch(e){O.toast(e.message,4000);ta.value=text;onInput();return false}
+  finally{sending=false}
+}
 function clear(){wdNudges=0;ta.value='';atts=[];pathAtts=[];mentions=[];renderAtts();autosize();hidePop();updateSend()}
 /* Voice answers are spoken: deep reasoning only adds seconds of silence. In voice mode pick the lightest
    reasoning variant the model offers (none/minimal/low/...); models without variants are left untouched. */

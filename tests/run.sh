@@ -17,4 +17,5 @@ echo "window.hljs={getLanguage:()=>false,highlightElement(){},highlight:(t)=>({v
 echo "window.Terminal=class{constructor(){this.cols=80;this.rows=24}open(){}loadAddon(){}onData(f){}onResize(){}write(d){window.__termOut=(window.__termOut||'')+(typeof d==='string'?d:'')}reset(){}focus(){}};" > vendor/xterm.js
 echo "window.FitAddon={FitAddon:class{fit(){}}};" > vendor/addon-fit.js
 : > vendor/xterm.css; echo '["python","folder","document","markdown"]' > icons/files/index.json
+python3 "$ROOT/tests/imggen_e2e.py"
 python3 "$ROOT/tests/e2e.py"
