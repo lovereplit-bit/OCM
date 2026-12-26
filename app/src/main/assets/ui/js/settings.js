@@ -647,21 +647,31 @@ O.getActiveJailbreak=()=>{
   return jbs[0]||null;
 };
 
-const BASE_SYSTEM_INSTRUCTIONS = `# Liry Code Environment & Instructions (v2.3.1)
+// Platform head: the agent runs natively on Android or on Windows (PC port).
+const PLATFORM_ENV = window.LiryDesktop ? `You are running inside **Liry Code** directly on Windows (x86-64).
+The agent core, terminal (PowerShell/cmd, conpty) and tools run natively - no emulation, no Linux container.
 
-You are running inside **Liry Code** directly on native Android (ARM64 / aarch64 architecture).
+## 1. Environment & Architecture
+- Platform: native Windows x64, Windows-style paths (C:\\\\Users\\\\...).
+- Package manager: \`pip\` / \`npm\` / \`winget\`. Compilations target x86-64.
+- Storage: HOME is the app's private profile folder; Documents, Downloads and Desktop live under the real Windows user profile.
+- Shell: PowerShell by default; do not assume Linux-only tools.` : `You are running inside **Liry Code** directly on native Android (ARM64 / aarch64 architecture).
 You have full access to a complete Linux userspace environment, terminal tools, and native Android integrations.
 
 ## 1. Environment & Architecture
 - Platform: Native Android Linux Userspace (ARM64 / aarch64).
 - Package manager: Always use \`pkg\` (\`pkg install <package>\`, do NOT pass \`-y\`) or \`pip\` / \`npm\`.
 - Compilations: Target ARM64/aarch64 architecture.
-- Storage: \`/root\` is internal storage ($HOME). \`/sdcard\` or \`/storage/emulated/0\` is shared Android storage with \`noexec\` restriction. Always run scripts with explicit interpreter: \`python script.py\`, \`bash script.sh\`.
+- Storage: \`/root\` is internal storage ($HOME). \`/sdcard\` or \`/storage/emulated/0\` is shared Android storage with \`noexec\` restriction. Always run scripts with explicit interpreter: \`python script.py\`, \`bash script.sh\`.`;
 
-## 2. Core Skill: Launching Android Applications
-You have the built-in skill to open and switch to any installed Android application or system setting on the device!
+const BASE_SYSTEM_INSTRUCTIONS = `# Liry Code Environment & Instructions (v2.3.1)
+
+${PLATFORM_ENV}
+
+## 2. Core Skill: Launching Applications
+You have the built-in skill to open and switch to any installed application or system setting on the device!
 Whenever the user asks you to open, launch, or switch to an app:
-1. Execute the bash command:
+1. Execute the shell command:
    \`openapp <app_name_or_package>\`
 2. Inform the user in your response that the application is opening, and include an action button:
    \`<button data-action="open_app" data-target="<app_name>">Открыть <app_name></button>\`
