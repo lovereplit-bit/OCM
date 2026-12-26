@@ -234,3 +234,24 @@ test('discover/ping своим API: сохранённый ключ, пусто�
   const p = await (await req(env, '/admin/ping', { method: 'POST', body: { base: '', key: '' } })).json();
   assert.equal(p.base, BASE); assert.equal(p.status, 404);
 });
+
+test('edit: фото пробрасываются в upstream, http-URL и третье фото отклоняются', async t => {
+  const env = makeEnv(); const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.endsWith('/images/generations')) { bodies.push(JSON.parse(init.body)); return Response.json({ data: [{ b64_json: 'aGVsbG8=' }] }); }
+    return new Response('nope', { status: 500 });
+  });
+  await addCustom(env, 'liry-photo');
+  const id = (await (await req(env, '/v1/models', { token: USER })).json()).data[0].id;
+  const img = 'data:image/png;base64,' + 'A'.repeat(200);
+  let r = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'edit', images: [img, img] } });
+  assert.equal(r.status, 200); assert.deepEqual(bodies[0].images, [img, img]);
+  r = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'edit', character_image: img, pose_image: img } });
+  assert.equal(r.status, 200); assert.deepEqual(bodies[1].images, [img, img]);
+  r = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'edit', images: ['https://example.com/a.png'] } });
+  assert.equal(r.status, 400); assert.equal(bodies.length, 2, 'http-URL до upstream не доходит');
+  r = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'edit', images: [img, img, img] } });
+  assert.equal(r.status, 400); assert.equal(bodies.length, 2);
+  r = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'plain' } });
+  assert.equal(r.status, 200); assert.equal(bodies[2].images, undefined, 'без фото запрос как раньше');
+});
