@@ -26,9 +26,13 @@ async function sync(force){
     const {data}=await req('/v1/models');last=Date.now();
     const list=Array.isArray(data)?data:[];
     const prev=O.readCfgObj().provider?.[PID];
-    const same=prev&&prev.options?.baseURL===b+'/v1'&&JSON.stringify(Object.keys(prev.models||{}))===JSON.stringify(list.map(m=>m.id));
+    const sig=list.map(m=>m.id+':'+(m.kind||'text')).join(',');
+    const prevSig=Object.entries(prev?.models||{}).map(([id,m])=>id+':'+(m.kind||'text')).join(',');
+    const same=prev&&prev.options?.baseURL===b+'/v1'&&prevSig===sig;
     if(same||(!prev&&!list.length))return list.length;
-    const models=Object.fromEntries(list.map(m=>[m.id,{name:m.name||m.id,tool_call:true}]));
+    const models=Object.fromEntries(list.map(m=>[m.id,m.kind==='image'
+      ?{name:m.name||m.id,kind:'image',modalities:{input:['text'],output:['image']},tool_call:false}
+      :{name:m.name||m.id,tool_call:true}]));
     await O.saveProviderConfig(PID,{npm:'@ai-sdk/openai-compatible',name:'Liry Cloud',options:{baseURL:b+'/v1',apiKey:uid()},models},uid());
     O.bus.emit('meta');
     return list.length;
