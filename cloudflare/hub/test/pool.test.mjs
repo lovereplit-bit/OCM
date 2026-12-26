@@ -160,16 +160,19 @@ test('kind=image: setModels, publicState и новые модели из сек�
   assert.equal(P.publicState(s, T0).models[0].base, 'https://img.example.com/v1');
 });
 
-test('UTIM: без проб раз в 5 минут, модель видна без проверок, обычный custom проверяется', () => {
+test('UTIM: проверяется как обычный custom, молчащая модель прячется после неудачной проверки', () => {
   const s = P.emptyState(), utim = 'https://api.utim.dev/v1', other = 'https://api.example.com/v1';
   P.addKeys(s, 'custom', ['u1'], { base: utim }, T0);
   P.addKeys(s, 'custom', ['c1'], { base: other }, T0);
   P.setModels(s, [{ provider: 'custom', base: utim, model: 'utim/glm-5.3-flash-free' }, { provider: 'custom', base: other, model: 'a' }]);
   const um = s.models[P.modelId('custom', utim, 'utim/glm-5.3-flash-free')];
-  assert.deepEqual(P.dueProbes(s, T0 + 60 * P.MIN).map(m => m.model), ['a'], 'UTIM в dueProbes не попадает');
-  um.fails = 5;   // даже старые неудачные проверки UTIM не прячут
-  assert.ok(P.answering(um));
-  assert.ok(P.visible(s, um, T0));
+  assert.deepEqual(P.dueProbes(s, T0 + 60 * P.MIN).map(m => m.model).sort(), ['a', 'utim/glm-5.3-flash-free'], 'UTIM попадает в dueProbes как остальные custom');
+  assert.ok(P.visible(s, um, T0), 'до проверки модель видна');
+  P.applyProbe(s, um.id, false, T0 + 60 * P.MIN, { note: 'timeout' });   // молчит дольше лимита проверки
+  assert.ok(!P.answering(um), 'answering обычная: fails>=2 прячет');
+  assert.ok(!P.visible(s, um, T0 + 60 * P.MIN), 'молчащая UTIM-модель скрыта из списка');
+  P.applyProbe(s, um.id, true, T0 + 65 * P.MIN, { ms: 900 });
+  assert.ok(P.visible(s, um, T0 + 65 * P.MIN), 'ответила на следующей проверке — снова видна');
 });
 
 test('UTIM: ошибка квоты выключает весь ключ ровно на 24 часа, потом сам возвращается', () => {
