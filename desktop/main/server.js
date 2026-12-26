@@ -28,8 +28,10 @@ class Server extends EventEmitter {
     this.state = new ServerState();
     this.proc = null;
     this.stopping = false;
+    this.running = false;
     this.attempt = 0;
     this.logStream = null;
+    this.lastUid = null;
   }
 
   /** Стабильный порт на установку: localStorage WebView привязан к origin. */
@@ -56,6 +58,7 @@ class Server extends EventEmitter {
 
   async runLoop(uid) {
     this.stopping = false;
+    this.running = true;
     this.lastUid = uid;
     while (!this.stopping && this.attempt < 4) {
       const t0 = Date.now();
@@ -117,6 +120,7 @@ class Server extends EventEmitter {
       this.state.error = 'Не удалось запустить сервер' + (tail ? ':\n' + tail : '');
       this.emit('state');
     }
+    this.running = false;
   }
 
   startServer(uid, port, password, plain) {
