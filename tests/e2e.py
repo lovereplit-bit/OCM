@@ -87,9 +87,22 @@ try:
     for _ in range(5):
         pg.evaluate("el=>el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))",row)
         pg.wait_for_timeout(70)
-    pg.wait_for_timeout(700)
+    def answer(v):
+        pg.wait_for_timeout(450)
+        pg.locator('.sh-root').last.locator('input').fill(v)
+        pg.locator('.sh-root').last.locator('.btn.pri').click()
+    answer('https://hub.test'); answer('wrong-key'); pg.wait_for_timeout(700)
+    chk('wrong admin key is refused',pg.evaluate('!OCM.isAdmin()') and 'Неверный ключ' in pg.inner_text('#toast'))
+    for _ in range(5):
+        pg.evaluate("el=>el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))",row)
+        pg.wait_for_timeout(70)
+    answer('https://hub.test'); answer('adm'); pg.wait_for_timeout(900)
     titles=pg.evaluate("()=>[...document.querySelectorAll('.sh-root')].map(x=>x.textContent).join('|')")
-    chk('admin panel opened by 5 taps','Админ-панель' in titles)
+    chk('admin panel opens with the right key','Админ-панель' in titles and pg.evaluate('OCM.isAdmin()'))
+    pg.evaluate('OCM.store.set("admin",true);OCM.store.set("adminKeyOk",false)')
+    chk('old flag without a key is not admin',pg.evaluate('!OCM.isAdmin()'))
+    pg.evaluate('OCM.store.set("adminKeyOk",true)')
+    pg.evaluate('OCM.store.set("news_cfg",{url:"",token:""})')   # дальше лента локальная
     close_sheets(pg);pg.wait_for_timeout(250)
     chk('plus visible for admin',pg.eval_on_selector('.news-plus','el=>getComputedStyle(el).display!=="none"'))
 
@@ -309,7 +322,7 @@ try:
     st=pg.locator('.sh-root').last.inner_text()
     chk('no shared-models entry for ordinary users','Общие модели' not in st and 'Общий API' not in st)
     close_sheets(pg)
-    pg.evaluate('OCM.store.set("admin",true)')
+    pg.evaluate('OCM.store.set("admin",true);OCM.store.set("adminKeyOk",true)')
     pg.evaluate('OCM.openSettings()'); pg.wait_for_timeout(500)
     chk('admin sees shared API entry','Общий API' in pg.locator('.sh-root').last.inner_text())
     pg.locator('.lcs-search').last.fill('голос'); pg.wait_for_timeout(200)

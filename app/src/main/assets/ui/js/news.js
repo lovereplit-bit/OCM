@@ -1,10 +1,11 @@
 // Лента новостей: карточки постов. Читают все, публикует, правит и удаляет только администратор.
-// Посты лежат на Cloudflare (cloudflare/news-worker.js); без адреса воркера лента работает локально на телефоне.
+// Посты лежат на сервере Liry (cloudflare/hub); без адреса сервера лента работает локально на телефоне.
 (function(){
 const O=window.OCM,h=O.h;
 let listEl=null,headEl=null,plusBtn=null,emptyShown=false;
 
-O.isAdmin=()=>!!O.store.get('admin',false);
+// Админ — только тот, чей ключ принял сервер. Старый флаг без ключа больше не считается.
+O.isAdmin=()=>!!O.store.get('admin',false)&&!!O.store.get('adminKeyOk',false);
 
 // Профиль пользователя: ник и аватар задаёт админка, по умолчанию — гость.
 O.profile=()=>{

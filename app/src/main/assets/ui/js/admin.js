@@ -1,7 +1,6 @@
-// Админка: 5 быстрых нажатий по карточке своего профиля открывают панель
-// администратора. В панели: ник и аватар профиля, настройки голоса Лир,
+// Админка: 5 быстрых нажатий по карточке своего профиля спрашивают ключ и открывают панель
+// администратора. Ключ проверяет сервер, в приложении его нет. В панели: ник и аватар профиля, настройки голоса Лир,
 // сервисные функции (лог сервера, ошибки) и выход из режима админа.
-// Флаг администратора хранится локально (localStorage, ключ ocm.admin).
 (function(){
 const O=window.OCM,h=O.h;
 let taps=0,lastTap=0;
@@ -16,15 +15,33 @@ O.attachAdminGesture=(el)=>{
     taps++;
     if(taps>=5){
       taps=0;
-      if(!O.isAdmin()){
-        O.store.set('admin',true);
-        if(O.bus&&O.bus.emit)O.bus.emit('profile');
-        setTimeout(()=>O.openAdminPanel(),150);
-      }else{
-        O.openAdminPanel();
-      }
+      if(O.isAdmin())O.openAdminPanel();else O.adminLogin();
     }
   });
+};
+
+let checking=false;
+O.adminLogin=async()=>{
+  if(checking)return;checking=true;
+  try{
+    let base=String(window.LIRY_HUB||O.newsCfg.get().url||'').replace(/\/+$/,'');
+    if(!base){
+      const url=await O.ask(O.tr('Admin panel','Админ-панель'),O.tr('Server address','Адрес сервера'),'');
+      if(!url||!/^https:\/\//.test(url.trim()))return;
+      base=url.trim().replace(/\/+$/,'');
+    }
+    const key=String(await O.ask(O.tr('Admin panel','Админ-панель'),O.tr('Access key','Ключ доступа'),'','password')||'').trim();
+    if(!key)return;
+    let r;
+    try{r=await O.extFetch(base+'/admin/state',{headers:{Authorization:'Bearer '+key},timeout:20000})}
+    catch(e){O.toast(O.tr('No connection to the server','Нет связи с сервером'),3000);return}
+    if(r.status===401||r.status===403){O.toast(O.tr('Wrong key','Неверный ключ'),2600);return}
+    if(!r.ok){O.toast(O.tr('Server error ','Сервер ответил ')+r.status,3000);return}
+    O.newsCfg.set(window.LIRY_HUB?{url:'',token:key}:{url:base,token:key});
+    O.store.set('admin',true);O.store.set('adminKeyOk',true);
+    O.bus&&O.bus.emit('profile');
+    setTimeout(()=>O.openAdminPanel(),300);
+  }finally{checking=false}
 };
 
 function pickAvatar(){
@@ -123,14 +140,6 @@ O.openAdminPanel=()=>{
     O.listRow('pen',O.tr('Change nickname','Сменить никнейм'),p.name||O.tr('Not set','Не задан'),O.icon('chevR'),editName),
     O.listRow('image',O.tr('Change avatar','Сменить аватарку'),O.tr('Photo from the gallery, compressed','Фото из галереи, сжимается автоматически'),O.icon('chevR'),pickAvatar));
 
-  const nc=O.newsCfg?O.newsCfg.get():{url:'',token:''};
-  const cloudUrl=h('input',{type:'url',placeholder:'https://liry-news.<аккаунт>.workers.dev',value:nc.url||'',autocomplete:'off',spellcheck:'false'});
-  const cloudTok=h('input',{type:'password',placeholder:O.tr('Admin token','Токен администратора'),value:nc.token||'',autocomplete:'off'});
-  const cloudCard=h('div',{class:'settings-card',style:{padding:'14px 16px',display:'flex',flexDirection:'column',gap:'10px'}},
-    h('b',null,O.tr('Feed on Cloudflare','Лента на Cloudflare')),
-    h('span',{class:'mut s'},O.tr('Posts become visible to everyone. Worker code: cloudflare/news-worker.js','Посты увидят все пользователи. Код воркера: cloudflare/news-worker.js')),
-    cloudUrl,cloudTok,
-    h('button',{class:'btn pri',onclick:()=>{O.newsCfg.set({url:cloudUrl.value.trim(),token:cloudTok.value.trim()});O.toast(O.tr('Saved','Сохранено'),1500)}},O.tr('Save','Сохранить')));
   const voiceCard=h('div',{class:'settings-card'},
     O.listRow('wave',O.tr('Voice of Lira','Голос Лири'),O.tr('Voice, rate, test','Голос, скорость, проверка'),O.icon('chevR'),()=>O.openVoiceSettings()));
 
@@ -140,12 +149,12 @@ O.openAdminPanel=()=>{
     O.listRow('bug',O.tr('App errors','Ошибки приложения'),O.tr('Copy or review the report','Посмотреть отчёт'),O.icon('chevR'),openErrLog),
     O.listRow('out',O.tr('Leave admin mode','Выйти из режима администратора'),O.tr('The plus sign in the feed will hide','Плюс в ленте снова скроется'),null,()=>{
       O.confirm(O.tr('Leave admin mode?','Выйти из режима администратора?'),O.tr('The plus sign in the feed will hide.','Плюс в ленте скроется.'),O.tr('Leave','Выйти'),true).then(ok=>{
-        if(ok){O.store.set('admin',false);s.close();O.toast(O.tr('Admin mode disabled','Режим администратора выключен'),2000)}
+        if(ok){O.store.set('admin',false);O.store.set('adminKeyOk',false);O.newsCfg.set({token:''});O.bus&&O.bus.emit('profile');s.close();O.toast(O.tr('Admin mode disabled','Режим администратора выключен'),2000)}
       })}));
 
   const title=h('div',{class:'admin-sheet-title'},O.icon('shield'),O.tr('Admin panel','Админ-панель'));
   const s=O.sheet(title,h('div',null,
     h('div',{class:'admin-hint'},O.tr('Posts in the feed are published from the plus sign on the Feed tab.','Публикации в ленте создаются через плюсик на вкладке «Лента».')),
-    card,cloudCard,voiceCard,sysCard),{full:false});
+    card,voiceCard,sysCard),{full:false});
 };
 })();

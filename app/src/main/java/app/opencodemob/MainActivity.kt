@@ -92,8 +92,56 @@ class MainActivity : ComponentActivity() {
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { emit("perms", JSONObject()) }
     // Android 10: полного доступа к файлам нет, вместо него обычные разрешения на хранилище
     private val storagePerm = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { emit("perms", JSONObject()) }
+    // Вложения чата: 0 — обычный выбор файла, 1 — модель принимает вложения, 2 — не принимает (всё уходит путём)
+    @Volatile private var chatAttach = 0
+    private var chooserAttach = 0
+    private var cameraShot: File? = null
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)); fileCb = null
+        val cb = fileCb; fileCb = null
+        val shot = cameraShot; cameraShot = null
+        val mode = chooserAttach; chooserAttach = 0
+        if (r.resultCode != RESULT_OK) { cb?.onReceiveValue(null); return@registerForActivityResult }
+        if (shot != null) {
+            cb?.onReceiveValue(if (shot.length() > 0) arrayOf(shotUri(shot)) else null)
+            return@registerForActivityResult
+        }
+        val clip = r.data?.clipData
+        val uris: List<Uri> = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri }
+            else listOfNotNull(r.data?.data)
+        if (mode == 0) { cb?.onReceiveValue(uris.toTypedArray().takeIf { it.isNotEmpty() }); return@registerForActivityResult }
+        // маленькое читает страница, большое и непонятное уходит в чат путём — без ограничения размера
+        val (inline, byPath) = uris.partition { fitsInline(it, mode) }
+        cb?.onReceiveValue(inline.toTypedArray().takeIf { it.isNotEmpty() })
+        byPath.forEach { onPathPicked(it) }
+    }
+
+    private fun shotUri(f: File): Uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+
+    private fun fitsInline(uri: Uri, mode: Int): Boolean {
+        val mime = contentResolver.getType(uri) ?: ""
+        val size = querySize(uri)
+        val mb = 1024L * 1024
+        return when {
+            size < 0 -> false
+            mime.startsWith("text/") -> size <= 512 * 1024
+            mode != 1 -> false
+            mime == "image/gif" -> size <= 8 * mb
+            mime.startsWith("image/") -> size <= 40 * mb   // крупные фото страница сама ужимает
+            mime == "application/pdf" -> size <= 8 * mb
+            else -> false
+        }
+    }
+
+    private fun cameraIntent(): Intent {
+        val dir = File(cacheDir, "share").apply { mkdirs() }
+        val shot = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+        cameraShot = shot
+        val uri = shotUri(shot)
+        return Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+            clipData = ClipData.newRawUri("photo", uri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
     }
     private var speechRec: SpeechRecognizer? = null
     private var pendingVoiceLang: String = "ru"
@@ -497,6 +545,11 @@ class MainActivity : ComponentActivity() {
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(w: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
                     fileCb?.onReceiveValue(null); fileCb = cb
+                    chooserAttach = chatAttach; chatAttach = 0; cameraShot = null
+                    // «Камера» просит снимок: открываем камеру, а не выбор файла
+                    if (p.isCaptureEnabled) {
+                        try { chooser.launch(cameraIntent()); return true } catch (_: Exception) { cameraShot = null }
+                    }
                     val intent = try {
                         val base = p.createIntent()
                         val types = p.acceptTypes
@@ -504,6 +557,7 @@ class MainActivity : ComponentActivity() {
                             base.type = "*/*"
                             base.putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("*/*"))
                         }
+                        if (p.mode == FileChooserParams.MODE_OPEN_MULTIPLE) base.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                         base
                     } catch (_: Exception) {
                         Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -835,10 +889,6 @@ class MainActivity : ComponentActivity() {
             try {
                 val name = queryDisplayName(uri) ?: "file"
                 val size = querySize(uri)
-                if (size > 200L * 1024 * 1024) {
-                    emit("picked_path", JSONObject().put("ok", false).put("error", "File is larger than 200 MB"))
-                    return@thread
-                }
                 val real = resolveDocumentPath(uri)
                 val guest = real?.let { externalGuestPath(it) }
                 if (guest != null && real != null && real.canRead()) {
@@ -847,8 +897,16 @@ class MainActivity : ComponentActivity() {
                     return@thread
                 }
                 val dir = Runtime.hostPath(this, uid(), "/root/attachments").apply { mkdirs() }
+                // ограничения на размер нет, нужно только место на телефоне
+                if (size > 0 && size > dir.usableSpace - 64L * 1024 * 1024) {
+                    emit("picked_path", JSONObject().put("ok", false).put("error", "Не хватает места на телефоне для $name"))
+                    return@thread
+                }
+                if (size > 32L * 1024 * 1024) emit("picked_path", JSONObject().put("ok", true).put("copying", true).put("name", name))
                 val dest = uniqueDest(dir, name)
-                contentResolver.openInputStream(uri)!!.use { i -> dest.outputStream().use { o -> i.copyTo(o) } }
+                try {
+                    contentResolver.openInputStream(uri)!!.use { i -> dest.outputStream().use { o -> i.copyTo(o, 1 shl 16) } }
+                } catch (e: Exception) { dest.delete(); throw e }
                 emit("picked_path", JSONObject().put("ok", true)
                     .put("path", "/root/attachments/${dest.name}")
                     .put("name", dest.name).put("size", dest.length()).put("copied", true))
@@ -1519,6 +1577,9 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun pickFile(kind: String, dir: String) {
             runOnUiThread { pendingKind = kind; pendingDir = dir; picker.launch(arrayOf("*/*")) }
         }
+
+        /** Следующий выбор файла — вложение в чат. */
+        @JavascriptInterface fun attachMode(accepts: Boolean) { chatAttach = if (accepts) 1 else 2 }
 
         @JavascriptInterface fun pickPath() {
             runOnUiThread { pathPicker.launch(arrayOf("*/*")) }

@@ -89,7 +89,7 @@ O.confirm=(title,msg,ok,danger)=>new Promise(res=>{let done=false;
     h('button',{class:'btn grow',onclick:()=>fin(false)},O.tr('Cancel','Отмена')),h('button',{class:'btn grow '+(danger?'dng':'pri'),onclick:()=>fin(true)},ok||O.tr('OK','ОК')))),{hud:true,onClose:()=>{if(!done){done=true;res(false)}}})});
 
 O.ask=(title,label,val,multiline)=>new Promise(res=>{let done=false;
-  const inp=multiline?h('textarea',{rows:6,class:'mono'}):h('input',{type:'text'});inp.value=val||'';
+  const inp=multiline===true?h('textarea',{rows:6,class:'mono'}):h('input',{type:multiline==='password'?'password':'text',autocomplete:'off',spellcheck:'false'});inp.value=val||'';
   const fin=v=>{if(done)return;done=true;s.close();res(v)};
   const s=O.sheet(title,h('div',null,h('div',{class:'field'},label?h('label',null,label):null,inp),h('div',{style:{display:'flex',gap:'8px'}},
     h('button',{class:'btn grow',onclick:()=>fin(null)},O.tr('Cancel','Отмена')),h('button',{class:'btn pri grow',onclick:()=>fin(inp.value)},O.tr('OK','ОК')))),{hud:true,onClose:()=>{if(!done){done=true;res(null)}}});

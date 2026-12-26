@@ -45,18 +45,20 @@ O.chatInit=root=>{
   const closePlus=()=>{if(plusMenu){plusMenu.remove();plusMenu=null;comp.classList.remove('plus-open');document.removeEventListener('pointerdown',plusOutside,true)}};
   const baseBack=O.back;O.back=()=>{if(plusMenu){closePlus();return true}return baseBack?baseBack():false};
   const plusOutside=e=>{if(plusMenu&&!plusMenu.contains(e.target)&&!plusBtn.contains(e.target))closePlus()};
-  const pickFiles=(accept,capture)=>{fileIn.accept=accept;if(capture)fileIn.setAttribute('capture','environment');else fileIn.removeAttribute('capture');fileIn.click()};
+  const pickFiles=(accept,capture,any)=>{
+    const mi=S.model&&O.modelInfo(S.model.providerID,S.model.modelID);
+    const routed=!!(O.native&&O.native.attachMode&&O.native.attachMode(!(mi&&mi.attachment===false)));
+    fileIn.accept=routed&&any?'':accept;if(capture)fileIn.setAttribute('capture','environment');else fileIn.removeAttribute('capture');fileIn.click()};
   const plusBtn=h('button',{class:'attach-btn',title:O.tr('Attach a file','Прикрепить файл'),onclick:()=>{
     if(plusMenu){closePlus();return}
     const md=O.chatModes?O.chatModes():{};
     const row=(icon,label,sub,fn)=>h('button',{class:'plus-row',onclick:()=>{closePlus();fn()}},
       h('span',{class:'plus-ic'},O.icon(icon)),h('span',{class:'plus-txt'},h('b',null,label),sub?h('i',null,sub):null));
     plusMenu=h('div',{class:'plus-menu',role:'menu'},
-      row('camera',O.tr('Camera','Камера'),O.tr('Take a photo','Сделать снимок'),()=>pickFiles('image/*',true)),
-      row('image',O.tr('Photos','Фото'),O.tr('From the gallery','Из галереи'),()=>pickFiles('image/*')),
-      row('video',O.tr('Videos','Видео'),O.tr('From the gallery','Из галереи'),()=>pickFiles('video/*')),
-      row('doc',O.tr('Files','Файлы'),O.tr('Upload to chat: documents and text','Загрузить в чат: документы и текст'),()=>pickFiles('image/*,application/pdf,text/*')),
-      O.native&&O.native.pickPath?row('folder',O.tr('File from phone','Файл с телефона'),O.tr('Adds its path, no upload','Добавляет путь, без загрузки'),()=>O.native.pickPath()):null,
+      row('camera',O.tr('Camera','Камера'),'',()=>pickFiles('image/*',true)),
+      row('image',O.tr('Photos','Фото'),'',()=>pickFiles('image/*')),
+      row('video',O.tr('Videos','Видео'),'',()=>pickFiles('video/*')),
+      row('doc',O.tr('Files','Файлы'),'',()=>pickFiles('image/*,application/pdf,text/*',false,true)),
       h('div',{class:'plus-sep'}),
       row('bulb',md.school?O.tr('School mode: on','Режим школы: включён'):O.tr('School mode','Режим школы'),null,()=>O.setChatMode('school',!md.school)),
       row('sparkles',md.viz?O.tr('Visualization: on','Визуализация: включена'):O.tr('Visualization','Режим визуализации'),null,()=>O.setChatMode('viz',!md.viz)),
@@ -129,7 +131,7 @@ O.chatInit=root=>{
     setTimeout(()=>{lastAct=Date.now();clearStuck()},6000);
   },5000);
   bus.on('meta',updateChips);bus.on('conn',updateChips);
-  O.on('picked_path',d=>{if(!d)return;if(!d.ok){O.toast(d.error||O.tr('Could not attach file','Не удалось прикрепить файл'),3500);return}O.attachPath(d.path,d.name);O.toast(O.tr('Attached: ','Прикреплено: ')+(d.name||O.basename(d.path)),1800)});
+  O.on('picked_path',d=>{if(!d)return;if(d.copying){O.toast(O.tr('Copying ','Копирую ')+d.name+'…',4000);return}if(!d.ok){O.toast(d.error||O.tr('Could not attach file','Не удалось прикрепить файл'),3500);return}O.attachPath(d.path,d.name);O.toast(O.tr('Attached: ','Прикреплено: ')+(d.name||O.basename(d.path)),1800)});
   bus.on('serror',p=>{if(p&&(!p.sessionID||p.sessionID===S.sid)){const e=p.error;const t=e&&(e.data&&e.data.message||e.name);if(t&&e.name!=='MessageAbortedError'){
     if(/quota|usage.?limit|rate.?limit|limit\s+reached|insufficient|exceeded|credit|balance|funds|\b429\b/i.test(String(t))){
       O.notifyLimit(O.tr('Limit Reached','Лимит исчерпан'),O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'));
@@ -1130,12 +1132,17 @@ O.renderUserText=(el,text)=>{
       attThumb(nm,isImg&&O.resolveMediaUrl?O.resolveMediaUrl(pp):null),
       h('span',{class:'att-txt'},h('b',null,nm),h('i',null,attMeta(nm,null,pp))))})) )};
 O.insertText=t=>{ta.value=t;onInput();ta.focus()};
+const dataSize=u=>Math.round((u.length-u.indexOf(',')-1)*3/4);
+function addAtt(mime,filename,url,size){const a={type:'file',mime,filename,url};
+  Object.defineProperty(a,'size',{value:size});Object.defineProperty(a,'seq',{value:attSeq++});atts.push(a);renderAtts()}
+// Размер не ограничен: большое и необычное приложение прикрепляет путём (см. attachMode), крупные фото ужимаются.
 function onFiles(){const files=[...fileIn.files];fileIn.value='';for(const f of files){
-  const mi=S.model&&O.modelInfo(S.model.providerID,S.model.modelID);
-  if(!(f.type||'').startsWith('text/')&&mi&&mi.attachment===false){O.toast('Эта модель не принимает вложения');continue}
-  if(f.size>8e6){O.toast(f.name+' слишком большой (макс. 8 МБ)');continue}
-  const r=new FileReader();r.onload=()=>{const a={type:'file',mime:f.type||'application/octet-stream',filename:f.name,url:r.result};
-    Object.defineProperty(a,'size',{value:f.size});Object.defineProperty(a,'seq',{value:attSeq++});atts.push(a);renderAtts()};r.readAsDataURL(f)}}
+  const mi=S.model&&O.modelInfo(S.model.providerID,S.model.modelID),mime=f.type||'application/octet-stream';
+  if(!mime.startsWith('text/')&&mi&&mi.attachment===false){O.toast('Эта модель не принимает вложения');continue}
+  const raw=()=>{const r=new FileReader();r.onload=()=>addAtt(mime,f.name,r.result,f.size);r.onerror=()=>O.toast('Не удалось прочитать '+f.name);r.readAsDataURL(f)};
+  if(/^image\/(?!gif|svg)/.test(mime)&&f.size>4e6&&O.compressImage)
+    O.compressImage(f,2560,.86).then(url=>addAtt('image/jpeg',f.name.replace(/\.\w+$/,'')+'.jpg',url,dataSize(url))).catch(raw);
+  else raw()}}
 function renderAtts(){
   const total=atts.length+pathAtts.length;
   attsEl.textContent='';attsEl.classList.toggle('hide',!total);

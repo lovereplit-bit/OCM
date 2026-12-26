@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HUB_URL: ${{ secrets.HUB_URL }}
-      HUB_ADMIN_TOKEN: ${{ secrets.HUB_ADMIN_TOKEN }}
+      HUB_ADMIN_TOKEN: ${{ secrets.ADMIN_KEY || secrets.HUB_ADMIN_TOKEN }}
     steps:
       - name: Проверка моделей
         if: env.HUB_URL != '' && env.HUB_ADMIN_TOKEN != ''
