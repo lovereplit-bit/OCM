@@ -257,6 +257,28 @@ ok('Zen pool: free text models only, lightest variant', () => {
   assert.strictEqual(G.lightVariant({ variants: { high: {}, low: {}, minimal: {} } }), 'minimal');
   assert.strictEqual(G.lightVariant({}), null);
 });
+ok('Zen translator pool: free text models only, online filter cannot empty it', () => {
+  const entries = [
+    ['paid-a', { id: 'paid-a', cost: { input: 1, output: 2 } }],
+    ['free-a', { id: 'free-a', cost: { input: 0, output: 0, cache: { read: 0, write: 0 } } }],
+    ['no-cost', { id: 'no-cost' }],
+    ['str-cost', { id: 'str-cost', cost: { input: '0', output: '0' } }],
+    ['flagged', { id: 'flagged', free: true, cost: { input: 5, output: 5 } }],
+    ['glm-x-free', { id: 'glm-x-free', cost: { input: 0.5, output: 0.5 } }],
+    ['liry-photo', { id: 'liry-photo', kind: 'image', cost: { input: 0, output: 0 } }],
+    ['custom:1/liry-photo', { id: 'custom:1/liry-photo', cost: { input: 0, output: 0 } }],
+    ['painter', { id: 'painter', modalities: { output: ['image'] }, cost: { input: 0, output: 0 } }],
+    ['emb', { id: 'x-embedding', cost: { input: 0, output: 0 } }],
+  ];
+  const pool = G.zenPoolFrom(entries, null).map(x => x.id).sort();
+  assert.deepStrictEqual(pool, ['flagged', 'free-a', 'glm-x-free', 'no-cost', 'str-cost']);
+  // paid-only Zen: pool stays empty, paid models are never a fallback
+  assert.strictEqual(G.zenPoolFrom(entries.filter(([k]) => k === 'paid-a'), null).length, 0);
+  // online filter cutting everyone must not empty the free pool
+  assert.strictEqual(G.zenPoolFrom(entries, () => false).length, 5);
+  assert(!G.isZenText('liry-photo', {}));
+  assert(!G.isZenTextFree('paid-a', { cost: { input: 9, output: 9 } }));
+});
 ok('progress grows, stays under 95, eta is 30-55 s', () => {
   let prev = G.genPct(0, 35000, 9);
   for (let t = 500; t < 600000; t += 500) { const v = G.genPct(t, 35000, 9); assert(v >= prev && v <= 95); prev = v; }
@@ -317,7 +339,7 @@ ok('russian rewrite result is rejected, english accepted', () => {
   assert.equal(G.acceptPrompt('masterpiece, best quality, detailed, героиня в саду'), '');
   assert(G.acceptPrompt('a heroine in a garden').includes('heroine'));
   const src = fs.readFileSync(path.join(UI, 'imggen.js'), 'utf8');
-  assert(/attempts=Math\.min\(3,pool\.length\)/.test(src));
+  assert(/attempts=Math\.min\(6,pool\.length\)/.test(src));
   assert(/Output English only/.test(src));
 });
 console.log(n + ' checks passed');
