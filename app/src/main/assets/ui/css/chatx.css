@@ -155,3 +155,71 @@ html:root[data-theme] .msg.user .p-text .bub>:first-child{margin-top:0}
 html:root[data-theme] .msg.user .p-text .bub p{margin:0}
 html:root[data-theme] .msg.user .p-text .bub p+p{margin-top:6px}
 .lc-leak{color:var(--lc-m);font:500 13px/1.45 var(--lc-font)}
+
+/* ---------- «Задачи» ---------- */
+.tk{background:var(--sheet);border:1px solid var(--lc-ln);border-radius:22px;box-shadow:0 6px 20px rgba(0,0,0,.07);overflow:hidden;animation:fxUp .28s ease both}
+.tk-head{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px 10px 10px;background:none;border:0;color:var(--lc-t);text-align:left;font-family:var(--lc-font)}
+.tk-ring{--p:0;flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--lc-t) calc(var(--p)*1%),var(--lc-ln) 0)}
+.tk-ring b{width:30px;height:30px;border-radius:50%;background:var(--sheet);display:grid;place-items:center;font:700 11px var(--lc-font)}
+.tk-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.tk-t b{font:700 14px var(--lc-font)}
+.tk-t span{font:500 12.5px var(--lc-font);color:var(--lc-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-chev{display:flex;color:var(--lc-m);transition:transform .22s ease}
+.tk.open .tk-chev{transform:rotate(180deg)}
+.tk.open .tk-t span{visibility:hidden}
+.tk-wrap{display:none;max-height:34vh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none}
+.tk.open .tk-wrap{display:block;animation:xFade .2s ease both}
+.tk-list{list-style:none;margin:0;padding:2px 16px 12px 17px}
+.tk-list li{display:flex;gap:12px;align-items:flex-start;padding:7px 0;font:500 13.5px/1.4 var(--lc-font);color:var(--lc-t)}
+.tk-list i{flex:none;width:22px;height:22px;margin-top:-2px;border-radius:50%;border:2px solid var(--lc-ln);box-sizing:border-box;display:grid;place-items:center}
+.tk-list i .ic{width:12px;height:12px}
+.tk-list li.done i{background:var(--lc-t);border-color:var(--lc-t);color:var(--sheet)}
+.tk-list li.done span{color:var(--lc-m);text-decoration:line-through}
+.tk-list li.now i{border-color:var(--lc-t);animation:tkNow 1.4s ease-in-out infinite}
+.tk-list li.now span{font-weight:700}
+@keyframes tkNow{50%{box-shadow:0 0 0 4px var(--lc-ln)}}
+
+/* ---------- вопрос от модели ---------- */
+.ask{display:flex;flex-direction:column;max-height:58vh;margin:0 0 8px;background:var(--sheet);border:1px solid var(--lc-ln);border-radius:28px;box-shadow:0 10px 34px rgba(0,0,0,.14);color:var(--lc-t);font-family:var(--lc-font);animation:fxUp .3s cubic-bezier(.22,.9,.3,1) both;overflow:hidden}
+.ask-head{flex:none;display:flex;align-items:center;gap:10px;padding:14px 16px 6px}
+.ask-head>b{flex:1;font:700 13px var(--lc-font);color:var(--lc-m)}
+.ask-ava{width:30px;height:30px;border-radius:50%;background:var(--lc-t);color:var(--sheet);display:grid;place-items:center}
+.ask-ava .ic{width:16px;height:16px}
+.ask-dots{display:flex;gap:5px}
+.ask-dots button{width:8px;height:8px;padding:0;border:0;border-radius:99px;background:var(--lc-ln);transition:width .22s ease,background .22s}
+.ask-dots button.done{background:var(--lc-m)}
+.ask-dots button.on{width:22px;background:var(--lc-t)}
+.ask-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding:4px 16px 8px}
+.ask-page{animation:xFade .22s ease both}
+.ask-page[hidden]{display:none}
+.ask-kicker{font:700 11px var(--lc-font);letter-spacing:.06em;text-transform:uppercase;color:var(--lc-m);margin:2px 0}
+.ask-q{font:700 17px/1.35 var(--lc-font);margin:2px 0 4px}
+.ask-hint{font:500 12px var(--lc-font);color:var(--lc-m)}
+.ask-opts{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.ask-opt{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:1.5px solid transparent;border-radius:18px;background:var(--lc-user);color:var(--lc-t);text-align:left;font-family:var(--lc-font);transition:border-color .16s,transform .12s}
+.ask-opt:active{transform:scale(.98)}
+.ask-opt.on{border-color:var(--lc-t)}
+.ask-opt i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--lc-ln);background:var(--sheet);box-sizing:border-box;display:grid;place-items:center;color:transparent}
+.ask-opt.multi i{border-radius:7px}
+.ask-opt i .ic{width:12px;height:12px}
+.ask-opt.on i{background:var(--lc-t);border-color:var(--lc-t);color:var(--sheet)}
+.ask-opt span{display:flex;flex-direction:column;min-width:0}
+.ask-opt b{font:600 14.5px/1.35 var(--lc-font)}
+.ask-opt small{font:500 12.5px/1.4 var(--lc-font);color:var(--lc-m)}
+.ask-inp{width:100%;box-sizing:border-box;margin-top:8px;padding:13px 16px;border:1.5px solid var(--lc-ln);border-radius:18px;background:var(--sheet);color:var(--lc-t);font:500 14.5px var(--lc-font);outline:none}
+.ask-inp:focus{border-color:var(--lc-t)}
+.ask-foot{flex:none;display:flex;gap:10px;padding:10px 16px 14px;border-top:1px solid var(--lc-ln)}
+.ask-btn{flex:1;height:46px;border:0;border-radius:999px;background:var(--lc-user);color:var(--lc-t);font:700 14px var(--lc-font);transition:opacity .15s}
+.ask-btn.pri{background:var(--lc-t);color:var(--sheet)}
+.ask-btn.pri.off{opacity:.45}
+
+/* ---------- предпросмотр HTML прямо в чате ---------- */
+html:root[data-theme] .lc-preview{padding:0;margin:10px 0;width:100%;max-width:100%;box-sizing:border-box;overflow:hidden;border-radius:22px;background:var(--sheet);border:1px solid var(--lc-ln);box-shadow:0 8px 24px rgba(0,0,0,.08)}
+html:root[data-theme] .lc-preview header{display:flex;align-items:center;gap:6px;margin:0;padding:7px 8px 7px 14px;border-bottom:1px solid var(--lc-ln)}
+html:root[data-theme] .lc-preview header>.ic{width:16px;height:16px;color:var(--lc-m);flex:none}
+html:root[data-theme] .lc-preview header span{font:600 13px var(--mono,monospace);margin-left:2px}
+html:root[data-theme] .lc-preview header .ibtn{flex:none;width:34px;height:34px;border-radius:50%;background:var(--lc-user);color:var(--lc-t);display:grid;place-items:center;border:0;padding:0}
+html:root[data-theme] .lc-preview header .ibtn .ic{width:16px;height:16px}
+html:root[data-theme] .lc-preview iframe{display:block;width:100%;height:min(54vh,430px);border:0;border-radius:0;background:#fff}
+/* затухание над полем ввода: короткое, плотное только у самого края */
+html:root[data-theme] #composer::before{height:16px;background:linear-gradient(0deg,var(--bg) 0,color-mix(in srgb,var(--bg) 55%,transparent) 34%,transparent 100%)}

@@ -445,6 +445,11 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
                     val url = r.url
+                    // Ключ моста положен только странице приложения: при каждой её загрузке он выдаётся заново.
+                    if (r.isForMainFrame) {
+                        gateKey = ""
+                        gateArmed = url.host == "appassets.androidplatform.net" && url.path == "/assets/ui/index.html"
+                    }
                     if (url.host == "appassets.androidplatform.net" && url.path == "/_media/") {
                         val rawPath = url.getQueryParameter("path") ?: ""
                         serveMediaFile(rawPath)?.let { return it }
@@ -475,7 +480,8 @@ class MainActivity : ComponentActivity() {
                                 "Cache-Control" to "no-cache, no-store, must-revalidate",
                                 "Pragma" to "no-cache"
                             )
-                            return WebResourceResponse(mime, "UTF-8", 200, "OK", headers, file.inputStream())
+                            val body = if (mime == "text/html") withStorageShim(file.readText()).byteInputStream() else file.inputStream()
+                            return WebResourceResponse(mime, "UTF-8", 200, "OK", headers, body)
                         }
                     }
                     return loader.shouldInterceptRequest(r.url)
@@ -508,7 +514,7 @@ class MainActivity : ComponentActivity() {
                     return try { chooser.launch(intent); true } catch (_: Exception) { fileCb = null; false }
                 }
             }
-            addJavascriptInterface(Bridge(), "OC")
+            addJavascriptInterface(Gate(Bridge()), "OCG")
             loadUrl("https://appassets.androidplatform.net/assets/ui/index.html")
         }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
@@ -1147,6 +1153,59 @@ class MainActivity : ComponentActivity() {
         modelGeneration.incrementAndGet()
         modelProcess?.destroy()
         modelProcess = null
+    }
+
+    @Volatile private var gateKey = ""
+    @Volatile private var gateArmed = false
+
+    /**
+     * addJavascriptInterface отдаёт объект всем фреймам, включая предпросмотр чужих страниц.
+     * Поэтому наружу смотрит только этот шлюз: без ключа страницы приложения вызвать мост нельзя.
+     */
+    inner class Gate(private val target: Bridge) {
+        private val methods = Bridge::class.java.methods
+            .filter { it.isAnnotationPresent(JavascriptInterface::class.java) }
+            .associateBy { it.name }
+
+        @JavascriptInterface fun claim(): String {
+            if (!gateArmed) return ""
+            gateArmed = false
+            gateKey = java.util.UUID.randomUUID().toString()
+            return JSONObject().put("key", gateKey).put("methods", org.json.JSONArray(methods.keys.toList())).toString()
+        }
+
+        @JavascriptInterface fun run(key: String, name: String, args: String): String {
+            if (gateKey.isEmpty() || key != gateKey) return "{}"
+            val method = methods[name] ?: return "{}"
+            return try {
+                val list = org.json.JSONArray(args)
+                val values = method.parameterTypes.mapIndexed { i, type ->
+                    when (type) {
+                        Boolean::class.javaPrimitiveType -> list.optBoolean(i)
+                        Double::class.javaPrimitiveType -> list.optDouble(i, 1.0)
+                        else -> if (list.isNull(i)) "" else list.optString(i)
+                    }
+                }
+                val result = method.invoke(target, *values.toTypedArray())
+                JSONObject().put("v", if (result is Unit) null else result).toString()
+            } catch (e: Exception) {
+                android.util.Log.e("LiryBridge", "bridge call failed: $name", e)
+                "{}"
+            }
+        }
+    }
+
+    /** В изолированном предпросмотре localStorage недоступен и бросает исключение: подменяем его памятью. */
+    private fun withStorageShim(html: String): String {
+        val shim = "<script>(function(){function m(){var d=Object.create(null);return{" +
+            "getItem:function(k){return k in d?d[k]:null},setItem:function(k,v){d[k]=String(v)}," +
+            "removeItem:function(k){delete d[k]},clear:function(){d=Object.create(null)}," +
+            "key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}};" +
+            "['localStorage','sessionStorage'].forEach(function(n){try{window[n].length}catch(e){" +
+            "try{Object.defineProperty(window,n,{value:m(),configurable:true})}catch(_){}}})})()</script>"
+        val anchor = Regex("(?i)<head(\\s[^>]*)?>").find(html) ?: Regex("(?i)<!doctype[^>]*>").find(html)
+        val at = anchor?.range?.last?.plus(1) ?: 0
+        return html.substring(0, at) + shim + html.substring(at)
     }
 
     inner class Bridge {

@@ -90,14 +90,12 @@ html[data-theme="light"] .liry-ring {
   object-position: 50% 42%;
   border-radius: 50%;
   pointer-events: none;
-  transform: scale(0.85); /* zoomed out: head, hair and props fit with air */
 }
 .liry-poster { z-index: 1; }
 .liry-art {
   z-index: 2;
   opacity: 0;
   transition: opacity 0.45s ease;
-  transform: scale(0.85);
 }
 .liry-art.on {
   opacity: 1;
@@ -110,9 +108,10 @@ html[data-theme="light"] .liry-ring {
 }
 .liry-video.on { opacity: 1; }
 
+/* картинки уже подогнаны под круг: чуть крупнее единицы, чтобы покачивание не открывало край */
 @keyframes liryBob {
-  from { transform: scale(0.85) translateY(1.2px) rotate(-0.4deg); }
-  to   { transform: scale(0.875) translateY(-1.4px) rotate(0.4deg); }
+  from { transform: scale(1.02) translateY(1px) rotate(-0.4deg); }
+  to   { transform: scale(1.035) translateY(-1px) rotate(0.4deg); }
 }
 
 /* thinking: slower, deeper head-tilt sway than the generic art bob —
@@ -122,8 +121,8 @@ html[data-theme="light"] .liry-ring {
   animation: liryThink 2.6s ease-in-out infinite alternate;
 }
 @keyframes liryThink {
-  from { transform: scale(0.85) translateY(1px) rotate(-1.15deg); }
-  to   { transform: scale(0.87) translateY(-1.6px) rotate(0.9deg); }
+  from { transform: scale(1.04) translateY(1px) rotate(-1.15deg); }
+  to   { transform: scale(1.05) translateY(-1px) rotate(0.9deg); }
 }
 .vc[data-liry="thinking"] .vc-liry-ring { animation: liryRingPulse 1.9s ease-in-out infinite; }
 

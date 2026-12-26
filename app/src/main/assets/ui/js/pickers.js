@@ -514,8 +514,7 @@ O.openCustomProvider=(parentSheet,editPid)=>{
       foundModels.slice(0,80).forEach(mid=>sel.add(mid));
       manualInp.value=[...sel].join(', ');
       renderCheckboxes();
-      statusBox.textContent='Найдено '+foundModels.length+' моделей. Проверяю, какие отвечают…';
-      await checkModels();
+      statusBox.textContent='Найдено моделей: '+foundModels.length+'. Отметь нужные и сохрани.';
     }catch(e){
       statusBox.textContent='Ошибка: '+e.message;
       O.toast('Ошибка прозвона: '+e.message,4000);
