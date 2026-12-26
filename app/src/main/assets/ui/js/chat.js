@@ -1112,9 +1112,9 @@ O.subagents=()=>(S.agents||[]).filter(a=>a.mode==='subagent'||a.mode==='all');
 function insertMention(tok,part,from,to){ta.value=ta.value.slice(0,from)+tok+' '+ta.value.slice(to);const p=from+tok.length+1;ta.setSelectionRange(p,p);mentions.push({tok,part});hidePop();ta.focus();onInput()}
 O.addMention=(path,isDir)=>{const rel=O.rel(path);const tok='@'+rel;const abs=path.startsWith('/')?path:S.dir+'/'+path;
   ta.value=(ta.value?ta.value+' ':'')+tok+' ';mentions.push({tok,part:{type:'file',mime:isDir?'application/x-directory':'text/plain',url:'file://'+abs,filename:O.basename(path),source:{type:'file',path:abs,text:{value:tok,start:0,end:0}}}});O.setTab('chat');ta.focus();onInput()};
-const PATH_HEAD='Attached files (paths on the phone, content not included):';
-const PATH_RE=/\n*Attached files \(paths on the phone[^)]*\):\n((?:- [^\n]+\n?)+)/;
-O.attachPath=(path,name,size)=>{if(!path)return;const abs=String(path).startsWith('/')?String(path):'/'+path;
+const PATH_HEAD=window.LiryDesktop?'Attached files (paths on this device, content not included):':'Attached files (paths on the phone, content not included):';
+const PATH_RE=/\n*Attached files \((?:paths on the phone|paths on this device)[^)]*\):\n((?:- [^\n]+\n?)+)/;
+O.attachPath=(path,name,size)=>{if(!path)return;const abs=String(path).startsWith('/')||/^[a-zA-Z]:[\\/]/.test(String(path))?String(path):'/'+path;
   if(pathAtts.some(a=>a.path===abs))return;
   pathAtts.push({path:abs,name:name||O.basename(abs),size:size||null,seq:attSeq++});
   renderAtts();updateSend();ta.focus()};

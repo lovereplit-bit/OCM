@@ -45,6 +45,16 @@ class Paths {
     return path.join(this.rootfs(uid), g.replace(/^\//, ''));
   }
 
+  /**
+   * Принимает путь в любом виде: гостевой (/root, /sdcard) или настоящий Windows
+   * (агент на ПК работает с настоящими путями и упоминает их в ответах).
+   */
+  resolveAny(uid, p) {
+    const s = String(p || '').trim();
+    if (/^[a-zA-Z]:[\\/]/.test(s)) return path.resolve(s);
+    return this.hostPath(uid, s);
+  }
+
   /** Обратное отображение для файлов, выбранных в диалогах и пришедших от агента. */
   guestPath(uid, real) {
     if (!real) return null;
@@ -73,7 +83,7 @@ class Paths {
   }
 
   ls(uid, guest) {
-    const dir = this.hostPath(uid, guest);
+    const dir = this.resolveAny(uid, guest);
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
     catch { return { ok: false, err: 'Cannot read ' + guest }; }
@@ -88,12 +98,12 @@ class Paths {
   }
 
   fsOp(uid, op, guest, arg) {
-    const f = this.hostPath(uid, guest);
+    const f = this.resolveAny(uid, guest);
     try {
       if (op === 'mkdir') { fs.mkdirSync(f, { recursive: true }); return { ok: true }; }
       if (op === 'create') { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.closeSync(fs.openSync(f, 'a')); return { ok: true }; }
       if (op === 'rename') {
-        const dst = String(arg || '').startsWith('/') ? this.hostPath(uid, arg) : path.join(path.dirname(f), arg);
+        const dst = String(arg || '').startsWith('/') || /^[a-zA-Z]:[\\/]/.test(String(arg || '')) ? this.resolveAny(uid, arg) : path.join(path.dirname(f), arg);
         fs.renameSync(f, dst);
         return { ok: true };
       }
@@ -105,7 +115,7 @@ class Paths {
   }
 
   readText(uid, guest) {
-    const f = this.hostPath(uid, guest);
+    const f = this.resolveAny(uid, guest);
     try {
       const st = fs.statSync(f);
       if (!st.isFile()) return { ok: false, err: 'Not a file' };
@@ -117,7 +127,7 @@ class Paths {
   }
 
   writeText(uid, guest, text) {
-    const f = this.hostPath(uid, guest);
+    const f = this.resolveAny(uid, guest);
     try {
       fs.mkdirSync(path.dirname(f), { recursive: true });
       fs.writeFileSync(f, String(text ?? ''));

@@ -207,25 +207,8 @@ async function createWindow() {
           emit('picked_path', { ok: false, error: 'File is larger than 200 MB' });
           return;
         }
-        const u = uid();
-        const guest = paths.guestPath(u, real);
-        if (guest) {
-          emit('picked_path', { ok: true, path: guest, name, size, copied: false });
-          return;
-        }
-        const dir = paths.hostPath(u, '/root/attachments');
-        fs.mkdirSync(dir, { recursive: true });
-        let base = name.replace(/[^A-Za-z0-9._-]/g, '_') || 'file';
-        let dest = path.join(dir, base);
-        if (fs.existsSync(dest)) {
-          const dot = base.lastIndexOf('.');
-          const b = dot > 0 ? base.slice(0, dot) : base;
-          const e = dot > 0 ? base.slice(dot) : '';
-          let i = 1;
-          while (fs.existsSync(dest)) { dest = path.join(dir, b + '-' + i + e); i++; }
-        }
-        fs.copyFileSync(real, dest);
-        emit('picked_path', { ok: true, path: '/root/attachments/' + path.basename(dest), name: path.basename(dest), size: fs.statSync(dest).size, copied: true });
+        // агент на ПК работает с настоящими путями: отдаём их как есть
+        emit('picked_path', { ok: true, path: real, name, size, copied: false });
       } catch (e) {
         emit('picked_path', { ok: false, error: e.message || 'failed' });
       }
