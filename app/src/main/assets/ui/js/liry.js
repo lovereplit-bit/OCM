@@ -191,37 +191,11 @@ function iconSvg(name) {
 
 var root = null, artEl = null, badgeEl = null, pillEl = null, statusEl = null;
 var videos = [], activeVideo = 0, currentMedia = '', currentState = '', currentLabel = '';
-var ACTLOG = [];               // журнал действий: что Лира делала и когда
-var LOG_ICON = { search: 'search', code: 'code', terminal: 'terminal', files: 'folder',
-  connector: 'plug', helpers: 'helpers', plan: 'list', skill: 'bulb', question: 'help',
-  working: 'wrench', thinking: 'think', speaking: 'wave', listening: 'mic',
-  done: 'check', error: 'alert', retry: 'refresh', loading: 'refresh', idle: 'dot' };
 var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
 var inView = true, covered = false;
 var shownActivity = null, activitySince = 0, activityRawGoneAt = 0;
 var prevBusy = null, prevBusyHere = false, doneUntil = 0, errorUntil = 0, suppressDone = false;
 var fadeTimer = 0;
-var lastDetail = '';
-function runningDetail() {
-  var S = O.S || {};
-  try {
-    var list = O.msgs(S.sid).list;
-    for (var i = list.length - 1; i >= 0 && i > list.length - 4; i--) {
-      var m = list[i]; if (!m || m.info.role !== 'assistant') continue;
-      for (var j = m.parts.length - 1; j >= 0; j--) {
-        var p = m.parts[j];
-        if (p.type === 'tool' && p.state && (p.state.status === 'running' || p.state.status === 'pending')) {
-          var inp = p.state.input || {};
-          var v = inp.filePath || inp.path || inp.command || inp.pattern || inp.url || inp.query || inp.description || '';
-          return String(v).replace(/\s+/g, ' ').slice(0, 64);
-        }
-      }
-      return '';
-    }
-  } catch (e) {}
-  return '';
-}
-
 function el(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
 
 // Floating "?" + gear discs shown only while thinking (CSS gates visibility
@@ -235,156 +209,12 @@ function makeThinkFx() {
   return fx;
 }
 
-// Тап по Лире: окно «Что делает Лири» вытекает сверху из пилюли, как капля жидкого стекла.
-var PAST = { search: 'Искала в сети', terminal: 'Запустила команду', code: 'Правила код', files: 'Смотрела файлы',
-  connector: 'Работала с сервисом', helpers: 'Ждала помощников', plan: 'Составила план', skill: 'Взяла навык',
-  question: 'Задала вопрос', working: 'Работала', thinking: 'Думала' };
-var detailsEl = null;
-function stepSvg(kind) {
-  return kind === 'done'
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '';
-}
-function latestThought() {
-  var S = O.S || {};
-  try {
-    var list = O.msgs(S.sid).list;
-    for (var i = list.length - 1; i >= 0 && i > list.length - 4; i--) {
-      var m = list[i]; if (!m || m.info.role !== 'assistant') continue;
-      for (var j = m.parts.length - 1; j >= 0; j--) {
-        var p = m.parts[j];
-        if (p.type === 'reasoning') {
-          var t = String(p.text || p.reasoning || p.thinking || '').replace(/\n{3,}/g, '\n\n').trim();
-          if (t) return t.length > 4000 ? '…' + t.slice(-4000) : t;
-        }
-      }
-    }
-  } catch (e) {}
-  return '';
-}
-var detailsTimer = 0, detailsOff = [];
-function closeDetails() {
-  if (!detailsEl) return;
-  var d = detailsEl; detailsEl = null;
-  clearInterval(detailsTimer); detailsTimer = 0;
-  detailsOff.forEach(function (off) { try { off(); } catch (e) {} }); detailsOff = [];
-  d.classList.add('out');
-  setTimeout(function () { d.remove(); }, 320);
-}
-function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
-// шаги: что уже сделала (старые → новые), что делает сейчас и что в плане
-function detailSteps(sid, busy) {
-  var todos = (sid && O.S.todos && O.S.todos[sid]) || [];
-  var steps = [];
-  var past = ACTLOG.filter(function (x) { return x.sid === sid && PAST[x.state]; }).slice(0, 30).reverse();
-  past.forEach(function (x, idx) {
-    var isNow = busy && idx === past.length - 1;
-    steps.push({ kind: isNow ? 'now' : 'done', title: isNow ? x.label : PAST[x.state], sub: x.sub || '' });
-  });
-  todos.filter(function (t) { return t.status !== 'completed' && t.status !== 'cancelled'; }).slice(0, 4).forEach(function (t, k) {
-    if (busy && k === 0 && !steps.some(function (x) { return x.kind === 'now'; })) steps.push({ kind: 'now', title: t.content || t.title || '', sub: '' });
-    else steps.push({ kind: 'todo', title: t.content || t.title || '', sub: '' });
-  });
-  if (!steps.length) steps.push({ kind: busy ? 'now' : 'done', title: currentLabel || 'На связи', sub: '' });
-  return { steps: steps, past: past };
-}
-function openDetails() {
-  if (detailsEl) { closeDetails(); return; }
-  var tr = function (en, ru) { return O.tr ? O.tr(en, ru) : ru; };
-  var scrim = el('div', 'lc-scrim');
-  var sheet = el('div', 'lc-sheet lc-drop');
-  sheet.setAttribute('role', 'dialog');
-  var grab = el('div', 'lc-grab');
-  var head = el('div', 'lc-dhead');
-  var ava = el('img', 'lc-dava'); ava.src = asset('poster'); ava.alt = '';
-  var ht = el('div', 'lc-dht');
-  var cap = el('div', 'lc-dcap'); cap.textContent = tr('What Liry is doing', 'Что делает Лири');
-  var cur = el('div', 'lc-dnow');
-  ht.appendChild(cap); ht.appendChild(cur);
-  var x = el('button', 'lc-dx'); x.setAttribute('aria-label', 'Закрыть');
-  x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  x.onclick = closeDetails;
-  head.appendChild(ava); head.appendChild(ht); head.appendChild(x);
-
-  var seg = el('div', 'lc-seg');
-  var meta = el('div', 'lc-dmeta');
-  var body = el('div', 'lc-dbody');
-  var thinkBox = el('div', 'lc-think'); thinkBox.hidden = true;
-  var tb = el('b'); tb.textContent = tr('THOUGHTS', 'ХОД МЫСЛЕЙ');
-  var thinkText = el('div', 'lc-think-t');
-  thinkBox.appendChild(tb); thinkBox.appendChild(thinkText);
-  var tl = el('div', 'lc-tl');
-  body.appendChild(thinkBox); body.appendChild(tl);
-
-  var foot = el('div', 'lc-dfoot');
-  var b1 = el('button', 'lc-btn s'); b1.textContent = tr('Close', 'Свернуть'); b1.onclick = closeDetails;
-  var b2 = el('button', 'lc-btn'); b2.textContent = tr('Stop', 'Остановить'); b2.hidden = true;
-  b2.onclick = function () { try { O.api('POST', '/session/' + O.S.sid + '/abort', {}); } catch (e) {} closeDetails(); };
-  foot.appendChild(b1); foot.appendChild(b2);
-  sheet.appendChild(grab); sheet.appendChild(head); sheet.appendChild(seg); sheet.appendChild(meta); sheet.appendChild(body); sheet.appendChild(foot);
-
-  var rows = [];
-  function render() {
-    var S2 = O.S || {};
-    var busy = deriveStatus(S2.status, S2.sid).busyHere;
-    var atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 36;
-    var d = detailSteps(S2.sid, busy), steps = d.steps;
-    setText(cur, busy ? (currentLabel || tr('Working', 'Работает')) : tr('Idle', 'Свободна'));
-    cur.classList.toggle('shim', busy);
-    var nowIdx = -1, doneN = 0;
-    steps.forEach(function (st, k) { if (st.kind === 'now') nowIdx = k; if (st.kind === 'done') doneN++; });
-    var shown = steps.slice(-14);
-    while (seg.children.length > shown.length) seg.lastChild.remove();
-    while (seg.children.length < shown.length) seg.appendChild(el('i'));
-    shown.forEach(function (st, k) { var c = st.kind === 'done' ? 'd' : st.kind === 'now' ? 'n' : ''; if (seg.children[k].className !== c) seg.children[k].className = c; });
-    setText(meta, (nowIdx >= 0 ? tr('Step ', 'Шаг ') + (nowIdx + 1) + tr(' of ', ' из ') + steps.length : tr('Done ', 'Сделано ') + doneN + tr(' of ', ' из ') + steps.length)
-      + (busy && d.past.length ? ' · ' + Math.max(1, Math.round((Date.now() - d.past[0].ts) / 1000)) + ' с' : ''));
-    var thought = latestThought();
-    thinkBox.hidden = !thought;
-    if (thought && thinkText.textContent !== thought) {
-      var tEnd = thinkText.scrollHeight - thinkText.scrollTop - thinkText.clientHeight < 28;
-      thinkText.textContent = thought;
-      if (tEnd) thinkText.scrollTop = thinkText.scrollHeight;
-    }
-    while (rows.length > steps.length) rows.pop().row.remove();
-    steps.forEach(function (st, k) {
-      var r = rows[k];
-      if (!r) {
-        var row = el('div'); row.style.setProperty('--k', Math.min(7, k));
-        r = rows[k] = { row: row, nd: el('span'), tt: el('div', 'lc-sttl'), sb: el('div', 'lc-ssub'), kind: '' };
-        row.appendChild(r.nd); row.appendChild(r.tt); row.appendChild(r.sb); tl.appendChild(row);
-      }
-      if (r.kind !== st.kind) { r.kind = st.kind; r.row.className = 'lc-step ' + st.kind; r.nd.className = 'lc-nd ' + st.kind; r.nd.innerHTML = stepSvg(st.kind); }
-      setText(r.tt, st.title); setText(r.sb, st.sub || ''); r.sb.hidden = !st.sub;
-    });
-    b2.hidden = !busy;
-    if (atEnd && busy) body.scrollTop = body.scrollHeight;
-  }
-
-  var wrap = el('div', 'lc-drop-root');
-  wrap.appendChild(scrim); wrap.appendChild(sheet);
-  scrim.onclick = closeDetails;
-  document.body.appendChild(wrap);
-  detailsEl = wrap;
-  render();
-  body.scrollTop = body.scrollHeight;
-  // окно живое: перерисовываем по событиям ответа и раз в секунду (таймер шага)
-  var queued = 0;
-  var later = function () { if (queued || !detailsEl) return; queued = setTimeout(function () { queued = 0; if (detailsEl === wrap) { refresh(); render(); } }, 120); };
-  if (O.bus && O.bus.on) ['part', 'msg', 'status', 'idle', 'todo', 'open'].forEach(function (name) {
-    var off = O.bus.on(name, later);
-    detailsOff.push(typeof off === 'function' ? off : function () { if (O.bus.off) O.bus.off(name, later); });
-  });
-  detailsTimer = setInterval(function () { if (detailsEl === wrap) render(); }, 700);
-  if (O.playSfx) { try { O.playSfx('open'); } catch (e) {} }
-}
-if (typeof O !== 'undefined') O.liryOpenDetails = openDetails;
-
 function build() {
   root = el('div', 'liry');
   root.dataset.state = 'idle';
   root.setAttribute('role', 'img');
   root.setAttribute('aria-label', 'Liry');
-  root.addEventListener('click', function () { openDetails(); });
+  root.addEventListener('click', function () { if (O.liryOpenDetails) O.liryOpenDetails(); });
   var ring = el('div', 'liry-ring');
   var inner = el('div', 'liry-inner');
   var poster = el('img', 'liry-layer liry-poster');
@@ -551,8 +381,6 @@ function applyState(st) {
     currentLabel = label;
     statusEl.textContent = label;
     root.setAttribute('aria-label', 'Liry: ' + label);
-    ACTLOG.unshift({ sid: O.S.sid, label: label, state: st.state, ts: Date.now(), sub: lastDetail });
-    if (ACTLOG.length > 40) ACTLOG.pop();
     pillEl.classList.remove('pop'); void pillEl.offsetWidth; pillEl.classList.add('pop');
   }
   showMedia(st.media);
@@ -710,7 +538,6 @@ function refresh() {
     try { raw = activityFromMessages(O.msgs(S.sid).list); } catch (e) { raw = null; }
   }
   var activity = smoothActivity(raw, d.busy && !voice, now);
-  lastDetail = d.busy ? runningDetail() : '';
 
   var picked = pickState({
     voice: voice,

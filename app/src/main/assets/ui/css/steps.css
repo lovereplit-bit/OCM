@@ -1,0 +1,63 @@
+/* ---------- мысли и действия агента прямо в ответе: тихие строки без карточек ---------- */
+.msg .m-body > .part.stp-w{padding:0 6px !important;min-width:0;max-width:100%}
+.stp{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:3px 0;border:0;background:none;color:var(--lc-m);font:500 13.5px/1.35 var(--lc-font);text-align:left;cursor:pointer}
+.stp-i{display:grid;place-items:center;width:16px;flex:none}
+.stp-i .ic,.stp-i svg{width:15px;height:15px}
+.stp-v{flex:none;font-weight:600;white-space:nowrap}
+.stp-s{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+.stp-s.mono{font:500 12.5px/1.4 var(--lc-mono);color:var(--lc-t);opacity:.78}
+.stp-x{display:flex;align-items:center;gap:6px;flex:none;font-size:12px}
+.stp-x .spin{width:12px;height:12px;border-width:2px}
+.stp-err{color:var(--lc-no);font-weight:700}
+.stp-c{display:grid;place-items:center;flex:none;width:14px;opacity:.45;transition:transform .25s var(--lc-ease)}
+.stp-c .ic,.stp-c svg{width:14px;height:14px}
+.stp-open .stp-c{transform:rotate(90deg)}
+.stp-run.think .stp-v{background:linear-gradient(90deg,var(--lc-m) 35%,var(--lc-t) 50%,var(--lc-m) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lcShim 1.8s linear infinite}
+html[data-anim="off"] .stp-run.think .stp-v{animation:none;color:var(--lc-m);background:none}
+.stp-tail{margin:0 0 4px 24px;padding:0;font:500 11.5px/1.5 var(--lc-mono);color:var(--lc-m);white-space:pre;overflow:hidden;text-overflow:ellipsis;-webkit-mask-image:linear-gradient(180deg,transparent,#000 70%);mask-image:linear-gradient(180deg,transparent,#000 70%)}
+.stp-body{margin:2px 0 8px;min-width:0;animation:lcRise .25s var(--lc-ease) both}
+.stp-body[hidden],.stp-tail[hidden]{display:none}
+.stp-body .term-box{margin:0}
+.stp-body .term-cmdtxt{white-space:pre-wrap;word-break:break-word}
+.stp-body .term-out,.stp-body .code-pre{max-height:240px;overflow:auto;margin:0;overscroll-behavior:contain}
+.stp-body .code-pre{padding:10px 12px;border-radius:14px;background:var(--lc-ch);font:500 11.5px/1.55 var(--lc-mono);white-space:pre}
+.stp-body .diff{max-height:260px;overflow:auto;border-radius:14px}
+.stp-md{max-height:300px;overflow:auto;padding:10px 14px;border-radius:14px;background:var(--lc-ch);font-size:13.5px;line-height:1.55;color:var(--lc-m);overscroll-behavior:contain}
+.stp-md > :first-child{margin-top:0}.stp-md > :last-child{margin-bottom:0}
+.stp-copy{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 12px;border:0;border-radius:999px;background:var(--lc-ch);color:var(--lc-t);font:600 12px var(--lc-font);cursor:pointer}
+.stp-copy .ic,.stp-copy svg{width:13px;height:13px}
+
+/* ---------- журнал «Что делает Лири» ---------- */
+.lc-sheet.al{display:flex;flex-direction:column;overflow:hidden;height:min(86%,760px)}
+.lc-sheet.al > *{flex:none}
+.lc-sheet.al > .lc-dbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px}
+.al-stats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.al-stats[hidden]{display:none}
+.al-stats > span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;background:var(--lc-ch);font-size:12.5px;font-weight:600}
+.al-stats .diff-stat-val,.al-side .diff-stat-val,.stp-x .diff-stat-val{font:600 12px var(--lc-mono)}
+.al-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px}
+.al-tabs{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--lc-ch);min-width:0}
+.al-tabs button{border:0;background:none;color:var(--lc-m);font:600 12.5px var(--lc-font);padding:6px 9px;border-radius:999px;cursor:pointer}
+.al-tabs button.on{background:var(--lc-pr);color:var(--lc-op)}
+.al-scope{flex:none;border:0;background:none;color:var(--lc-m);font:600 12px var(--lc-font);text-decoration:underline;text-underline-offset:3px;padding:6px 0;cursor:pointer}
+.al-step{padding:7px 0 !important;animation-delay:0s !important;min-width:0}
+.al-head{display:flex;gap:10px;align-items:flex-start;width:100%;border:0;background:none;color:inherit;text-align:left;font-family:var(--lc-font);padding:0;cursor:pointer}
+.al-txt{flex:1;min-width:0}
+.al-txt .lc-sttl{font-size:14.5px;font-weight:600;line-height:1.35}
+.al-txt .lc-ssub{font-size:12.5px;line-height:1.45;color:var(--lc-m);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.al-txt .lc-ssub.mono{font:500 12px/1.5 var(--lc-mono)}
+.al-txt .lc-ssub[hidden]{display:none}
+.al-side{display:flex;align-items:center;gap:6px;flex:none;font-size:12px;color:var(--lc-m);padding-top:2px}
+.al-side .spin{width:12px;height:12px;border-width:2px}
+.al-nd{top:8px !important;background:var(--lc-panel);border:2px solid var(--lc-ln);color:var(--lc-t)}
+.al-nd .ic,.al-nd svg{width:13px;height:13px}
+.al-nd.run{border-color:var(--lc-pr);animation:lcPing 1.6s ease-in-out infinite}
+.al-nd.bad{border-color:var(--lc-no);color:var(--lc-no)}
+.al-step .stp-body{margin:6px 0 2px}
+.al-plan b{display:block;margin:12px 0 4px;font-size:12px;color:var(--lc-m)}
+.al-plan div{padding:5px 0 5px 36px;font-size:13.5px;opacity:.6;position:relative}
+.al-plan div::before{content:'';position:absolute;left:7px;top:9px;width:9px;height:9px;border-radius:50%;border:2px solid var(--lc-ln)}
+.al-plan div.now{opacity:1;font-weight:600}
+.al-plan div.now::before{border-color:var(--lc-pr)}
+.al-empty{padding:28px 0;text-align:center;color:var(--lc-m);font-size:14px}
+.al-empty[hidden]{display:none}

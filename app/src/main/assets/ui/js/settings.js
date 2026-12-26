@@ -143,6 +143,8 @@ O.openLirySettings=()=>{
   card.append(
     O.toggleRow('check',O.tr('Self-check','Самопроверка'),O.tr('Liry tests her work and fixes bugs','Лири тестирует свою работу, чинит баги и дорабатывает'),O.store.get('selfCheck',true),v=>O.store.set('selfCheck',v)),
     O.toggleRow('star',O.tr('Animations','Анимации интерфейса'),O.tr('Opening windows, text, transitions','Окна, текст, переходы'),S.opts.anim!==false,v=>{S.opts.anim=v;O.saveOpts();O.applyAppearance()}),
+    O.toggleRow('bulb',O.tr('Thoughts in chat','Мысли в чате'),O.tr('What Liry is thinking, tap to read','О чём думает Лири, нажми, чтобы прочитать'),S.opts.thinking!==false,v=>{S.opts.thinking=v;O.saveOpts();if(S.sid)O.bus.emit('open')}),
+    O.toggleRow('terminal',O.tr('Commands in chat','Команды и действия в чате'),O.tr('Commands, files and their output','Команды, файлы и их вывод'),S.opts.steps!==false,v=>{S.opts.steps=v;O.saveOpts();if(S.sid)O.bus.emit('open')}),
     O.toggleRow('wave',O.tr('Live background','Живой фон'),O.tr('Gray mass while the agent works','Серая масса, пока агент работает'),S.opts.aura!==false,v=>{S.opts.aura=v;O.saveOpts();O.applyAppearance()}),
     O.toggleRow('bulb',O.tr('Word reveal','Проявление слов'),O.tr('Words fade in as the answer streams','Слова плавно появляются в ответе'),S.opts.reveal!==false,v=>{S.opts.reveal=v;O.saveOpts()}));
   b.append(card);sub('Лири',b);

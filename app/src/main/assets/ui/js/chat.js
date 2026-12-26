@@ -5,7 +5,7 @@ const onDevice=()=>S.model&&S.model.providerID==='liry-device';
 const nickPrompt=()=>{const n=O.nick?O.nick():'';return n?'The user\'s name is '+JSON.stringify(n)+'. Address them by this name naturally, especially in greetings and when you finish a task; do not repeat it in every sentence.':''};
 const sendAgent=()=>O.voiceChatActive&&S.agent==='build'&&!onDevice()&&S.agents.some(a=>a.name==='liry-voice')?'liry-voice':onDevice()&&S.agent==='build'&&S.agents.some(a=>a.name==='liry-local')?'liry-local':S.agent;
 const selfCheck=()=>!O.voiceChatActive&&O.store.get('selfCheck',true)&&S.agent==='build'?'Self-check is on: after finishing a task that changed files, test the result yourself, fix the bugs you find, then make one round of improvements within the scope of the request before answering.':'';
-const msgEls=new Map(),partEls=new Map(),open=new Set(),timers=new Map();
+const msgEls=new Map(),partEls=new Map(),timers=new Map();
 let atts=[],pathAtts=[],mentions=[],stick=true,revKey='',trail=[],lastModelKey='',wdNudges=0,attSeq=0;
 O.rel=p=>{p=String(p||'');return S.dir&&p.startsWith(S.dir+'/')?p.slice(S.dir.length+1):p};
 const cur=()=>S.sessions.find(x=>x.id===S.sid)||O.child(S.sid);
@@ -227,7 +227,7 @@ function ensureMsg(m){
 function buildMsg(m){
   const el=h('div',{class:'msg '+m.info.role,'data-id':m.info.id},h('div',{class:'m-body'}),h('div',{class:'m-meta'}));
   // нажатие или долгое нажатие на сообщение открывает меню с реакциями
-  const skip='a,button,summary,input,textarea,pre,img,video,.codeblock,.st-line,.ocm-media-card,.m-meta,.lc-viz,.lc-choices,.att-grid,.ig-card,.ig-prompt';
+  const skip='a,button,summary,input,textarea,pre,img,video,.stp-body,.codeblock,.st-line,.ocm-media-card,.m-meta,.lc-viz,.lc-choices,.att-grid,.ig-card,.ig-prompt';
   const tap=e=>{if(e.target.closest(skip)||(getSelection&&String(getSelection()).length))return;e.preventDefault();msgActions(m)};
   el.addEventListener('click',tap);el.addEventListener('contextmenu',tap);
   msgEls.set(m.info.id,el);syncParts(el,m);metaUpdate(el,m);return el}
@@ -251,11 +251,8 @@ function fillPart(el,p,m,fresh){
   case'text':
     if(m.info.role==='user'){el.className='part p-user';if(el._t!==p.text){el._t=p.text;O.renderUserText(el,p.text)}}
     else{el.className='part p-text';const lm=O.visibleMsgs(S.sid).slice(-1)[0];el._anim=busy()&&lm&&lm.info.id===m.info.id;if(fresh)render(el);else sched(p.id,()=>render(el))}break;
-  case'reasoning':{el.className='part think';
-    if(!el._d){el._d=h('details',null,h('summary',null,'Размышления'),h('div',{class:'p-text'}));el.append(el._d)}
-    const b=el._d.lastChild;if(fresh)renderR(el,b);else sched(p.id,()=>renderR(el,b));break}
-  case'tool':{const st=p.state||{};if(st.status==='running'&&p.tool==='bash'&&!el._auto){el._auto=1;open.add(p.id)}else if(st.status!=='running'&&el._auto===1){el._auto=2;open.delete(p.id)}
-    if(fresh)fillTool(el,p);else sched(p.id,()=>fillTool(el,el._p));break}
+  case'reasoning':if(fresh)O.steps.thought(el,p);else sched(p.id,()=>O.steps.thought(el,el._p));break;
+  case'tool':if(fresh)fillTool(el,p);else sched(p.id,()=>fillTool(el,el._p));break;
   case'file':{el.className='part fchips';
     const mediaSrc=p.url||p.uri||'';
     const fname=p.filename||p.name||O.basename(String(mediaSrc).split('?')[0])||'file';
@@ -417,10 +414,6 @@ function render(el){
   if(O.initCustomWidgets)O.initCustomWidgets(el);
   revealAfter(el);
 }
-function renderR(el,b){const p=el._p;const t=p.text||p.reasoning||p.thinking||'';const run=!(p.time&&p.time.end);
-  el.classList.toggle('thinking',run);
-  if(el._d&&el._d.firstChild)el._d.firstChild.textContent=run?O.tr('Thinking…','Думает…'):O.tr('Reasoning','Размышления');
-  if(b._t===t)return;b._t=t;O.mdInto(b,t)}
 function sched(id,fn){if(timers.has(id))return;timers.set(id,setTimeout(()=>{timers.delete(id);fn();if(stick)scrollEnd()},100))}
 
 function metaUpdate(el,m){
@@ -475,7 +468,7 @@ function statusInfo(turn){
     if(running){
       if(isPhotoView(running))return{live:true,label:'Смотрю фото',detail:O.basename(toolPath(running)),kind:'run'};
       const a=classify(running),t=toolMeta(running);
-      return{live:true,label:(a&&a.label)||'Работаю',detail:String(t.s||'').slice(0,60),kind:'run'}}
+      return{live:true,label:(a&&a.label)||'Работаю',detail:S.opts.steps!==false?'':String(t.s||'').slice(0,60),kind:'run'}}
     const lp=lastM.parts[lastM.parts.length-1];
     if(lp&&lp.type==='text')return{live:true,label:'Пишу ответ',detail:'',kind:'run'};
     return{live:true,label:'Думаю',detail:'',kind:'run',think:true}}
@@ -535,7 +528,7 @@ function updateStatusLine(el,m){
   turn.msgs.forEach(x=>{const e=msgEls.get(x.info.id);if(e)markEmpty(e)})}
 // Шаг без видимого содержимого не должен занимать место в ленте.
 function markEmpty(el){
-  const vis=[...el.firstChild.children].some(c=>!c.classList.contains('tool-hidden')&&!c.classList.contains('think'));
+  const vis=[...el.firstChild.children].some(c=>!c.classList.contains('tool-hidden'));
   el.classList.toggle('msg-empty',!vis)}
 function refreshStatusLine(){
   const list=S.sid?O.visibleMsgs(S.sid):[],m=list[list.length-1];
@@ -616,7 +609,7 @@ function toolBody(p){const st=p.state||{},i=st.input||{},md=st.metadata||{};
     const box=h('div',{class:'term-box'},
       h('div',{class:'term-cmd'},h('span',{class:'term-prompt'},'$'),h('code',{class:'term-cmdtxt'},i.command||''),
         h('button',{class:'term-copy',title:O.tr('Copy','Копировать'),onclick:e=>{e.stopPropagation();try{O.native.copy(i.command||'');O.toast(O.tr('Copied','Скопировано'),1200)}catch(_){}}},O.icon('copy'))));
-    if(out)box.append(h('pre',{class:'term-out'},out.replace(/\s+$/,'')));
+    if(out)box.append(h('pre',{class:'term-out'},(out.length>20000?'… начало вывода скрыто …\n'+out.slice(-20000):out).replace(/\s+$/,'')));
     if(!run)box.append(h('div',{class:'term-foot'+(bad?' bad':'')},h('span',{class:'term-dot'}),bad?O.tr('Exit code ','Код выхода ')+md.exit:O.tr('Done','Готово')));
     b.append(box);break}
   case'edit':if(typeof md.diff==='string'&&md.diff)b.append(O.unifiedEl(md.diff));else if(i.oldString!=null)b.append(O.diffEl(O.diffOps(String(i.oldString),String(i.newString||'')),2));break;
@@ -649,25 +642,19 @@ function extractToolMedia(p){
   return res;
 }
 function fillTool(el,p){
-  el._p=p;el.textContent='';
-  const media=extractToolMedia(p);
-  if(!media.length){el.className='part tool-hidden';return}
-  el.className='part tool-media';
-  const box=h('div',{class:'tool-media-box'});
-  media.forEach(it=>box.append(O.renderMediaCard({rawSrc:it.rawSrc,filename:it.filename,caption:it.caption,compact:true})));
-  el.append(box)}
-function fillToolLegacy(el,p){const st=p.state||{},m=toolMeta(p),isOpen=S.opts.details&&open.has(p.id);
-  el.className='part tool '+(st.status||'pending')+(isOpen?' open':'');el.textContent='';el._p=p;
-  const stat=st.status==='running'||st.status==='pending'?h('span',{class:'spin'}):st.status==='error'?O.icon('alert','err'):O.icon('check','ok');
-  el.append(h('button',{class:'tool-h',onclick:()=>{if(!S.opts.details)return;el._auto=2;open.has(p.id)?open.delete(p.id):open.add(p.id);fillTool(el,el._p)}},
-    O.icon(m.ic),h('span',{class:'t'},m.t),h('span',{class:'sub grow'},m.s||''),stat,S.opts.details?O.icon('chevR','chev'):null));
-  const media=extractToolMedia(p);
-  if(media.length&&O.renderMediaCard){
-    const box=h('div',{style:{marginTop:'8px',display:'flex',flexDirection:'column',gap:'8px'}});
-    media.forEach(it=>box.append(O.renderMediaCard({rawSrc:it.rawSrc,filename:it.filename,caption:it.caption,compact:true})));
-    el.append(box);
-  }
-  if(isOpen)el.append(h('div',{class:'tool-b'},toolBody(p)))}
+  el._p=p;
+  const media=extractToolMedia(p),row=S.opts.steps!==false&&!O.steps.hidden(p);
+  if(!media.length&&!row){el.className='part tool-hidden';el.textContent='';el._stp=null;return}
+  el.classList.remove('tool-hidden');el.classList.add('part');
+  if(row){el.classList.add('stp-w');O.steps.tool(el,p)}
+  else{el.textContent='';el._stp=null}
+  if(media.length){el.classList.add('tool-media');
+    const key=media.map(m=>m.rawSrc).join('|');
+    if(!el._media||el._media._key!==key||!el._media.isConnected){el._media&&el._media.remove();
+      const box=h('div',{class:'tool-media-box'});box._key=key;
+      media.forEach(it=>box.append(O.renderMediaCard({rawSrc:it.rawSrc,filename:it.filename,caption:it.caption,compact:true})));
+      el._media=box;el.append(box)}}}
+O.toolBody=toolBody;
 async function openChild(sid){try{if(!O.child(sid)){const s=await api('GET','/session/'+sid);(S.childSessions=S.childSessions||{})[sid]=s}}catch{}trail.push(S.sid);await O.openSession(sid);bus.emit('session')}
 
 // ---- banners / dock ----
@@ -696,7 +683,9 @@ function renderStatus(){const s=S.status[S.sid];
   const retry=!!s&&s.type==='retry';
   chatRoot&&chatRoot.classList.toggle('is-retry',retry);   // пока повторяем, строку «Думаю» не дублируем
   statusEl.classList.toggle('is-card',retry);
-  if(!s||s.type==='idle'||(!retry&&said)){statusEl.classList.add('hide');statusEl.textContent='';statusEl._k='';return}
+  const lp=lm&&lm.info.role==='assistant'&&lm.parts[lm.parts.length-1];
+  const stepLive=!!lp&&((lp.type==='reasoning'&&S.opts.thinking&&!(lp.time&&lp.time.end))||(lp.type==='tool'&&S.opts.steps!==false&&!O.steps.hidden(lp)&&!!lp.state&&(lp.state.status==='running'||lp.state.status==='pending')));
+  if(!s||s.type==='idle'||(!retry&&(said||stepLive))){statusEl.classList.add('hide');statusEl.textContent='';statusEl._k='';return}
   statusEl.classList.remove('hide');
   const key=retry?'r'+s.attempt+'|'+(s.message||''):'typing';
   if(statusEl._k===key)return;statusEl._k=key;statusEl.textContent='';

@@ -56,10 +56,13 @@ try:
     chk('user text',pg.inner_text('.msg.user .m-body').strip()=='refactor main.py')
     txt=pg.inner_text('.msg.assistant .part.p-text')
     chk('streamed text with delta','Hello' in txt and 'world' in txt)
-    chk('reasoning shown',pg.query_selector('.think summary') is not None)
-    chk('tool cards are not shown in chat',pg.locator('.msg .part.tool:not(.tool-hidden):not(.tool-media)').count()==0)
+    chk('reasoning shown',pg.locator('.msg.assistant .part.think .stp').count()>=1 and pg.locator('.msg.assistant .part.think .stp').first.is_visible())
+    chk('commands are shown as compact rows',pg.locator('.msg.assistant .stp-w:not(.think) .stp').count()>=1)
+    chk('rows are collapsed by default',pg.locator('.msg.assistant .stp-body:visible').count()==0)
     chk('gray status line under the answer',pg.locator('.msg.assistant .st-line').count()>=1)
-    chk('thinking is not shown in chat',not pg.locator('.msg.assistant .part.think').first.is_visible() if pg.locator('.msg.assistant .part.think').count() else True)
+    pg.locator('.msg.assistant .part.think .stp').first.click()
+    chk('thought opens on tap',pg.locator('.msg.assistant .part.think .stp-md').first.is_visible())
+    pg.locator('.msg.assistant .part.think .stp').first.click()
     chk('one status line for the whole answer',pg.locator('.msg.assistant .st-line').count()==1)
     chk('permission card patterns','rm -rf build' in pg.inner_text('#dock'))
     pg.click('text=Разрешить раз')
@@ -172,7 +175,10 @@ try:
     chk('seven steps give one action line',turn['lines']==1)
     chk('viewed photo is not attached to chat',turn['imgs']==0)
     chk('line says the photo was viewed','росмотрела фото' in turn['text'])
-    chk('empty steps take no space',turn['hidden']>=5)
+    chk('each command step has its own row',pg.locator('#msgs .msg.assistant .stp-w .stp').count()>=7)
+    pg.evaluate("OCM.S.opts.steps=false;OCM.bus.emit('open')"); pg.wait_for_timeout(500)
+    chk('with rows off empty steps take no space',pg.evaluate("[...document.querySelectorAll('#msgs .msg.assistant.msg-empty')].length")>=5)
+    pg.evaluate("OCM.S.opts.steps=true;OCM.bus.emit('open')"); pg.wait_for_timeout(500)
 
     # 9c. Прокрутка вверх во время работы агента с первого раза: новые кусочки ответа не тянут вниз
     pg.evaluate("""()=>{__push({type:'session.status',properties:{sessionID:OCM.S.sid,status:{type:'busy'}}});
