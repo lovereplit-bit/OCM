@@ -1,0 +1,199 @@
+name: Build PC
+
+# Порт Liry Code для Windows x64. Локальные сборки запрещены: всё собирается здесь.
+# Релизы — только в публичный репозиторий liry-code-releases при наличии
+# RELEASES_TOKEN; в форках и рабочих ветках — артефакт и pre-release.
+
+on:
+  push:
+    branches: [main, pc-port]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VERSION_NAME: "2.5.0"
+  OPENCODE_TAG: v1.19.6
+  ASR_RU: sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16
+  RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Hub tests
+        run: node --test cloudflare/hub/test/pool.test.mjs cloudflare/hub/test/worker.test.mjs
+
+      - name: UI unit checks
+        run: node tests/unit.js
+
+      - name: Desktop unit tests
+        run: node --test desktop/test/
+
+      - name: UI assets (libraries and file icons)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHON: python
+        run: |
+          echo "opencode_core=$OPENCODE_TAG" > runtime-info.txt
+          bash scripts/fetch-ui-deps.sh
+
+      - name: Hub URL (адрес сервера Liry Hub)
+        env:
+          HUB_URL: ${{ secrets.HUB_URL }}
+        run: |
+          if [ -n "$HUB_URL" ]; then
+            printf "window.LIRY_HUB=%s;\n" "$(printf '%s' "${HUB_URL%/}" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>process.stdout.write(JSON.stringify(d)))')" > app/src/main/assets/ui/js/hubconfig.js
+            echo "Hub URL подставлен"
+          else
+            echo "Секрет HUB_URL не задан: общий API включается вручную админом"
+          fi
+
+      # Ядро как на андроиде, только нативное для Windows: proot/rootfs не нужны
+      - name: Core (opencode windows-x64)
+        run: |
+          mkdir -p desktop/core
+          curl -fL --retry 3 -o core.zip "https://github.com/anomalyco/opencode/releases/download/$OPENCODE_TAG/opencode-windows-x64.zip"
+          tar -xf core.zip -C desktop/core
+          test -f desktop/core/opencode.exe
+          echo "$OPENCODE_TAG" > desktop/core/version
+          rm -f core.zip
+
+      - name: Voice (офлайн-голос Ирина, vits-piper)
+        run: |
+          mkdir -p desktop/voice
+          curl -fL --retry 3 -o voice.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium.tar.bz2"
+          tar -xjf voice.tar.bz2 -C desktop/voice
+          test -f desktop/voice/vits-piper-ru_RU-irina-medium/tokens.txt
+          touch desktop/voice/vits-piper-ru_RU-irina-medium/.ok
+          rm -f voice.tar.bz2
+
+      - name: ASR (русский офлайн-распознаватель, стриминговый zipformer)
+        run: |
+          mkdir -p desktop/asr
+          curl -fL --retry 3 -o asr.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$ASR_RU.tar.bz2"
+          tar -xjf asr.tar.bz2 -C desktop/asr
+          mv "desktop/asr/$ASR_RU" desktop/asr/ru-vosk
+          test -f desktop/asr/ru-vosk/tokens.txt
+          rm -f asr.tar.bz2
+
+      - name: npm ci
+        working-directory: desktop
+        run: npm ci
+
+      - name: Build (portable + installer)
+        working-directory: desktop
+        run: npx electron-builder --win portable nsis
+
+      - name: Rename artifacts
+        run: |
+          cd desktop/dist
+          ls -la
+          for f in liry-code-pc-portable-*.exe; do mv "$f" "Liry-Code-PC-$VERSION_NAME-${GITHUB_RUN_NUMBER}.exe"; done
+          for f in liry-code-pc-setup-*.exe; do mv "$f" "Liry-Code-PC-$VERSION_NAME-${GITHUB_RUN_NUMBER}-Setup.exe"; done
+
+      - name: Upload build artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Liry-Code-PC-win-x64
+          path: desktop/dist/*.exe
+          if-no-files-found: ignore
+
+      - name: Publish release (public releases repo)
+        if: github.ref == 'refs/heads/main' && env.RELEASES_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          TAG="build-pc-${{ github.run_number }}"
+          if gh release view "$TAG" --repo lovereplit-bit/liry-code-releases > /dev/null 2>&1; then
+            gh release upload "$TAG" desktop/dist/Liry-Code-PC-*.exe --repo lovereplit-bit/liry-code-releases --clobber
+          else
+            gh release create "$TAG" desktop/dist/Liry-Code-PC-*.exe --repo lovereplit-bit/liry-code-releases \
+              --title "Liry Code PC $VERSION_NAME (build ${{ github.run_number }})" \
+              --notes "Полный порт Liry Code для Windows x64. Portable-файл запускается без установки; Setup — обычный инсталлятор." --latest
+          fi
+
+      # Сборки из рабочей ветки выходят как предрелизы в своём репозитории
+      - name: Publish pre-release (branch build)
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="beta-pc-${{ github.run_number }}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" desktop/dist/Liry-Code-PC-*.exe --clobber
+          else
+            gh release create "$TAG" desktop/dist/Liry-Code-PC-*.exe \
+              --title "Liry Code PC $VERSION_NAME beta (build ${{ github.run_number }})" \
+              --notes "Windows x64 сборка из ветки ${{ github.ref_name }}." --prerelease
+          fi
+
+  # Генератор картинок для локальной модели «sd»: собирается один раз,
+  # выкладывается ассетом, приложение качает его по требованию (аналог
+  # сборки sd-cli внутри rootfs на андроиде).
+  sd-cli:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Cache sd.cpp build
+        uses: actions/cache@v4
+        with:
+          path: sd/build
+          key: sd-cli-f5917dd-windows
+
+      - name: Build stable-diffusion.cpp (sd-cli)
+        run: |
+          git init sd
+          git -C sd fetch --depth 1 https://github.com/leejet/stable-diffusion.cpp.git f5917dd27b6297f65683d1d8aaabf1990dc21e60
+          git -C sd checkout --detach FETCH_HEAD
+          git -C sd submodule update --init --recursive --depth 1
+          cmake -S sd -B sd/build -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DGGML_NATIVE=OFF
+          cmake --build sd/build --target sd-cli --config Release
+
+      - name: Pack
+        run: |
+          BIN=$(find sd/build -name "sd-cli.exe" | head -n1)
+          test -n "$BIN"
+          mkdir -p pack/liry-sd
+          cp "$BIN" pack/liry-sd/sd-cli.exe
+          tar -a -c -f liry-sd-cli-win-x64.zip -C pack liry-sd
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: liry-sd-cli-win-x64
+          path: liry-sd-cli-win-x64.zip
+
+      - name: Publish to public releases repo
+        if: github.ref == 'refs/heads/main' && env.RELEASES_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if gh release view liry-sd-cli-win-x64 --repo lovereplit-bit/liry-code-releases > /dev/null 2>&1; then
+            gh release upload liry-sd-cli-win-x64 liry-sd-cli-win-x64.zip --repo lovereplit-bit/liry-code-releases --clobber
+          else
+            gh release create liry-sd-cli-win-x64 liry-sd-cli-win-x64.zip --repo lovereplit-bit/liry-code-releases \
+              --title "sd-cli for local image generation (Windows x64)" \
+              --notes "stable-diffusion.cpp f5917dd, GGML_NATIVE=OFF. Скачивается приложением по требованию." --latest
+          fi

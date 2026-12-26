@@ -1,0 +1,39 @@
+# Сборка только в GitHub Actions (.github/workflows/build-desktop.yml).
+appId: ru.lirycode.desktop
+productName: Liry Code
+copyright: MIT
+directories:
+  output: dist
+  buildResources: build
+# UI андроид-приложения, промпты Лири, ядро opencode и голос едут как ресурсы,
+# не в asar: ui-server читает их с диска, а opencode.exe запускается как процесс.
+extraResources:
+  - { from: ../app/src/main/assets/ui, to: ui }
+  - { from: ../app/src/main/assets, to: prompts, filter: ["*.txt"] }
+  - { from: ../docs/icon.png, to: icon.png }
+  - { from: core/, to: core/ }
+  - { from: voice/, to: voice/ }
+  - { from: asr/, to: asr/ }
+asarUnpack:
+  - node_modules/sherpa-onnx-node/**
+  - node_modules/sherpa-onnx-win-x64/**
+  - node_modules/mpg123-decoder/**
+files:
+  - main/**/*
+  - preload.js
+  - package.json
+win:
+  target:
+    - portable
+    - nsis
+  icon: build/icon.png
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  shortcutName: Liry Code
+  artifactName: liry-code-pc-setup-${version}.${ext}
+portable:
+  # portable-сборка тоже хранит данные в %APPDATA% — как обычная установка
+  unpackDirNameSuffix: liry
+  artifactName: liry-code-pc-portable-${version}.${ext}
