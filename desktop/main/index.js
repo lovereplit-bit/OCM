@@ -9,7 +9,25 @@ const http = require('http');
 
 app.setName('Liry Code');
 
+// ---- журнал запуска: без него молчаливая смерть процесса не отладить ----
+function logFile() {
+  try { return path.join(app.getPath('userData'), 'startup.log'); }
+  catch { return path.join(process.env.APPDATA || process.env.TEMP || '.', 'Liry Code startup.log'); }
+}
+function logLine(m) {
+  try { fs.appendFileSync(logFile(), new Date().toISOString() + ' ' + m + '\n'); } catch {}
+}
+function fatalBox(e) {
+  const text = String((e && e.stack) || e).slice(0, 3000);
+  try { dialog.showErrorBox('Liry Code: ошибка запуска', text); } catch {}
+}
+process.on('uncaughtException', (e) => { logLine('uncaught: ' + ((e && e.stack) || e)); fatalBox(e); });
+process.on('unhandledRejection', (e) => { logLine('rejection: ' + ((e && e.stack) || e)); fatalBox(e); });
+logLine('--- process start (pid ' + process.pid + ') ---');
+
 if (!app.requestSingleInstanceLock()) {
+  // уже запущено: не молчим, а показываем существующее окно (см. second-instance)
+  logLine('another instance holds the lock, quitting');
   app.quit();
   return;
 }
@@ -146,6 +164,7 @@ async function createWindow() {
     },
   });
   const uiPort = await ui.start();
+  logLine('ui server up on 127.0.0.1:' + uiPort + ' (uiDir: ' + uiDir + ')');
 
   const tts = new Tts(emit);
   tts.sendToRenderer = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.send(ch, payload); };
@@ -300,6 +319,7 @@ async function createWindow() {
   server.on('state', () => {}); // реальное оповещение — watch() ниже
 
   // ---- окно ----
+  logLine('creating BrowserWindow');
   const dark0 = prefs.get('darkTheme', '0') === '1';
   nativeTheme.themeSource = dark0 ? 'dark' : 'light';
   const bounds = prefs.data['win:bounds'] || {};
@@ -327,6 +347,13 @@ async function createWindow() {
   Menu.setApplicationMenu(null);
   if (bounds.maximized) win.maximize();
   win.loadURL('http://127.0.0.1:' + uiPort + '/index.html');
+  logLine('window created, loading ui');
+  win.webContents.on('did-finish-load', () => logLine('ui loaded ok'));
+  win.webContents.on('did-fail-load', (_e, code, desc, url) => logLine('ui load failed: ' + code + ' ' + desc + ' ' + url));
+  win.webContents.on('render-process-gone', (_e, d) => logLine('renderer gone: ' + JSON.stringify(d)));
+  win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+    if (level >= 2) logLine('renderer[' + level + '] ' + message + ' (' + sourceId + ':' + line + ')');
+  });
 
   win.on('resized', saveBounds);
   win.on('moved', saveBounds);
@@ -409,6 +436,7 @@ async function createWindow() {
   startWatching(server);
   openapp.startPolling();
   isOnline().then((v) => { ctx.onlineKnown = v; });
+  logLine('boot complete');
 }
 
 function ctxBase() { return {}; }// порт MainActivity.watch(): рассказываем UI о состоянии сервера
@@ -454,10 +482,18 @@ function onCoreEvent(json) {
 }
 
 app.on('second-instance', () => {
+  logLine('second-instance: showing the window');
   if (win) { win.show(); win.focus(); }
 });
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  logLine('app ready, creating window');
+  return createWindow();
+}).catch((e) => {
+  logLine('createWindow failed: ' + ((e && e.stack) || e));
+  fatalBox(e);
+  app.quit();
+});
 
 app.on('before-quit', () => {
   app.isQuitting = true;
