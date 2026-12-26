@@ -1,0 +1,144 @@
+# Тестовая сборка веток liry-*: APK лежит во вложениях запуска, релиз не выпускается и пользователям ничего не приходит.
+name: Test APK
+
+on:
+  push:
+    branches: ['liry-**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  VERSION_NAME: "2.5.0"
+  SHERPA_VERSION: "1.12.14"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Hub tests
+        run: node --test cloudflare/hub/test/pool.test.mjs cloudflare/hub/test/worker.test.mjs
+      - name: UI unit checks
+        run: node tests/unit.js
+
+      # setup-android@v3 is broken: it runs `sdkmanager tools` and Google removed
+      # the legacy 'tools' package from the SDK repository ("Failed to find package 'tools'").
+      # The ubuntu-24.04 runner already ships the SDK; we only accept licenses
+      # and install the exact components this project needs.
+      - name: Android SDK (licenses + components)
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n1)"
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Runtime (proot + Linux rootfs + opencode 1.x)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/build-runtime.sh
+
+      - name: UI assets (libraries and file icons)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/fetch-ui-deps.sh
+
+      - name: Fetch sherpa-onnx (offline voice chat TTS)
+        run: |
+          mkdir -p app/libs
+          curl -fL --retry 3 -o app/libs/sherpa-onnx.aar \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_VERSION}/sherpa-onnx-${SHERPA_VERSION}.aar"
+          unzip -p app/libs/sherpa-onnx.aar classes.jar > "$RUNNER_TEMP/sherpa-classes.jar"
+          if ! unzip -l "$RUNNER_TEMP/sherpa-classes.jar" | grep -q "com/k2fsa/sherpa/onnx/OfflineTts.class"; then
+            echo "::error::sherpa-onnx AAR has no OfflineTts Kotlin API; pick another SHERPA_VERSION"; exit 1
+          fi
+
+      - name: Женский офлайн-голос внутрь APK
+        run: |
+          mkdir -p app/src/main/assets/voice
+          curl -fL --retry 3 -o app/src/main/assets/voice/vits-piper-ru_RU-irina-medium.tar.bz2 \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium.tar.bz2
+          tar tjf app/src/main/assets/voice/vits-piper-ru_RU-irina-medium.tar.bz2 | grep -q '\.onnx$'
+
+      - name: Hub URL (адрес сервера Liry Hub)
+        env:
+          HUB_URL: ${{ secrets.HUB_URL }}
+        run: |
+          if [ -n "$HUB_URL" ]; then
+            printf "window.LIRY_HUB=%s;\n" "$(printf '%s' "${HUB_URL%/}" | python3 -c 'import json,sys;print(json.dumps(sys.stdin.read()))')" > app/src/main/assets/ui/js/hubconfig.js
+            echo "Hub URL подставлен"
+          else
+            echo "Секрет HUB_URL не задан: общий API включается вручную админом"
+          fi
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          PASS="${KEYSTORE_PASSWORD:-opencodemob}"
+          if [ -n "$KEYSTORE_BASE64" ]; then echo "$KEYSTORE_BASE64" | base64 -d > keystore/release.jks; fi
+          if [ ! -f keystore/release.jks ]; then
+            echo "::warning::No keystore in repo or secrets - generated a throwaway one. OTA updates will not install over older builds."
+            keytool -genkeypair -alias opencodemob -keyalg RSA -keysize 2048 -validity 36500 \
+              -keystore keystore/release.jks -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=Liry Code, O=LiryCode, C=RU"
+          fi
+          echo "Register this SHA-1 in the Google Cloud Android OAuth client:"
+          keytool -list -v -keystore keystore/release.jks -storepass "$PASS" | grep -E "SHA1:"
+
+      - name: Build APK
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Stay above every previously published versionCode (the 1.1.x upstream-client line
+          # reached 29887625), so this build installs over anything shipped before it.
+          LAST=$(gh run list --workflow build.yml -L 1 --json number --jq '.[0].number')
+          CODE=$((29887625 + ${LAST:-0}))
+          set -o pipefail
+          gradle :app:assembleRelease --no-daemon --stacktrace -PappVersionName="$VERSION_NAME" -PappVersionCode="$CODE" 2>&1 | tee gradle-build.log
+          cp app/build/outputs/apk/release/app-release.apk "Liry-Code-test.apk"
+
+      - name: Report failure details
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/report-failure.py
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: gradle-build.log
+          if-no-files-found: ignore
+
+      - name: APK во вложения
+        uses: actions/upload-artifact@v4
+        with:
+          name: Liry-Code-test
+          path: Liry-Code-test.apk
+          retention-days: 14
