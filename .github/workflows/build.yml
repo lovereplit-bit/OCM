@@ -11,6 +11,7 @@ permissions:
 env:
   VERSION_NAME: "2.5.0"
   SHERPA_VERSION: "1.12.14"
+  RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
 jobs:
   build:
@@ -137,6 +138,24 @@ jobs:
           path: gradle-build.log
           if-no-files-found: ignore
 
+      # Код OCM приватный, OTA живёт в публичном релизном репозитории только с APK.
+      # Публикация двойная всегда: в публичный релизный репозиторий при наличии
+      # RELEASES_TOKEN и в свой репозиторий как раньше — для переходного OTA
+      # старых установок и резерва.
+      - name: Publish release (public releases repo)
+        if: github.ref == 'refs/heads/main' && env.RELEASES_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          if gh release view "$TAG" --repo lovereplit-bit/liry-code-releases > /dev/null 2>&1; then
+            gh release upload "$TAG" Liry-Code-*.apk --repo lovereplit-bit/liry-code-releases --clobber
+          else
+            gh release create "$TAG" Liry-Code-*.apk --repo lovereplit-bit/liry-code-releases \
+              --title "Liry Code ${{ env.VERSION_NAME }} (build ${{ github.run_number }})" \
+              --notes-file notes.md --latest
+          fi
+
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -148,6 +167,20 @@ jobs:
           make_latest: true
 
       # Сборки из рабочей ветки выходят как предрелизы: main и «latest» не трогаются
+      - name: Publish pre-release (public releases repo)
+        if: github.ref != 'refs/heads/main' && env.RELEASES_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          TAG="beta-${{ github.run_number }}"
+          if gh release view "$TAG" --repo lovereplit-bit/liry-code-releases > /dev/null 2>&1; then
+            gh release upload "$TAG" Liry-Code-*.apk --repo lovereplit-bit/liry-code-releases --clobber
+          else
+            gh release create "$TAG" Liry-Code-*.apk --repo lovereplit-bit/liry-code-releases \
+              --title "Liry Code ${{ env.VERSION_NAME }} beta (build ${{ github.run_number }})" \
+              --notes-file notes.md --prerelease
+          fi
+
       - name: Publish pre-release (branch build)
         if: github.ref != 'refs/heads/main'
         uses: softprops/action-gh-release@v2
