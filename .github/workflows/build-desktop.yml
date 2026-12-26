@@ -26,6 +26,11 @@ jobs:
       run:
         shell: bash
     steps:
+      # На windows-образе глобальный git настроен core.autocrlf=true: чекаут
+      # превращает LF в CRLF, ломая тесты unit.js и bash-скрипты. LF — как в репо.
+      - name: Force LF checkout
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -150,6 +155,9 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Force LF checkout
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
