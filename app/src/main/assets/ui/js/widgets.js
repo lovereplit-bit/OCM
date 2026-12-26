@@ -125,7 +125,7 @@ O.openAppChooser=async function(){
 // In-App Web Project Preview (HTML + CSS + JS + Images)
 O.openPreview=function(relPath){
   const target=relPath&&relPath!=='.'?(relPath.startsWith('/')?relPath:(S.dir+'/'+relPath)):(S.dir||'/root');
-  let previewUrl='https://appassets.androidplatform.net/_preview/index.html';
+  let previewUrl='/_preview/index.html';
   try{
     if(O.native&&O.native.preparePreview){
       const res=O.native.preparePreview(target);

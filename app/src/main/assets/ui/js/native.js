@@ -77,7 +77,7 @@ O.native={
   saveImage:(src,filename)=>{try{if(window.OC&&OC.saveMediaImage)OC.saveMediaImage(String(src||''),String(filename||''))}catch{}},
   shareImage:(src,filename)=>{try{if(window.OC&&OC.shareImage)OC.shareImage(String(src||''),String(filename||''))}catch{}}
 };
-O.openUrl=u=>{if(/^https?:\/\//i.test(u)&&!/appassets\.androidplatform\.net/i.test(u))OC.openLink(u)};
+O.openUrl=u=>{if(/^https?:\/\//i.test(u)&&!/appassets\.androidplatform\.net/i.test(u)&&u!==location.origin&&!u.startsWith(location.origin+'/'))OC.openLink(u)};
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a)return;const u=a.getAttribute('href');e.preventDefault();if(/^https?:\/\//i.test(u))O.openUrl(u)});
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-copy]');if(!b)return;const pre=b.closest('.codeblock');if(pre)O.native.copy(pre.querySelector('pre').innerText)});
 })();
