@@ -133,6 +133,8 @@ try:
     pg.screenshot(path=SHOTS+'/%s_plus.png'%PHASE)
     body=pg.inner_text('body')
     chk('plus menu has camera/photos/videos/files', all(x in body for x in ['Камера','Фото','Видео','Файлы']))
+    pg.evaluate("OCM.winter.fill(1)"); pg.wait_for_timeout(400)
+    chk('no snow left where the plus menu is', pg.evaluate("OCM.winter.covered()===0&&OCM.winter.state().level>0"))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     pg.evaluate("document.querySelectorAll('.sh-root').forEach(x=>x.remove())")
     # toast like Android system: bottom center, above composer and bottom nav, long text wraps

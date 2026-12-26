@@ -2,8 +2,8 @@
 // Снег сам по себе не осыпается: только если повернуть телефон, нажать на него или (очень нескоро) подует ветер.
 (function(root){
 /* Чистая логика наклона (tests/unit.js): снег осыпается только при сильном наклоне,
-   который держится непрерывно дольше 3 секунд. Краткий наклон и тряска не считаются. */
-const TILT={side:7.5,flip:-7,holdMs:3000,keepSide:6,keepFlip:-5.5};
+   который держится непрерывно дольше 1,5 секунды. Краткий наклон и тряска не считаются. */
+const TILT={side:7.5,flip:-7,holdMs:1500,keepSide:6,keepFlip:-5.5};
 function tiltStep(st,g,now){
   const x=g&&g.x,y=g&&g.y;
   if(x==null||y==null)return{st:{since:null,dir:0},shed:false,flip:false,side:false};
@@ -71,10 +71,29 @@ function measure(){
     if(a.el!==b.el||Math.abs(a.l-b.l)>.5||Math.abs(a.t-b.t)>.5||Math.abs(a.w-b.w)>.5)return true}
   return false;
 }
+// меню, которые вылезают поверх кнопок: где меню накрыло сугроб, снег осыпается, вокруг остаётся
+const OVER='.plus-menu,#pop:not(.hide),.mm-react,.mm-msg,.mm-card';
+let over=[];
+const under=(x,y)=>over.some(q=>x>=q.l&&x<=q.r&&y>=q.t&&y<=q.b);
+function overlays(){
+  const out=[];
+  document.querySelectorAll(OVER).forEach(e=>{const r=e.getBoundingClientRect();
+    if(r.width>20&&r.height>20)out.push({l:r.left,t:r.top,r:r.right,b:r.bottom,rad:parseFloat(getComputedStyle(e).borderTopLeftRadius)||12})});
+  return out;
+}
+function sweep(){
+  for(const b of boxes){const {h,n}=b.p;
+    for(let k=0;k<n;k++){const v=h[k];if(v<=0)continue;
+      const x=b.x0+k*STEP,y=edge(b,x);
+      if(!under(x,y))continue;
+      if(v>1&&(k%2===0||Math.random()<.35))puff(x,y-rnd(0,v),0,rnd(8,46));
+      h[k]=0}
+  }
+}
 function grow(dt){
   const ms=dt*1000;
   for(const b of boxes){const {h,top,n}=b.p;
-    for(let k=0;k<n;k++){const T=top[k];if(h[k]<T)h[k]=Math.min(T,h[k]+T*.5*ms/(h[k]<T*.5?FAST:SLOW))}
+    for(let k=0;k<n;k++){if(over.length){const x=b.x0+k*STEP;if(under(x,edge(b,x)))continue}const T=top[k];if(h[k]<T)h[k]=Math.min(T,h[k]+T*.5*ms/(h[k]<T*.5?FAST:SLOW))}
   }
   drift=Math.min(1,drift+ms/SLOW);
 }
@@ -82,6 +101,7 @@ function grow(dt){
 function land(f,prevY){
   for(const b of boxes){
     const k=Math.round((f.x-b.x0)/STEP);if(k<0||k>=b.p.n)continue;
+    if(over.length&&under(f.x,edge(b,f.x)))continue;
     const top=edge(b,f.x)-b.p.h[k];
     if(prevY<=top&&f.y>top){
       for(let j=-1;j<=1;j++){const i=k+j;if(i>=0&&i<b.p.n)b.p.h[i]=Math.min(b.p.top[i],b.p.h[i]+(j?.35:.8))}
@@ -101,11 +121,18 @@ function frame(t){
   const moved=measure();                                // каждый кадр: снег едет синхронно с элементами
   if(t-last<32&&!moved&&!wind&&!loose.length)return;   // в покое 30 кадров в секунду хватает
   const dt=Math.min(.08,(t-last)/1000||.033);last=t;
+  over=overlays();
+  if(over.length)sweep();
   grow(dt);
   if(!wind){age+=dt*1000;if(age>WIND_AFTER){wind=5;blow(170,-30)}}
   else wind=Math.max(0,wind-dt);
   const gust=wind?Math.sin(Math.PI*(5-wind)/5)*260:0,dark=document.documentElement.dataset.theme!=='light';
   cx.clearRect(0,0,W,H);
+  cx.save();
+  if(over.length){                                       // под меню ничего не рисуем
+    cx.beginPath();cx.rect(0,0,W,H);
+    for(const q of over){if(cx.roundRect)cx.roundRect(q.l,q.t,q.r-q.l,q.b-q.t,q.rad);else cx.rect(q.l,q.t,q.r-q.l,q.b-q.t)}
+    cx.clip('evenodd')}
   cx.fillStyle=dark?'rgba(226,234,244,.55)':'rgba(138,166,198,.5)';
   cx.beginPath();
   for(const f of flakes){
@@ -136,6 +163,7 @@ function frame(t){
     }
   }
   if(pushed)cx.restore();
+  cx.restore();                                          // осыпающиеся комки летят поверх меню
   if(loose.length){
     cx.fillStyle=dark?'#eef3f8':'rgba(150,176,206,.85)';
     loose=loose.filter(p=>{p.vy+=260*dt;p.vx+=gust*dt*1.6;p.x+=p.vx*dt;p.y+=p.vy*dt;p.a-=dt*.55;
@@ -145,7 +173,7 @@ function frame(t){
 }
 // нажали на снег — он осыпается именно в этом месте
 function tap(e){
-  if(!cv||(e.target.closest&&e.target.closest('.sh-root,.lc-drop-root,.mm')))return;
+  if(!cv||(e.target.closest&&e.target.closest('.sh-root,.lc-drop-root,.mm,.plus-menu,#pop')))return;
   const x=e.clientX,y=e.clientY;
   for(const b of boxes){
     const k=Math.round((x-b.x0)/STEP);if(k<-2||k>b.p.n+1)continue;
@@ -189,6 +217,7 @@ document.addEventListener('visibilitychange',sync);
 const fill=()=>{let a=0,n=0;for(const b of boxes)for(let k=0;k<b.p.n;k++){a+=b.p.h[k]/b.p.top[k];n++}return n?a/n:0};
 O.winter={sync,season,state:()=>({on:!!cv,level:fill(),boxes:boxes.length,wind,tiltSince:tilt.since}),
   syncError:()=>{let m=0;for(const b of boxes){const r=b.el.getBoundingClientRect();m=Math.max(m,Math.abs(r.left-b.l),Math.abs(r.top-b.t))}return m},
+  covered:()=>{let n=0;for(const b of boxes)for(let k=0;k<b.p.n;k++){const x=b.x0+k*STEP;if(b.p.h[k]>.7&&under(x,edge(b,x)))n++}return n},
   fill:v=>{measure();for(const b of boxes)for(let k=0;k<b.p.n;k++)b.p.h[k]=b.p.top[k]*v},shake:()=>blow(60,0)};
 setTimeout(sync,900);
 setInterval(sync,3600000);

@@ -42,7 +42,8 @@ O.chatInit=root=>{
   ta=h('textarea',{rows:1,placeholder:O.tr('Message Liry…','Сообщение Лири…'),oninput:onInput,onclick:onInput,onkeyup:e=>{if(e.key.length>1)onInput()}});
   fileIn=h('input',{type:'file',multiple:true,class:'hide',accept:'image/*,application/pdf,text/*',onchange:onFiles});
   let plusMenu=null;
-  const closePlus=()=>{if(plusMenu){plusMenu.remove();plusMenu=null;document.removeEventListener('pointerdown',plusOutside,true)}};
+  const closePlus=()=>{if(plusMenu){plusMenu.remove();plusMenu=null;comp.classList.remove('plus-open');document.removeEventListener('pointerdown',plusOutside,true)}};
+  const baseBack=O.back;O.back=()=>{if(plusMenu){closePlus();return true}return baseBack?baseBack():false};
   const plusOutside=e=>{if(plusMenu&&!plusMenu.contains(e.target)&&!plusBtn.contains(e.target))closePlus()};
   const pickFiles=(accept,capture)=>{fileIn.accept=accept;if(capture)fileIn.setAttribute('capture','environment');else fileIn.removeAttribute('capture');fileIn.click()};
   const plusBtn=h('button',{class:'attach-btn',title:O.tr('Attach a file','Прикрепить файл'),onclick:()=>{
@@ -61,7 +62,7 @@ O.chatInit=root=>{
       row('sparkles',md.viz?O.tr('Visualization: on','Визуализация: включена'):O.tr('Visualization','Режим визуализации'),null,()=>O.setChatMode('viz',!md.viz)),
       row('check',O.tr('Favorites','Избранное'),null,()=>O.openFavorites()),
       O.openConnectors?row('plug',O.tr('Connectors','Коннекторы'),null,()=>O.openConnectors()):null);
-    comp.append(plusMenu);
+    comp.append(plusMenu);comp.classList.add('plus-open');
     requestAnimationFrame(()=>plusMenu&&plusMenu.classList.add('on'));
     document.addEventListener('pointerdown',plusOutside,true);
   }},O.icon('plus'));
