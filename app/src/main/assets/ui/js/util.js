@@ -18,8 +18,8 @@ const h=O.h=function(tag,props,...kids){
   for(const c of kids.flat(Infinity)){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}
   return e};
 O.esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-O.basename=p=>String(p||'').replace(/\/+$/,'').split('/').pop();
-O.dirname=p=>{p=String(p||'').replace(/\/+$/,'');const i=p.lastIndexOf('/');return i<0?'.':i===0?'/':p.slice(0,i)};
+O.basename=p=>String(p||'').replace(/[\\/]+$/,'').split(/[\\/]/).pop();
+O.dirname=p=>{p=String(p||'').replace(/[\\/]+$/,'');const i=Math.max(p.lastIndexOf('/'),p.lastIndexOf('\\'));return i<0?'.':i===0&&p[0]==='/'?'/':p.slice(0,i)};
 O.ext=p=>{const b=O.basename(p).toLowerCase();const i=b.lastIndexOf('.');return i>0?b.slice(i+1):(i===0?b.slice(1):'')};
 O.ago=ts=>{if(!ts)return'';const s=Math.max(0,(Date.now()-ts)/1000);if(s<60)return'сейчас';if(s<3600)return Math.floor(s/60)+' мин';if(s<86400)return Math.floor(s/3600)+' ч';if(s<604800)return Math.floor(s/86400)+' д';return new Date(ts).toLocaleDateString()};
 O.fmtK=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+'k':String(n||0);

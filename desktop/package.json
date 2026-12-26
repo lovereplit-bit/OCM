@@ -1,0 +1,32 @@
+{
+  "name": "liry-code",
+  "productName": "Liry Code",
+  "version": "2.5.0",
+  "description": "Liry Code для ПК: чат с ИИ-агентом, файлы, терминал, голос и локальные модели",
+  "author": "LiryCode",
+  "license": "MIT",
+  "main": "main/index.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "dist": "electron-builder --win portable nsis"
+  },
+  "dependencies": {
+    "mpg123-decoder": "1.0.3",
+    "sherpa-onnx-node": "1.12.14",
+    "ws": "8.23.4"
+  },
+  "overrides": {
+    "sherpa-onnx-win-x64": "1.12.14",
+    "sherpa-onnx-win-ia32": "1.12.14",
+    "sherpa-onnx-linux-x64": "1.12.14",
+    "sherpa-onnx-linux-arm64": "1.12.14",
+    "sherpa-onnx-darwin-x64": "1.12.14",
+    "sherpa-onnx-darwin-arm64": "1.12.14"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

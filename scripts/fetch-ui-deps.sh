@@ -6,6 +6,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UI="$ROOT/app/src/main/assets/ui"
 V="$UI/vendor"; IC="$UI/icons/files"
+# Windows runners ship `python` without the `python3` alias; Android CI keeps python3
+PY="${PYTHON:-python3}"
 mkdir -p "$V" "$IC"
 W="$(mktemp -d)"; cd "$W"
 
@@ -24,17 +26,17 @@ echo "== file icons from opencode =="
 TAG="$(grep '^opencode_core=' "$ROOT/runtime-info.txt" | cut -d= -f2)"
 AUTH=(); [ -n "${GH_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GH_TOKEN")
 if curl -fsSL "${AUTH[@]}" "https://api.github.com/repos/anomalyco/opencode/contents/packages/ui/src/assets/icons/file-types?ref=$TAG" -o list.json; then
-  python3 - <<'PY' > urls.txt
+  "$PY" - <<'PY' > urls.txt
 import json
 for e in json.load(open("list.json")):
     if e.get("name", "").endswith(".svg") and e.get("download_url"):
         print(e["download_url"])
 PY
-  (cd "$IC" && xargs -P 16 -n 1 curl -fsSLO < "$W/urls.txt") || echo "warning: some icons failed to download"
+  (cd "$IC" && tr -d '\r' < "$W/urls.txt" | xargs -P 16 -n 1 curl -fsSLO) || echo "warning: some icons failed to download"
 else
   echo "warning: could not list icons at $TAG, the app will use generic file icons"
 fi
-python3 - "$IC" <<'PY' > "$IC/index.json"
+"$PY" - "$IC" <<'PY' > "$IC/index.json"
 import json, os, sys
 print(json.dumps(sorted(f[:-4] for f in os.listdir(sys.argv[1]) if f.endswith(".svg"))))
 PY

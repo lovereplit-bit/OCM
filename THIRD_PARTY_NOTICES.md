@@ -12,3 +12,10 @@ Liry Code включает и использует следующие проек
 | Onest, JetBrains Mono | SIL OFL 1.1 | `assets/ui/fonts` |
 | Логотипы моделей (lobe-icons) | MIT | `assets/ui/brands` |
 | Ubuntu Base | свободные лицензии пакетов | окружение приложения |
+| Electron | MIT, © GitHub и участники (пакетная сборка содержит Chromium и Node.js со своими лицензиями: `chrome://credits`) | `desktop/` (ПК-версия) |
+| sherpa-onnx-node и нативные сборки | Apache-2.0, © k2-fsa | `desktop/` (ПК-версия) |
+| ws | MIT, © Einar Otto Stangvik и участники | `desktop/` (ПК-версия) |
+| mpg123-decoder | LGPL-2.1 (WASM-сборка mpg123), © mpg123 authors | `desktop/` (ПК-версия) |
+| llama.cpp | MIT, © ggml и участники | скачивается по требованию (ПК-версия) |
+| stable-diffusion.cpp | AGPL-3.0, © leejet и участники, сборка по требованию | `desktop/` CI (ПК-версия) |
+| whisper-tiny (OpenAI) | MIT | скачивается по требованию (ПК-версия, голосовой ввод en) |
