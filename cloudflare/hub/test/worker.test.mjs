@@ -56,32 +56,50 @@ test('если все ключи провайдера исчерпаны, мод
   assert.deepEqual((await (await req(env, '/v1/models', { token: USER })).json()).data, []);
 });
 
-test('проверка раз в 5 минут: модель без ответа скрывается сразу, потом возвращается', async t => {
+const BASE = 'https://api.example.com/v1';
+const addCustom = async (env, model, keys = 'k1') => {
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'custom', base: BASE, keys } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'custom', base: BASE, model }] } });
+};
+const count = async env => (await (await req(env, '/v1/models', { token: USER })).json()).data.length;
+
+test('свой API: без ответа скрывается сразу, причина видна админу, потом возвращается', async t => {
   const env = makeEnv(); let healthy = false;
-  t.mock.method(globalThis, 'fetch', async () => healthy ? ok() : new Response('boom', { status: 500 }));
-  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'k1,k2' } });
-  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'small' }] } });
-  const visible = async () => (await (await req(env, '/v1/models', { token: USER })).json()).data.length;
-  assert.equal(await visible(), 1);
+  t.mock.method(globalThis, 'fetch', async () => healthy ? ok() : new Response('{"error":{"message":"model overloaded"}}', { status: 500 }));
+  await addCustom(env, 'small', 'k1,k2');
+  assert.equal(await count(env), 1);
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   await req(env, '/admin/probe', { method: 'POST' });
-  assert.equal(await visible(), 0, 'после неудачной проверки модель скрыта');
+  assert.equal(await count(env), 0, 'после неудачной проверки модель скрыта');
+  assert.match((await (await req(env, '/admin/state')).json()).models[0].note, /HTTP 500: model overloaded/);
   healthy = true;
-  t.mock.timers.tick(6 * 60e3);
+  t.mock.timers.tick(5 * 60e3);
   await req(env, '/admin/probe', { method: 'POST' });
-  assert.equal(await visible(), 1, 'после ответа модель снова видна');
+  assert.equal(await count(env), 1, 'после ответа модель снова видна');
+  assert.equal((await (await req(env, '/admin/state')).json()).models[0].note, '');
+});
+
+test('известные провайдеры не получают тестовых запросов', async t => {
+  const env = makeEnv(); let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return ok(); });
+  for (const provider of ['openrouter', 'groq', 'mistral']) await req(env, '/admin/keys', { method: 'POST', body: { provider, keys: 'k-' + provider } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: ['openrouter', 'groq', 'mistral'].map(provider => ({ provider, model: 'm' })) } });
+  const r = await (await req(env, '/admin/probe', { method: 'POST' })).json();
+  await worker.scheduled({}, env, { waitUntil: p => p });
+  assert.deepEqual([r.due, calls], [0, 0]);
+  assert.equal(await count(env), 3);
 });
 
 test('проверка: молчит дольше 10 секунд — скрыта', async t => {
   const env = makeEnv();
   t.mock.method(globalThis, 'fetch', async (url, init) => new Promise((res, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted')))));
-  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'k1' } });
-  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'slow' }] } });
+  await addCustom(env, 'slow');
   const t0 = Date.now();
   await req(env, '/admin/probe', { method: 'POST' });
   const took = Date.now() - t0;
   assert.ok(took >= 9500 && took < 13000, 'ждали ' + took);
-  assert.equal((await (await req(env, '/v1/models', { token: USER })).json()).data.length, 0);
+  assert.equal(await count(env), 0);
+  assert.equal((await (await req(env, '/admin/state')).json()).models[0].note, 'не ответила за 10 секунд');
 });
 
 test('лента: читать может любой, писать только админ', async () => {
