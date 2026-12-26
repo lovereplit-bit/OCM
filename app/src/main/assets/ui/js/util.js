@@ -48,7 +48,10 @@ O.stripJsonc=t=>{let o='',i=0,s=false;while(i<t.length){const c=t[i],n=t[i+1];
 O.parseJsonc=t=>JSON.parse(O.stripJsonc(t));
 
 // toast
-let tt;O.toast=(m,ms)=>{let e=O.$('#toast');if(!e){e=h('div',{id:'toast'});document.body.append(e)}e.textContent=m;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',ms||2600)};
+let tt,th;O.toast=(m,ms)=>{let e=O.$('#toast');if(!e){e=h('div',{id:'toast',role:'status'});document.body.append(e)}
+  e.textContent=m;e.style.display='block';clearTimeout(tt);clearTimeout(th);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>e.classList.add('on')));
+  tt=setTimeout(()=>{e.classList.remove('on');th=setTimeout(()=>{if(!e.classList.contains('on'))e.style.display='none'},220)},ms||2600)};
 
 // sheets
 const stack=[];O.sheets=stack;

@@ -403,7 +403,9 @@ O.pickDefaults=()=>{
   if(!m&&ag&&ag.model&&ok(ag.model))m=ag.model;
   if(!m&&typeof S.cfg.model==='string'&&S.cfg.model.includes('/')){const[i,...r]=S.cfg.model.split('/');const c={providerID:i,modelID:r.join('/')};if(ok(c))m=c}
   if(!m){
-    const all=O.allModels().filter(x=>!O.modelOnline||O.modelOnline(x));
+    // картиночная модель никогда не подставляется сама: только явный выбор пользователя выше
+    const isImg=x=>O.imggen&&O.imggen.isImageEntry?O.imggen.isImageEntry(x):/(^|\/)liry-photo$/.test(x.mid||'');
+    const all=O.allModels().filter(x=>(!O.modelOnline||O.modelOnline(x))&&!isImg(x));
     const onlyFree=O.store.get('onlyFreeModels',true);
     let d=null;
     if(onlyFree){

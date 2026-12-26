@@ -31,6 +31,8 @@ const oneLine=t=>{
   if(!s)return '';
   return /^masterpiece/i.test(s)?s:QUALITY+', '+s};
 const wrapPlain=text=>QUALITY+', '+String(text).replace(/\s+/g,' ').trim();
+const hasCyrillic=t=>/[\u0400-\u04FF]/.test(String(t||''));
+const acceptPrompt=t=>{const out=oneLine(t);return out&&!hasCyrillic(out)?out:''};
 function parseImages(data){
   const out=[];
   const add=x=>{if(!x)return;
@@ -42,7 +44,11 @@ function parseImages(data){
     (Array.isArray(data.images)?data.images:[]).forEach(add);
     if(data.url)add(data.url);if(data.image)add(data.image)}
   return out}
-const pure={isImageDef,lightVariant,isZenTextFree,parseSize,expectedMs,prepPct,genPct,oneLine,wrapPlain,parseImages};
+const isLiryPhoto=x=>/(^|\/)liry-photo$/.test(String((x&&(x.mid||x.id||x.modelID))||x||''));
+const isImageEntry=x=>!!x&&(isImageDef(x.m||x)||isLiryPhoto(x));
+const PROMO_MS=3*864e5;
+const promoActive=(startedAt,now)=>!!startedAt&&now-startedAt<PROMO_MS;
+const pure={isImageDef,lightVariant,isZenTextFree,parseSize,expectedMs,prepPct,genPct,oneLine,wrapPlain,parseImages,isLiryPhoto,isImageEntry,promoActive,PROMO_MS,hasCyrillic,acceptPrompt};
 if(typeof module!=='undefined'&&module.exports){module.exports=pure;return}
 
 const O=root.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
@@ -72,30 +78,36 @@ function credentials(pid,t){
   return{base,headers}}
 
 // ---------- подготовка запроса бесплатной моделью Zen ----------
-const SYSTEM='You write prompts for an image generator. Translate the user phrase into English and turn it into one line of comma-separated tags: subject and scene, style, composition, lighting, details. Start with: '+QUALITY+'. Keep the meaning of the phrase and add nothing of your own. Reply with the finished prompt only, one line, no explanations. Never call tools.';
+const SYSTEM='You write prompts for an image generator. Output English only: always translate Russian (or any other language) into English, never reply in Russian. Translate the user phrase into English and turn it into one line of comma-separated tags: subject and scene, style, composition, lighting, details. Start with: '+QUALITY+'. Keep the meaning of the phrase and add nothing of your own. Reply with the finished prompt only, one line, no explanations. Never call tools.';
 const TOOLS_OFF={'*':false,bash:false,edit:false,write:false,read:false,grep:false,glob:false,list:false,task:false,webfetch:false,websearch:false,todowrite:false,todoread:false,skill:false,question:false,apply_patch:false,lsp:false};
 const zenPool=()=>{const p=S.providers.find(x=>x.id==='opencode');
   return Object.entries((p&&p.models)||{}).filter(([k,m])=>isZenTextFree(k,m)&&(!O.modelOnline||O.modelOnline({pid:'opencode',mid:m.id||k}))).map(([k,m])=>({id:m.id||k,m}))};
 const textOf=msg=>((msg&&msg.parts)||[]).filter(p=>p.type==='text'&&!p.synthetic).map(p=>p.text||'').join('\n');
 async function rewrite(phrase){
-  const pool=zenPool();if(!pool.length)return wrapPlain(phrase);
-  const pick=pool[Math.floor(Math.random()*pool.length)],variant=lightVariant(pick.m);
-  let sid=null,failed=false;
-  try{
-    const ses=await api('POST','/session',{title:'OCM: запрос картинки'},{timeout:8000});
-    sid=ses&&ses.id;if(!sid)throw new Error('no session');
-    if(O.hidden)O.hidden.add(sid);
-    const body={agent:'build',model:{providerID:'opencode',modelID:pick.id},system:SYSTEM,tools:TOOLS_OFF,parts:[{type:'text',text:phrase}]};
-    if(variant)body.variant=variant;
-    const resp=await api('POST','/session/'+sid+'/message',body,{timeout:20000});
-    if(resp&&resp.info&&resp.info.error)throw new Error('model error');
-    let text=textOf(resp);
-    if(!text){const arr=await api('GET','/session/'+sid+'/message',null,{timeout:8000});
-      text=(Array.isArray(arr)?arr:[]).filter(m=>m.info&&m.info.role==='assistant').map(textOf).join('\n')}
-    const out=oneLine(text);if(!out)throw new Error('empty');
-    return out;
-  }catch(_){failed=true;return wrapPlain(phrase)}
-  finally{if(sid)drop(sid,failed)}
+  const pool=zenPool().sort(()=>Math.random()-.5);
+  const attempts=Math.min(3,pool.length);
+  for(let i=0;i<attempts;i++){
+    const pick=pool[i],variant=lightVariant(pick.m);
+    let sid=null,failed=false;
+    try{
+      const ses=await api('POST','/session',{title:'OCM: запрос картинки'},{timeout:8000});
+      sid=ses&&ses.id;if(!sid)throw new Error('no session');
+      if(O.hidden)O.hidden.add(sid);
+      const body={agent:'build',model:{providerID:'opencode',modelID:pick.id},system:SYSTEM,tools:TOOLS_OFF,parts:[{type:'text',text:phrase}]};
+      if(variant)body.variant=variant;
+      const resp=await api('POST','/session/'+sid+'/message',body,{timeout:20000});
+      if(resp&&resp.info&&resp.info.error)throw new Error('model error');
+      let text=textOf(resp);
+      if(!text){const arr=await api('GET','/session/'+sid+'/message',null,{timeout:8000});
+        text=(Array.isArray(arr)?arr:[]).filter(m=>m.info&&m.info.role==='assistant').map(textOf).join('\n')}
+      const out=acceptPrompt(text);
+      if(out)return out;
+      failed=true;   // кириллица или пусто: пробуем другую бесплатную модель
+    }catch(_){failed=true}
+    finally{if(sid)drop(sid,failed)}
+  }
+  if(!hasCyrillic(phrase))return wrapPlain(phrase);
+  throw new Error(O.tr('Could not translate the prompt into English. Tap Retry.','Не удалось перевести промпт на английский. Нажмите «Повторить».'));
 }
 async function drop(sid,failed){
   if(failed)try{await api('POST','/session/'+sid+'/abort',{},{timeout:5000})}catch(_){}
@@ -107,7 +119,7 @@ const list=sid=>{let a=items.get(sid);if(!a){a=[];items.set(sid,a)}return a};
 function msgsOf(it){
   let v=views.get(it.id);
   if(!v){const at=it.created;
-    v=[{info:{id:it.id,sessionID:it.sid,role:'user',img:true,time:{created:at}},parts:[{id:'prt_u'+it.id,type:'text',text:it.text}]},
+    v=[{info:{id:it.id,sessionID:it.sid,role:'user',img:true,time:{created:at}},parts:[{id:'prt_u'+it.id,type:'text',text:it.text},...(it.images||[]).map((im,i)=>({id:'prt_s'+i+it.id,type:'file',mime:im.mime,filename:im.filename,url:im.url}))]},
        {info:{id:it.aid,sessionID:it.sid,role:'assistant',img:true,time:{created:at,completed:at}},parts:[{id:'prt_i'+it.aid,type:'imagegen',item:it}]}];
     views.set(it.id,v)}
   return v}
@@ -221,7 +233,7 @@ async function run(it){
     advance(it,Date.now());
     Object.assign(it,{phase:'gen',tGen:Date.now(),base:it.pct,prompt});changed(it);
     const r=await O.extFetch(cred.base+'/images/generations',{method:'POST',headers:cred.headers,timeout:180000,
-      body:{model:t.apiId,prompt,n:1,size:it.w+'x'+it.h}});
+      body:Object.assign({model:t.apiId,prompt,n:1,size:it.w+'x'+it.h},it.images&&it.images.length?{images:it.images.map(x=>x.url)}:{})});
     if(!r.ok){const d=r.data,m=d&&d.error&&(d.error.message||d.error);
       throw new Error((typeof m==='string'&&m)||(d&&d.message)||('HTTP '+r.status))}
     const src=parseImages(r.data)[0];
@@ -237,15 +249,16 @@ async function run(it){
   changed(it);tick();
   if(O.markSessionUnread)O.markSessionUnread(it.sid,it.aid);
 }
-function start(sid,text,model){
+function start(sid,text,model,photos=[]){
   const t=target(model.providerID,model.modelID);
   const id=O.mid(),aid=O.mid();
-  const it={id,aid,sid,text,pid:model.providerID,mid:model.modelID,name:t.name,w:t.w,h:t.h,eta:expectedMs(t.w,t.h,t.steps),created:Date.now(),phase:'prep',t0:Date.now(),pct:0};
+  const images=(photos||[]).slice(0,2).map(a=>({mime:a.mime||'image/png',filename:a.filename||'photo',url:a.url}));
+  const it={id,aid,sid,text,images,pid:model.providerID,mid:model.modelID,name:t.name,w:t.w,h:t.h,eta:Math.round(expectedMs(t.w,t.h,t.steps)*(images.length?1.6:1)),created:Date.now(),phase:'prep',t0:Date.now(),pct:0};
   list(sid).push(it);
   bus.emit('msg',sid,msgsOf(it)[0]);
   run(it);
   return it}
 
-O.imggen={isSelected:()=>!!(S.model&&target(S.model.providerID,S.model.modelID)),start,fill,
+O.imggen={isLiryPhoto,isImageEntry,promoActive,isSelected:()=>!!(S.model&&target(S.model.providerID,S.model.modelID)),start,fill,
   items:sid=>list(sid),ticking:()=>!!ticker};
 })(typeof window!=='undefined'?window:globalThis);
