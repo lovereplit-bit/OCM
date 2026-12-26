@@ -24,16 +24,13 @@ files:
   - package.json
 win:
   target:
-    - portable
-    - nsis
+    - target: portable
+      artifactName: liry-code-pc-portable-${version}.${ext}
+    - target: nsis
+      artifactName: liry-code-pc-setup-${version}.${ext}
   icon: build/icon.png
 nsis:
   oneClick: true
   perMachine: false
   deleteAppDataOnUninstall: false
   shortcutName: Liry Code
-  artifactName: liry-code-pc-setup-${version}.${ext}
-portable:
-  # portable-сборка тоже хранит данные в %APPDATA% — как обычная установка
-  unpackDirNameSuffix: liry
-  artifactName: liry-code-pc-portable-${version}.${ext}
