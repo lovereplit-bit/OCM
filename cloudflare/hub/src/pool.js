@@ -99,7 +99,7 @@ export function explain(state, group, model, now) {
 const DAY_RE = /per[\s_-]?day|daily|\bRPD\b|\bTPD\b|requests? per day|tokens? per day/i;
 const MIN_RE = /per[\s_-]?(minute|second|hour)|\bRPM\b|\bTPM\b|rate[\s_-]?limit/i;
 const QUOTA_RE = /insufficient[_\s]?quota|exceeded your current quota|out of (credits|quota)|credits? (exhausted|depleted)|billing|quota (exhausted|exceeded)|payment required/i;
-/** UTIM: владелец велел не проверять его раз в 5 минут, а при ошибке квоты выключать ключ ровно на сутки. */
+/** UTIM: проверяется как остальные свои API, а при ошибке квоты ключ выключается ровно на сутки. */
 export const utimBase = base => { try { return new URL(cleanBase(base)).hostname === 'api.utim.dev'; } catch { return false; } };
 const UTIM_QUOTA_RE = /insufficient[_\s]?(quota|balance|funds|credits?)|exceeded your current quota|out of (credits|quota)|credits? (exhausted|depleted|balance)|billing|quota (exhausted|exceeded)|payment required|balance (is )?(zero|insufficient|low|empty)|no (credits|balance)|top[_\s-]?up|recharge|monthly credits|free credits/i;
 
@@ -264,8 +264,8 @@ export function groupUsable(state, group) {
 }
 /** Тестовые запросы получают только свои API: у известных провайдеров они зря съедали бы бесплатную квоту. */
 export const probed = provider => !!PROVIDERS[provider]?.custom;
-/** Картиночные модели и UTIM не проверяем вообще: владелец уверен в них, а проверка только прятала бы модели. */
-export const answering = m => modelKind(m.model, m.kind) === 'image' || utimBase(m.base) || !probed(m.provider) || m.fails < 2;
+/** Картиночные модели не проверяем вообще: владелец уверен в своём генераторе, а проверка только прятала бы модель при сне хостинга. */
+export const answering = m => modelKind(m.model, m.kind) === 'image' || !probed(m.provider) || m.fails < 2;
 /** Модель видна пользователям: включена, у группы есть живые ключи, а свой API ещё и отвечает на проверки. */
 export function visible(state, m, now = Date.now()) {
   return m.enabled && answering(m) && Object.values(state.keys).some(k => {
@@ -284,7 +284,7 @@ const SLACK = 30e3;
 /** Какие модели своих API пора проверить (самые давние первыми). Живой успешный запрос считается проверкой. */
 export function dueProbes(state, now, limit = 30) {
   return Object.values(state.models)
-    .filter(m => probed(m.provider) && modelKind(m.model, m.kind) !== 'image' && !utimBase(m.base) && m.enabled && groupUsable(state, m.group) && Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) - SLACK <= now)
+    .filter(m => probed(m.provider) && modelKind(m.model, m.kind) !== 'image' && m.enabled && groupUsable(state, m.group) && Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) - SLACK <= now)
     .sort((a, b) => a.checked - b.checked).slice(0, limit);
 }
 export function applyProbe(state, id, ok, now, { ms = 0, note = '' } = {}) {
