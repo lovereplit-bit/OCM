@@ -19,6 +19,7 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
    }
    base.push({id:pid,name:pdef.name||pid,source:'config',env:[],options:pdef.options||{},models});
   }
+  if(window.__zenModels)base[0].models=window.__zenModels;
   return{providers:base,default:{opencode:'big-pickle'}};
  }
  if(p==='/experimental/console/orgs')return window.__orgs!==undefined?window.__orgs:{orgs:[{accountEmail:'dev@example.com',orgName:'Org',active:true}]};
@@ -34,7 +35,10 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
  if(p==='/session/status')return window.__sessionStatus||{};
  if(method==='DELETE'&&/^\/session\/[^/]+$/.test(p)){const id=p.split('/')[2];srv.sessions=srv.sessions.filter(s=>s.id!==id);delete srv.msgs[id];return true}
  if(method==='POST'&&/^\/session\/[^/]+\/message$/.test(p)){
-  const sid=p.split('/')[2];
+  const sid=p.split('/')[2],own=srv.sessions.find(x=>x.id===sid);
+  if(own&&own.title==='OCM: запрос картинки'){(srv.rewrites=srv.rewrites||[]).push(parsedBody);
+   if(window.__zenFail)return{info:{role:'assistant',error:{name:'APIError',data:{message:'Service Unavailable'}}},parts:[]};
+   return{info:{role:'assistant'},parts:[{type:'text',text:window.__zenReply!=null?window.__zenReply:'"masterpiece, best quality, detailed, mountain lake, morning fog, pine forest, soft light, wide shot"'}]}}
   const svg=window.__iconSvg||'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.7" opacity=".4"/><path fill="currentColor" opacity=".55" d="M3.9 10.4a1.1 1.1 0 0 1 2.2 0v3.2a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" opacity=".8" d="M7.4 7.8a1.1 1.1 0 0 1 2.2 0v8.4a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" d="M10.9 5a1.1 1.1 0 0 1 2.2 0v14a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" opacity=".8" d="M14.4 7.8a1.1 1.1 0 0 1 2.2 0v8.4a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" opacity=".55" d="M17.9 10.4a1.1 1.1 0 0 1 2.2 0v3.2a1.1 1.1 0 0 1-2.2 0z"/></svg>';
   const info={id:'msg_icon_'+sid,sessionID:sid,role:'assistant',providerID:parsedBody&&parsedBody.model&&parsedBody.model.providerID,modelID:parsedBody&&parsedBody.model&&parsedBody.model.modelID,time:{created:Date.now(),completed:Date.now()}};
   const parts=[{id:'prt_icon_'+sid,sessionID:sid,messageID:info.id,type:'text',text:svg}];
@@ -79,7 +83,10 @@ window.OC={
  resetInstall(){window.__resetInstall=1;OCEvent('install',{pct:30});setTimeout(()=>OCEvent('install',{done:true}),20)},
  start(){setTimeout(()=>OCEvent('ready',{}),10)},restartServer(){window.__restarted=1},resetConfig(){window.__resetConfig=1},minimize(){},grant(k){window.__granted=k},setFlag(k,v){(window.__flags=window.__flags||{})[k]=v},testSound(){},notify(k,t,m){(window.__notified=window.__notified||[]).push([k,t,m])},setVoiceChatActive(v){window.__voiceChatActive=!!v},
  http(id,m,p,b){const delay=(window.__httpDelayFor&&window.__httpDelayFor(m,p))||4;setTimeout(()=>{try{OCEvent('http',{id,status:200,ct:'application/json',body:JSON.stringify(route(m,p,b))})}catch(e){OCEvent('http',{id,status:500,ct:'text/plain',body:String(e)})}},delay)},
- extHttp(id,m,u,h,b){const hfm=/^https:\/\/huggingface\.co\/api\/models(.*)$/.exec(u);
+ extHttp(id,m,u,h,b){
+  if(/\/images\/generations$/.test(u)){(window.__imgReqs=window.__imgReqs||[]).push({m,u,h:JSON.parse(h),b:JSON.parse(b)});
+   window.__imgAnswer=(status,data)=>OCEvent('exthttp',{id,ok:status<300,status,ct:'application/json',body:JSON.stringify(data)});return}
+  const hfm=/^https:\/\/huggingface\.co\/api\/models(.*)$/.exec(u);
   if(hfm){const sha='a'.repeat(64);const out=/^\/author\/image-ckpt\/tree\/main$/.test(hfm[1])?[{type:'file',path:'art_v1.safetensors',size:2000*1048576,lfs:{oid:sha,size:2000*1048576}},{type:'file',path:'art.vae.safetensors',size:300*1048576,lfs:{oid:sha,size:300*1048576}}]
      :/^\/author\/[^\/?]+$/.test(hfm[1])?{tags:[]}
      :/\/tree\/main$/.test(hfm[1])

@@ -241,4 +241,33 @@ ok('voiceText: speechText drops code, urls, emoji, tables', () => {
   assert(out.includes('ссылка') && out.includes('Готово'), out);
 });
 
+// image generation: detection, Zen pool, variant, progress curve, prompt cleanup
+const G = require(path.join(UI, 'imggen.js'));
+ok('image model is found by config, not by name', () => {
+  assert(G.isImageDef({ kind: 'image' }));
+  assert(G.isImageDef({ modalities: { output: ['image'] } }));
+  assert(G.isImageDef({ capabilities: { output: { image: true } } }));
+  assert(!G.isImageDef({ id: 'super-image-xl', modalities: { input: ['image'], output: ['text'] } }));
+});
+ok('Zen pool: free text models only, lightest variant', () => {
+  const free = { cost: { input: 0, output: 0 } };
+  assert(G.isZenTextFree('a', free));
+  assert(!G.isZenTextFree('a', { cost: { input: 1, output: 1 } }));
+  for (const id of ['x-embedding', 'x-tts', 'whisper', 'x-image']) assert(!G.isZenTextFree(id, free), id);
+  assert.strictEqual(G.lightVariant({ variants: { high: {}, low: {}, minimal: {} } }), 'minimal');
+  assert.strictEqual(G.lightVariant({}), null);
+});
+ok('progress grows, stays under 95, eta is 30-55 s', () => {
+  let prev = G.genPct(0, 35000, 9);
+  for (let t = 500; t < 600000; t += 500) { const v = G.genPct(t, 35000, 9); assert(v >= prev && v <= 95); prev = v; }
+  assert(G.prepPct(1e7) <= 10);
+  assert.strictEqual(G.expectedMs(128, 128, 0), 30000);
+  assert.strictEqual(G.expectedMs(2048, 2048, 50), 55000);
+  assert.deepStrictEqual(G.parseSize(undefined), [512, 768]);
+});
+ok('prompt is one line with quality tags', () => {
+  assert.strictEqual(G.oneLine('<think>hm</think>\nPrompt: "a cat,\n soft light"'), 'masterpiece, best quality, detailed, a cat, soft light');
+  assert.strictEqual(G.oneLine('  '), '');
+});
+
 console.log(n + ' checks passed');
