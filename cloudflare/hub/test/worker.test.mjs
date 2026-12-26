@@ -181,3 +181,56 @@ test('причина отказа не раскрывает ключи', async t
   assert.equal(r.status, 403);
   assert.ok(!text.includes('abcdefghijklmnop'), text);
 });
+
+test('картиночная модель: без probe, proxy /images/generations, kind в списке', async t => {
+  const env = makeEnv(), calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push(url);
+    if (url.endsWith('/models')) return Response.json({ data: [{ id: 'nsfw-high' }, { id: 'nsfw-low' }] });
+    if (url.endsWith('/images/generations')) {
+      const b = JSON.parse(init.body);
+      assert.equal(b.model, 'nsfw-low'); assert.equal(b.size, '384x512');
+      return Response.json({ data: [{ b64_json: 'aGVsbG8=' }] });
+    }
+    return new Response('chat must not be called for image models', { status: 500 });
+  });
+  // адрес без https и с хвостом /models нормализуется
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'custom', base: 'img.example.com/v1/models', keys: 'img-key' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [
+    { provider: 'custom', base: 'https://img.example.com/v1', model: 'nsfw-high' },
+    { provider: 'custom', base: 'https://img.example.com/v1', model: 'nsfw-low', kind: 'image' }] } });
+  const list = await (await req(env, '/v1/models', { token: USER })).json();
+  assert.deepEqual(list.data.map(m => m.kind), ['image', 'image']);
+  await req(env, '/admin/probe', { method: 'POST' });
+  assert.equal(calls.length, 0, 'картиночные модели вообще не проверяются: ' + calls);
+  assert.equal(await count(env), 2, 'модели видны без проверки');
+  const id = list.data.find(m => m.id.endsWith('nsfw-low')).id;
+  const r = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'cat' } });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).data[0].b64_json, 'aGVsbG8=');
+  const chatR = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: id, messages: [] } });
+  assert.equal(chatR.status, 400, 'chat для картиночной модели отклоняется честно');
+});
+
+test('картиночная модель не проверяется и не прячется, даже если хостинг спит', async t => {
+  const env = makeEnv(); let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return new Response('not found', { status: 404 }); });
+  await addCustom(env, 'liry-photo');
+  const probe = await (await req(env, '/admin/probe', { method: 'POST' })).json();
+  assert.equal(probe.checked, 0);
+  assert.equal(calls, 0, 'ни одного проверочного запроса к генератору');
+  assert.equal(await count(env), 1, 'модель остаётся в бесплатном списке');
+  const st = await (await req(env, '/admin/state')).json();
+  assert.equal(st.models[0].kind, 'image');
+  assert.equal(st.models[0].available, true);
+});
+
+test('discover/ping своим API: сохранённый ключ, пустой список не маскируется', async t => {
+  const env = makeEnv();
+  t.mock.method(globalThis, 'fetch', async () => new Response('not found', { status: 404 }));
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'custom', base: BASE, keys: 'saved' } });
+  const d = await (await req(env, '/admin/discover', { method: 'POST', body: { provider: 'custom', base: '' } })).json();
+  assert.equal(d.base, BASE); assert.deepEqual(d.models, []); assert.match(d.message, /вручную/);
+  const p = await (await req(env, '/admin/ping', { method: 'POST', body: { base: '', key: '' } })).json();
+  assert.equal(p.base, BASE); assert.equal(p.status, 404);
+});
