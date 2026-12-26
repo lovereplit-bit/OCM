@@ -68,7 +68,7 @@
   });
 
   // ---- микрофон: общий поток для распознавания и barge-in ----
-  let stream=null,node=null,workletReady=false,captureWant=0;
+  let stream=null,asrOn=false,bargeOn=false;
 
   const WORKLET=[
     'class Capture extends AudioWorkletProcessor{',
@@ -98,9 +98,17 @@
     'registerProcessor("liry-capture",Capture);',
   ].join('\n');
 
-  async function startCapture(){
-    captureWant++;
-    if(stream)return;
+  async function syncCapture(){
+    if((asrOn||bargeOn)&&stream)return;
+    if(!(asrOn||bargeOn)){
+      if(stream){
+        try{node&&node.disconnect()}catch(e){}
+        node=null;
+        stream.getTracks().forEach(t=>{try{t.stop()}catch(e){}});
+        stream=null;
+      }
+      return;
+    }
     try{
       const c=ac();
       if(!c)return;
@@ -109,7 +117,6 @@
       const url=URL.createObjectURL(blob);
       await c.audioWorklet.addModule(url);
       URL.revokeObjectURL(url);
-      workletReady=true;
       node=new AudioWorkletNode(c,'liry-capture');
       node.port.onmessage=(e)=>{
         const buf=new Uint8Array(e.data);
@@ -121,20 +128,13 @@
       source.connect(node);
       // node сам никуда не подключен: захват идёт, в колонки ничего не попадает
     }catch(e){
-      stream=null;
+      if(stream){stream.getTracks().forEach(t=>{try{t.stop()}catch(e2){}});stream=null}
       window.OCEvent&&OCEvent('voice_error',{message:'Нет доступа к микрофону'});
     }
   }
-  function stopCapture(){
-    captureWant=Math.max(0,captureWant-1);
-    if(captureWant>0)return;
-    try{node&&node.disconnect()}catch(e){}
-    node=null;
-    if(stream){stream.getTracks().forEach(t=>{try{t.stop()}catch(e){}});stream=null}
-  }
 
-  D.on('voice_capture_start',()=>{startCapture()});
-  D.on('voice_capture_stop',()=>{stopCapture()});
-  D.on('barge_start',()=>{startCapture()});
-  D.on('barge_stop',()=>{stopCapture()});
+  D.on('voice_capture_start',()=>{asrOn=true;syncCapture()});
+  D.on('voice_capture_stop',()=>{asrOn=false;syncCapture()});
+  D.on('barge_start',()=>{bargeOn=true;syncCapture()});
+  D.on('barge_stop',()=>{bargeOn=false;syncCapture()});
 })();
