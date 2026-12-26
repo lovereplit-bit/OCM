@@ -89,10 +89,17 @@ try:
       chk(name+': ticker stopped',pg.evaluate('!OCM.imggen.ticking()'))
       pg.screenshot(path=SHOTS+'/img_%s_3_done.png'%name)
 
-      # failing Zen falls back to the wrapped phrase; generator error; retry
+      # failing Zen must not send the Russian phrase to the generator:
+      # honest error card, then Retry once Zen answers in English again
       pg.evaluate('window.__zenFail=1;window.__httpDelayFor=null')
-      send(pg,'старый маяк'); pg.wait_for_selector('.ig-card.ig-gen',timeout=8000)
-      chk(name+': fallback prompt when Zen fails',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, detailed, старый маяк')
+      nreq=pg.evaluate('__imgReqs.length')
+      send(pg,'старый маяк')
+      pg.wait_for_selector('.ig-card.ig-error .ig-retry',timeout=8000); pg.wait_for_timeout(500)
+      chk(name+': no Russian prompt sent when Zen fails',pg.evaluate('__imgReqs.length')==nreq)
+      chk(name+': translation error is honest','английский' in pg.locator('.ig-card.ig-error').inner_text())
+      pg.evaluate("window.__zenFail=0;window.__zenReply='masterpiece, best quality, detailed, an old lighthouse, evening sea, dramatic sky'")
+      pg.click('.ig-card.ig-error .ig-retry'); pg.wait_for_selector('.ig-card.ig-gen',timeout=8000)
+      chk(name+': retry sends the English prompt',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, detailed, an old lighthouse, evening sea, dramatic sky')
       pg.evaluate("__imgAnswer(503,{error:{message:'Service Unavailable'}})")
       pg.wait_for_selector('.ig-card.ig-err, .ig-card.ig-error',timeout=8000); pg.wait_for_timeout(700)
       err=pg.locator('.ig-card.ig-error')
