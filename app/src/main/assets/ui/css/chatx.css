@@ -1,8 +1,8 @@
 /* чат: эмодзи, реакции, меню сообщения, кнопки-предложения, схемы, избранное */
 .msg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .msg pre,.msg pre *{-webkit-user-select:text;user-select:text}
-html:root[data-theme] .msg img.lc-emo{display:inline-block !important;width:1.75em !important;height:1.75em !important;min-width:0;margin:0 1px !important;vertical-align:-.45em;border-radius:50% !important;background:#fff;box-shadow:0 0 0 1px var(--lc-ln) !important}
-html:root[data-theme] .msg .p-text p>img.lc-emo:only-child{width:92px !important;height:92px !important;margin:4px 0 !important;vertical-align:top;border-radius:28px !important}
+/* эмодзи — как обычный эмодзи в строке; большой размер только у стикеров (.lc-sticker) */
+html:root[data-theme] .msg img.lc-emo{display:inline-block !important;width:1.2em !important;height:1.2em !important;min-width:0;margin:0 1px !important;vertical-align:-.22em;border-radius:50% !important;background:#fff;box-shadow:0 0 0 1px var(--lc-ln) !important}
 .lc-ic{display:inline-grid;place-items:center;width:26px;height:26px;margin-right:7px;border-radius:9px;vertical-align:-7px;background:color-mix(in srgb,var(--lc-t) 9%,transparent)}
 .lc-ic .ic,.lc-ic svg{width:15px;height:15px}
 .lc-choices{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 2px}
