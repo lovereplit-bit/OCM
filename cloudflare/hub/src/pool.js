@@ -191,7 +191,7 @@ export function parseEnvKeys(env) {
 }
 function putModel(state, provider, base, model) {
   const id = modelId(provider, base, model);
-  state.models[id] ||= { id, provider, base, group: groupOf(provider, base), model, name: model, enabled: true, fails: 0, checked: 0, lastOk: 0 };
+  state.models[id] ||= { id, provider, base, group: groupOf(provider, base), model, name: model, enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' };
 }
 /** Приводит пул в соответствие с секретами: добавляет новые ключи, убирает удалённые из секретов. */
 export function syncEnv(state, env, now = Date.now()) {
@@ -237,7 +237,7 @@ export function setModels(state, list, now = Date.now()) {
     const id = modelId(m.provider, m.base || '', m.model);
     const old = state.models[id];
     next[id] = { id, provider: m.provider, base: m.base || '', group: groupOf(m.provider, m.base || ''), model: m.model,
-      name: m.name || old?.name || m.model, enabled: m.enabled !== false, fails: old?.fails || 0, checked: old?.checked || 0, lastOk: old?.lastOk || 0 };
+      name: m.name || old?.name || m.model, enabled: m.enabled !== false, fails: old?.fails || 0, checked: old?.checked || 0, lastOk: old?.lastOk || 0, ms: old?.ms || 0, note: old?.note || '' };
   }
   state.models = next;
 }
@@ -245,9 +245,12 @@ export function setModels(state, list, now = Date.now()) {
 export function groupUsable(state, group) {
   return Object.values(state.keys).some(k => k.group === group && (k.status === 'ok' || k.status === 'cooldown'));
 }
-/** Модель видна пользователям: включена, отвечает на пробы, у группы есть живые ключи. */
+/** Тестовые запросы получают только свои API: у известных провайдеров они зря съедали бы бесплатную квоту. */
+export const probed = provider => !!PROVIDERS[provider]?.custom;
+export const answering = m => !probed(m.provider) || m.fails < 2;
+/** Модель видна пользователям: включена, у группы есть живые ключи, а свой API ещё и отвечает на проверки. */
 export function visible(state, m, now = Date.now()) {
-  return m.enabled && m.fails < 2 && Object.values(state.keys).some(k => {
+  return m.enabled && answering(m) && Object.values(state.keys).some(k => {
     if (k.group !== m.group || (k.status !== 'ok' && k.status !== 'cooldown')) return false;
     const b = k.blocks?.[m.model];
     return !b || !b.until || b.kind === 'cooldown' || b.until <= now;
@@ -258,16 +261,18 @@ export function probeInterval(state, provider) {
   const o = state.settings.probeMinutes?.[provider];
   return (Number.isFinite(o) && o >= 1 ? o : PROVIDERS[provider]?.probe || 5) * MIN;
 }
-/** Какие модели пора проверить (самые давние первыми). Живой успешный запрос считается проверкой. */
+/** Запас на то, что cron приходит чуть раньше, чем прошло ровно 5 минут: иначе проверка шла бы через раз. */
+const SLACK = 30e3;
+/** Какие модели своих API пора проверить (самые давние первыми). Живой успешный запрос считается проверкой. */
 export function dueProbes(state, now, limit = 30) {
   return Object.values(state.models)
-    .filter(m => m.enabled && groupUsable(state, m.group) && Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) <= now)
+    .filter(m => probed(m.provider) && m.enabled && groupUsable(state, m.group) && Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) - SLACK <= now)
     .sort((a, b) => a.checked - b.checked).slice(0, limit);
 }
-export function applyProbe(state, id, ok, now) {
+export function applyProbe(state, id, ok, now, { ms = 0, note = '' } = {}) {
   const m = state.models[id];
   if (!m) return;
-  m.checked = now;
+  m.checked = now; m.ms = ok ? ms : 0; m.note = ok ? '' : note;
   if (ok) { m.fails = 0; m.lastOk = now; } else m.fails = Math.max(2, m.fails + 1);   // скрыта сразу, до удачной проверки
 }
 
@@ -292,7 +297,7 @@ export function publicState(state, now) {
       status: k.status, until: k.until, reason: k.reason, used: k.used, dayUsed: k.dayUsed, lastOk: k.lastOk,
       blocks: Object.entries(k.blocks || {}).filter(([, b]) => b.until > now).map(([model, b]) => ({ model, kind: b.kind, until: b.until })) })),
     models: Object.values(state.models).map(m => ({ id: m.id, provider: m.provider, base: m.base, model: m.model, name: m.name, enabled: m.enabled,
-      online: m.fails < 2, fails: m.fails, checked: m.checked, lastOk: m.lastOk, available: visible(state, m, now) })),
+      online: answering(m), fails: m.fails, checked: m.checked, lastOk: m.lastOk, ms: m.ms || 0, note: m.note || '', available: visible(state, m, now) })),
     settings: state.settings
   };
 }

@@ -223,3 +223,7 @@ html:root[data-theme] .lc-preview header .ibtn .ic{width:16px;height:16px}
 html:root[data-theme] .lc-preview iframe{display:block;width:100%;height:min(54vh,430px);border:0;border-radius:0;background:#fff}
 /* затухание над полем ввода: короткое, плотное только у самого края */
 html:root[data-theme] #composer::before{height:16px;background:linear-gradient(0deg,var(--bg) 0,color-mix(in srgb,var(--bg) 55%,transparent) 34%,transparent 100%)}
+
+/* причина отказа своего API — отдельной строкой во всю ширину */
+html:root .lcx-meta:has(>.lcx-probe){flex-wrap:wrap;row-gap:4px}
+html:root .lcx-probe{flex:1 0 100%;min-width:0;white-space:normal;overflow-wrap:anywhere}

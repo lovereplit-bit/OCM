@@ -76,9 +76,10 @@ test('три сбоя сервера подряд дают короткую па
 });
 
 test('модель скрывается после первой неудачной пробы и возвращается после успеха', () => {
-  const s = mk(1);
-  P.setModels(s, [{ provider: 'groq', model: 'llama' }]);
-  const m = s.models['groq/llama'];
+  const s = P.emptyState(), base = 'https://api.example.com/v1';
+  P.addKeys(s, 'custom', ['c1'], { base }, T0);
+  P.setModels(s, [{ provider: 'custom', base, model: 'llama' }]);
+  const m = s.models[P.modelId('custom', base, 'llama')];
   assert.ok(P.visible(s, m));
   P.applyProbe(s, m.id, false, T0); assert.ok(!P.visible(s, m));
   P.applyProbe(s, m.id, true, T0 + 2); assert.ok(P.visible(s, m));
@@ -91,14 +92,24 @@ test('модели провайдера без живых ключей не по
 });
 const DAYS = 86400e3;
 
-test('пробы: недавний успех заменяет проверку, интервал зависит от провайдера', () => {
-  const s = mk(1); P.addKeys(s, 'cohere', ['c1'], {}, T0);
-  P.setModels(s, [{ provider: 'groq', model: 'a' }, { provider: 'cohere', model: 'b' }]);
-  assert.equal(P.dueProbes(s, T0).length, 2);
-  P.applyProbe(s, 'groq/a', true, T0); P.applyProbe(s, 'cohere/b', true, T0);
-  assert.equal(P.dueProbes(s, T0 + 6 * P.MIN).map(m => m.id).join(), 'groq/a');
-  s.models['groq/a'].lastOk = T0 + 5 * P.MIN;
+test('пробы: только свои API, раз в 5 минут, живой запрос засчитывается', () => {
+  const s = mk(1), base = 'https://api.example.com/v1';
+  P.addKeys(s, 'custom', ['c1'], { base }, T0); P.addKeys(s, 'openrouter', ['o1'], {}, T0);
+  P.setModels(s, [{ provider: 'custom', base, model: 'a' }, { provider: 'openrouter', model: 'b' }, { provider: 'groq', model: 'c' }]);
+  const id = P.modelId('custom', base, 'a');
+  assert.equal(P.dueProbes(s, T0).map(m => m.id).join(), id);
+  P.applyProbe(s, id, true, T0 + 2000);
+  assert.equal(P.dueProbes(s, T0 + 3 * P.MIN).length, 0);
+  assert.equal(P.dueProbes(s, T0 + 5 * P.MIN).length, 1, 'следующий запуск cron не пропускается');
+  s.models[id].lastOk = T0 + 5 * P.MIN;
   assert.equal(P.dueProbes(s, T0 + 6 * P.MIN).length, 0, 'живой запрос засчитан как проверка');
+});
+
+test('старая неудачная проверка не прячет модели известных провайдеров', () => {
+  const s = mk(1);
+  P.setModels(s, [{ provider: 'groq', model: 'a' }]);
+  s.models['groq/a'].fails = 2;
+  assert.ok(P.visible(s, s.models['groq/a'], T0));
 });
 
 test('свои API с разными адресами — разные группы', () => {

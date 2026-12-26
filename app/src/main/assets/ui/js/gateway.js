@@ -78,10 +78,10 @@ O.openSharedApi=()=>{
     body.replaceChildren(
       h('div',{class:'lcx-card'},h('div',{class:'lcx-title'},'Состояние'),
         h('div',{class:'lcx-sub'},'Работает ключей: '+ok+' из '+total+'. Моделей у пользователей: '+shown+'.'),
-        h('div',{class:'lcx-sub'},'Каждые 5 минут сервер шлёт моделям тестовый запрос; не ответившие скрываются, ключи с лимитом ждут сброса и возвращаются сами.')),
+        h('div',{class:'lcx-sub'},'Свои API сервер проверяет раз в 5 минут; не ответившие за 10 секунд скрываются до следующей проверки. Остальных провайдеров не проверяет. Ключи с лимитом ждут сброса и возвращаются сами.')),
       h('div',{class:'settings-group'},...rows),
       h('button',{class:'btn wide',onclick:async e=>{const b=e.currentTarget;b.disabled=true;
-        try{const r=await call('/admin/probe',{method:'POST',timeout:60000});O.toast('Проверено моделей: '+r.checked+' из '+r.due);await load();sync(true)}catch(x){O.toast(x.message)}b.disabled=false}},'Проверить модели сейчас'),
+        try{const r=await call('/admin/probe',{method:'POST',timeout:60000});O.toast(r.due?'Проверено моделей: '+r.checked+' из '+r.due:'Свои API уже проверены за последние 5 минут');await load();sync(true)}catch(x){O.toast(x.message)}b.disabled=false}},'Проверить свои API'),
       h('button',{class:'btn wide',onclick:setup},'Адрес и токен'));
   }
 
@@ -111,10 +111,14 @@ O.openSharedApi=()=>{
           h('div',{class:'lcx-sub'},'Запросов всего: '+k.used+' · сегодня: '+k.dayUsed));
       }):[h('p',{class:'mut s'},'Ключей пока нет.')]));
     }
+    // как прошла последняя проверка своего API: время ответа или причина отказа
+    const ago=t=>{const min=Math.round((Date.now()-t)/60000);return min<1?'только что':min<60?min+' мин назад':fmt(t)};
+    const probeText=m=>(m.note?m.note:m.ms?'ответ за '+(m.ms/1000).toFixed(1).replace('.',',')+' с':'проверена')+' · '+ago(m.checked);
     function drawModels(){
       const mine=st.models.filter(m=>m.provider===pid);
       models.replaceChildren(...(mine.length?mine.map(m=>h('div',{class:'lcx-row lcx-line'},
-        O.brandIcon&&O.brandIcon(m.model),h('div',{class:'lcx-main'},h('div',{class:'lcx-title'},m.name),h('div',{class:'lcx-meta'},h('span',{class:'lcx-tag '+(!m.enabled?'':m.available?'ok':'err')},!m.enabled?'Выключена':m.available?'В списке':'Скрыта: нет ответа'))),
+        O.brandIcon&&O.brandIcon(m.model),h('div',{class:'lcx-main'},h('div',{class:'lcx-title'},m.name),h('div',{class:'lcx-meta'},h('span',{class:'lcx-tag '+(!m.enabled?'':m.available?'ok':'err')},!m.enabled?'Выключена':m.available?'В списке':m.online===false?'Скрыта: нет ответа':'Скрыта: нет рабочего ключа'),
+          isCustom&&m.checked?h('span',{class:'lcx-ver lcx-probe'},probeText(m)):null)),
         h('button',{class:'ibtn s',onclick:()=>save(st.models.filter(x=>x.id!==m.id))},O.icon('trash')))):[h('p',{class:'mut s'},'Модели не выбраны.')]));
     }
     const asList=arr=>arr.map(m=>({provider:m.provider,base:m.base||'',model:m.model,name:m.name,enabled:m.enabled!==false}));

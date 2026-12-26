@@ -1,6 +1,6 @@
 /**
  * Liry Code Hub — один бесплатный Cloudflare Worker:
- *   • общий API (ключи админа, ротация, квоты, проверки моделей раз в 5 минут);
+ *   • общий API (ключи админа, ротация, квоты, проверка своих API раз в 5 минут);
  *   • лента новостей.
  * Состояние лежит в Durable Objects, KV не нужен. Инструкция: ../README.md
  */
@@ -134,7 +134,7 @@ async function chat(req, env, user) {
 
 /** Модель, не ответившая на проверку за это время, убирается из списка до следующей проверки. */
 export const PROBE_MS = 10000;
-/** Проверка одной модели тестовым запросом (до 3 ключей). Возвращает true / false / null (неясно). */
+/** Проверка одной модели тестовым запросом (до 3 ключей). Возвращает { ok, ms, note } или null (неясно). */
 async function probeModel(env, id) {
   const r = await pool(env, { op: 'resolve', model: id, probe: true });
   const m = r.model; if (!m) return null;
@@ -143,6 +143,7 @@ async function probeModel(env, id) {
     const l = await pool(env, { op: 'lease', group: m.group, model: m.model, exclude: tried, user: 'probe', skipLimit: true });
     if (!l.key) return null;
     tried.push(l.key.id);
+    const t0 = Date.now();
     const ask = { model: m.model, messages: [{ role: 'user', content: 'Reply with OK' }] };
     let up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify({ ...ask, max_tokens: 16 }) }, PROBE_MS);
     let res = await toResult(up);
@@ -154,8 +155,13 @@ async function probeModel(env, id) {
     let ok = false;
     if (cls.kind === 'ok') { const j = await up.response.json().catch(() => null); up.done(); ok = !!j?.choices?.[0]; }
     await pool(env, { op: 'report', keyId: l.key.id, upstream: m.model, cls: ok || cls.kind !== 'ok' ? cls : { kind: 'transient', reason: 'empty' } });
-    if (ok) return true;
-    if (cls.kind === 'client' || cls.kind === 'transient' || cls.kind === 'ok') return false;   // проблема модели, а не ключа
+    const ms = Date.now() - t0;
+    if (ok) return { ok: true, ms };
+    if (cls.kind === 'client' || cls.kind === 'transient' || cls.kind === 'ok') {   // проблема модели, а не ключа
+      const note = res.network && ms >= PROBE_MS - 200 ? 'не ответила за ' + PROBE_MS / 1000 + ' секунд'
+        : cls.kind === 'ok' ? 'пустой ответ' : upstreamNote(res).split(l.key.secret).join('•••');
+      return { ok: false, ms, note };
+    }
   }
   return null;
 }
@@ -171,8 +177,8 @@ export async function runProbes(env, limit = 40) {          // до 50 внеш�
   // по 5 сразу: 40 моделей проверяются меньше чем за полторы минуты даже если все молчат
   for (let i = 0; i < models.length; i += 5) {
     await Promise.all(models.slice(i, i + 5).map(async id => {
-      const ok = await probeModel(env, id);
-      if (ok !== null) { await pool(env, { op: 'probeDone', id, ok }); done++; }
+      const result = await probeModel(env, id);
+      if (result) { await pool(env, { op: 'probeDone', id, ...result }); done++; }
     }));
   }
   return { due: models.length, checked: done };

@@ -54,13 +54,13 @@ export class Pool {
       }
       case 'report': {
         P.applyResult(s, q.keyId, q.cls, now, q.upstream || '');
-        if (q.cls.kind === 'ok' && q.model && s.models[q.model]) { const m = s.models[q.model]; m.lastOk = now; m.fails = 0; }
+        if (q.cls.kind === 'ok' && q.model && s.models[q.model]) { const m = s.models[q.model]; m.lastOk = now; m.fails = 0; m.note = ''; }
         if (q.cls.kind !== 'ok' && q.cls.kind !== 'client') await this.save();   // сохраняем только смену состояния
         else if (q.cls.kind === 'ok' && (this.dirty = (this.dirty || 0) + 1) % 25 === 0) await this.save();
         return J({ ok: true });
       }
       case 'due': return J({ models: P.dueProbes(s, now, q.limit || 30).map(m => m.id) });
-      case 'probeDone': P.applyProbe(s, q.id, !!q.ok, now); await this.save(); return J({ ok: true });
+      case 'probeDone': P.applyProbe(s, q.id, !!q.ok, now, { ms: q.ms, note: q.note }); await this.save(); return J({ ok: true });
       case 'needModels': return J({ need: P.needModels(s) });
       case 'addModels': P.addModels(s, q.provider, q.base || '', Array.isArray(q.models) ? q.models : []); await this.save(); return J({ ok: true });
       case 'refresh': { const a = P.syncEnv(s, this.env, now), b = P.refresh(s, now); if (a || b) await this.save(); } return J({ ok: true });
