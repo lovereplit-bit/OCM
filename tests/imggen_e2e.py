@@ -119,6 +119,33 @@ try:
       pg.wait_for_timeout(700)
       chk(name+': text model sends a normal chat request',pg.evaluate("__srv.calls.some(c=>/prompt_async$/.test(c.p))"))
       ctx.close()
+    # free-only Zen pool: odd cost formats, paid model present, online filter cuts all,
+    # first two free models fail, a later free one translates; paid is never used
+    ctx=b.new_context(viewport={"width":390,"height":780},device_scale_factor=2,has_touch=True,is_mobile=True)
+    pg=ctx.new_page();pg.on('pageerror',lambda e:errs.append(str(e)))
+    pg.add_init_script(mock)
+    pg.add_init_script("localStorage.setItem('ocm.desktopSeen','true');localStorage.setItem('ocm.nickAsked','true');localStorage.setItem('ocm.aiCheck','false')")
+    zen2={'alpha-free':{'id':'alpha-free','name':'Alpha','cost':{'input':0.5,'output':0.5}},
+          'beta':{'id':'beta','name':'Beta Free','free':True,'cost':{'input':3,'output':3}},
+          'gamma':{'id':'gamma','name':'Gamma'},
+          'delta':{'id':'delta','name':'Delta','cost':{'input':'0','output':'0','cache':{'read':0}}},
+          'paid-pro':{'id':'paid-pro','name':'Paid Pro','cost':{'input':5,'output':15}},
+          'liry-photo':{'id':'liry-photo','name':'Liry','kind':'image','cost':{'input':0,'output':0}}}
+    pg.add_init_script("window.__zenModels=%s;window.__zenFailTimes=2"%json.dumps(zen2))
+    pg.goto('http://127.0.0.1:8766/index.html')
+    pg.wait_for_selector('#composer .cbox textarea',timeout=8000);pg.wait_for_timeout(900)
+    pg.evaluate("async p=>{__srv.config.provider=p;window.__cfg=JSON.stringify({provider:p});await OCM.loadMeta();OCM.setModel('pics','paint-1');OCM.modelOnline=x=>x.pid!=='opencode'}",PROV)
+    img=pg.evaluate(LANDSCAPE)
+    send(pg,PHRASE)
+    pg.wait_for_selector('.ig-card.ig-gen',timeout=10000)
+    rw=pg.evaluate('__srv.rewrites')
+    chk('free pool: retries across free Zen models only',len(rw)==3 and all(r['model']['providerID']=='opencode' and r['model']['modelID'] in ('alpha-free','beta','gamma','delta') for r in rw))
+    chk('free pool: paid and liry-photo never translate',not any(r['model']['modelID'] in ('paid-pro','liry-photo') for r in rw))
+    chk('free pool: selection untouched',pg.evaluate("OCM.S.model.providerID+'/'+OCM.S.model.modelID")=='pics/paint-1')
+    pg.evaluate('b=>__imgAnswer(200,{data:[{b64_json:b}]})',img)
+    pg.wait_for_selector('.ig-card.ig-done img',timeout=8000)
+    chk('free pool: image generated after retries',last(pg)['phase']=='done')
+    ctx.close()
     b.close()
 finally:
     srv.terminate()

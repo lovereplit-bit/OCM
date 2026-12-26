@@ -37,7 +37,7 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
  if(method==='POST'&&/^\/session\/[^/]+\/message$/.test(p)){
   const sid=p.split('/')[2],own=srv.sessions.find(x=>x.id===sid);
   if(own&&own.title==='OCM: запрос картинки'){(srv.rewrites=srv.rewrites||[]).push(parsedBody);
-   if(window.__zenFail)return{info:{role:'assistant',error:{name:'APIError',data:{message:'Service Unavailable'}}},parts:[]};
+   if(window.__zenFail||(window.__zenFailTimes>0&&(window.__zenFailTimes--,1)))return{info:{role:'assistant',error:{name:'APIError',data:{message:'Service Unavailable'}}},parts:[]};
    return{info:{role:'assistant'},parts:[{type:'text',text:window.__zenReply!=null?(Array.isArray(window.__zenReply)?window.__zenReply.shift():window.__zenReply):'"masterpiece, best quality, detailed, mountain lake, morning fog, pine forest, soft light, wide shot"'}]}}
   const svg=window.__iconSvg||'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.7" opacity=".4"/><path fill="currentColor" opacity=".55" d="M3.9 10.4a1.1 1.1 0 0 1 2.2 0v3.2a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" opacity=".8" d="M7.4 7.8a1.1 1.1 0 0 1 2.2 0v8.4a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" d="M10.9 5a1.1 1.1 0 0 1 2.2 0v14a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" opacity=".8" d="M14.4 7.8a1.1 1.1 0 0 1 2.2 0v8.4a1.1 1.1 0 0 1-2.2 0z"/><path fill="currentColor" opacity=".55" d="M17.9 10.4a1.1 1.1 0 0 1 2.2 0v3.2a1.1 1.1 0 0 1-2.2 0z"/></svg>';
   const info={id:'msg_icon_'+sid,sessionID:sid,role:'assistant',providerID:parsedBody&&parsedBody.model&&parsedBody.model.providerID,modelID:parsedBody&&parsedBody.model&&parsedBody.model.modelID,time:{created:Date.now(),completed:Date.now()}};
