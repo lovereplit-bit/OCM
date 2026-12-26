@@ -30,14 +30,27 @@ export function upstream(key, path) {
   return { url: base.replace(/\/+$/, '') + path, headers };
 }
 
-/** Безопасный https-адрес для своего API. */
+/** Безопасный https-адрес для своего API. Терпит ввод без https:// и хвосты
+ *  /models, /chat/completions, /images/generations — их часто копируют целиком. */
 export function cleanBase(u) {
+  let s = String(u || '').trim();
+  if (!s) return '';
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = 'https://' + s;
   try {
-    const x = new URL(String(u).trim());
+    const x = new URL(s);
     if (x.protocol !== 'https:' || !x.hostname.includes('.') || x.username || x.password) return '';
-    return (x.origin + x.pathname).replace(/\/+$/, '');
+    const path = x.pathname.replace(/\/+$/, '').replace(/\/(models|chat\/completions|images\/generations|completions|responses)$/i, '');
+    return (x.origin + path).replace(/\/+$/, '');
   } catch { return ''; }
 }
+
+/** Картиночные модели: им нужен /images/generations, а не chat/completions. */
+export function isImageModelId(id) {
+  const s = String(id || '').toLowerCase().split('/').pop();
+  if (s === 'nsfw-high' || s === 'nsfw-low' || s === 'liry-photo') return true;
+  return /(^|[-_])(image|img|t2i|txt2img|text-to-image|flux|stable-diffusion|sdxl|sd15|sd-1\.5|dall-e|imagen|hassaku|grapefruit|pony-diffusion|illustrious)([-_]|$)/.test(s);
+}
+export const modelKind = (model, kind) => kind === 'image' || kind === 'text' ? kind : (isImageModelId(model) ? 'image' : 'text');
 
 /** Достаёт идентификаторы моделей из ответа /models разных провайдеров. */
 export function parseModelList(provider, json) {
@@ -48,7 +61,7 @@ export function parseModelList(provider, json) {
     if (!id || typeof id !== 'string') continue;
     id = id.replace(/^models\//, '');
     if (PROVIDERS[provider]?.freeOnly && !(m?.pricing && Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0)) continue;
-    if (/embed|whisper|tts|guard|moderation|rerank|image|vision-preview|speech/i.test(id)) continue;
+    if (/embed|whisper|tts|guard|moderation|rerank|vision-preview|speech/i.test(id)) continue;   // картиночные не режем: у них kind=image
     out.push(id);
   }
   return [...new Set(out)].slice(0, 200);

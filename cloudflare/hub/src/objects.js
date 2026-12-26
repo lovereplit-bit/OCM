@@ -22,7 +22,7 @@ export class Pool {
       case 'addKeys': {
         if (!isProvider(q.provider)) return J({ error: 'provider' }, 400);
         let base = '';
-        if (q.provider === 'custom') { base = cleanBase(q.base); if (!base) return J({ error: 'bad_base' }, 400); }
+        if (q.provider === 'custom') { base = cleanBase(q.base); if (!base) return J({ error: 'bad_base', message: 'Нужен адрес вида https://api.example.com/v1' }, 400); }
         const secrets = (Array.isArray(q.keys) ? q.keys : String(q.keys || '').split(/\s*[\n,;]+\s*/)).slice(0, 200);
         const r = P.addKeys(s, q.provider, secrets, { base, label: String(q.label || '').slice(0, 40) }, now);
         await this.save(); return J(r);
@@ -31,7 +31,7 @@ export class Pool {
       case 'resetKey': { const k = s.keys[q.id]; if (k) { k.status = 'ok'; k.until = 0; k.reason = ''; k.fails = 0; k.blocks = {}; await this.save(); } return J({ ok: !!k }); }
       case 'setModels': {
         const list = (Array.isArray(q.models) ? q.models : []).filter(m => isProvider(m.provider) && typeof m.model === 'string' && m.model.length < 120).slice(0, 300)
-          .map(m => ({ ...m, base: m.provider === 'custom' ? cleanBase(m.base) : '' })).filter(m => m.provider !== 'custom' || m.base);
+          .map(m => ({ ...m, kind: m.kind === 'image' || m.kind === 'text' ? m.kind : undefined, base: m.provider === 'custom' ? cleanBase(m.base) : '' })).filter(m => m.provider !== 'custom' || m.base);
         P.setModels(s, list, now); await this.save(); return J({ ok: true, count: list.length });
       }
       case 'settings': {
@@ -39,7 +39,14 @@ export class Pool {
         s.settings.probeMinutes = pm; await this.save(); return J({ ok: true });
       }
       case 'keyInfo': { const k = s.keys[q.id]; return J(k ? { key: k } : { error: 'nokey' }, k ? 200 : 404); }
-      case 'firstKey': { const g = P.groupOf(q.provider, q.provider === 'custom' ? cleanBase(q.base) : ''); const k = Object.values(s.keys).find(x => x.group === g && x.status !== 'invalid'); return J(k ? { key: k } : { error: 'nokey' }, k ? 200 : 404); }
+      case 'firstKey': {
+        const base = q.provider === 'custom' ? cleanBase(q.base) : '';
+        const g = P.groupOf(q.provider, base);
+        // адрес не указан/не совпал — берём любой сохранённый ключ этого провайдера, а не падаем с nokey
+        const k = Object.values(s.keys).find(x => x.group === g && x.status !== 'invalid')
+          || Object.values(s.keys).find(x => x.provider === q.provider && x.status !== 'invalid');
+        return J(k ? { key: k } : { error: 'nokey', message: 'Сначала добавьте ключ этого API' }, k ? 200 : 404);
+      }
       case 'resolve': {
         const m = s.models[q.model];
         if (!m || !m.enabled) return J({ error: 'model_unavailable' }, 404);
@@ -62,7 +69,7 @@ export class Pool {
       case 'due': return J({ models: P.dueProbes(s, now, q.limit || 30).map(m => m.id) });
       case 'probeDone': P.applyProbe(s, q.id, !!q.ok, now, { ms: q.ms, note: q.note }); await this.save(); return J({ ok: true });
       case 'needModels': return J({ need: P.needModels(s) });
-      case 'addModels': P.addModels(s, q.provider, q.base || '', Array.isArray(q.models) ? q.models : []); await this.save(); return J({ ok: true });
+      case 'addModels': P.addModels(s, q.provider, q.provider === 'custom' ? cleanBase(q.base) : '', Array.isArray(q.models) ? q.models : []); await this.save(); return J({ ok: true });
       case 'refresh': { const a = P.syncEnv(s, this.env, now), b = P.refresh(s, now); if (a || b) await this.save(); } return J({ ok: true });
     }
     return J({ error: 'op' }, 400);

@@ -1,5 +1,5 @@
 // Чистая логика пула ключей: без сети и без Cloudflare API, поэтому легко проверяется тестами.
-import { PROVIDERS, cleanBase } from './providers.js';
+import { PROVIDERS, cleanBase, modelKind } from './providers.js';
 
 export const MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
 export const emptyState = () => ({ v: 1, keys: {}, models: {}, settings: { probeMinutes: {} } });
@@ -13,7 +13,8 @@ export const groupOf = (provider, base) => provider === 'custom' ? 'custom:' + h
 export const mask = s => s.length <= 8 ? '••••' : s.slice(0, 3) + '…' + s.slice(-4);
 
 /* ---------- ключи ---------- */
-export function addKeys(state, provider, secrets, { base = '', label = '' } = {}, now = Date.now()) {
+export function addKeys(state, provider, secrets, { base: rawBase = '', label = '' } = {}, now = Date.now()) {
+  const base = provider === 'custom' ? cleanBase(rawBase) : '';
   let added = 0, dup = 0;
   for (const raw of secrets) {
     const secret = String(raw).trim();
@@ -182,16 +183,17 @@ export function parseEnvKeys(env) {
   const out = [];
   for (const [name, provider] of Object.entries(ENV_KEYS))
     for (const secret of String(env?.[name] || '').split(/[\s,;]+/).filter(Boolean)) out.push({ provider, base: '', secret, models: [] });
-  for (const line of String(env?.CUSTOM_APIS || '').split(/\n+/)) {
+  for (const line of [env?.CUSTOM_APIS, env?.CUSTOM_APIS_2].map(v => String(v || '')).join('\n').split(/\n+/)) {
     const [url, secret, models] = line.trim().split(/\s+/);
     const base = url ? cleanBase(url) : '';
     if (base && secret) out.push({ provider: 'custom', base, secret, models: (models || '').split(',').filter(Boolean) });
   }
   return out;
 }
-function putModel(state, provider, base, model) {
+function putModel(state, provider, base, model, kind) {
   const id = modelId(provider, base, model);
-  state.models[id] ||= { id, provider, base, group: groupOf(provider, base), model, name: model, enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' };
+  if (state.models[id]) { state.models[id].kind = modelKind(model, kind || state.models[id].kind); return; }
+  state.models[id] = { id, provider, base, group: groupOf(provider, base), model, name: model, kind: modelKind(model, kind), enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' };
 }
 /** Приводит пул в соответствие с секретами: добавляет новые ключи, убирает удалённые из секретов. */
 export function syncEnv(state, env, now = Date.now()) {
@@ -207,12 +209,18 @@ export function syncEnv(state, env, now = Date.now()) {
   for (const k of Object.values(state.keys)) if (k.env && !keep.has(k.id)) delete state.keys[k.id];
   for (const e of list) {
     const group = groupOf(e.provider, e.base);
+    if (e.models.length) {                     // явно названные в секрете добавляем всегда, даже если адрес уже был
+      e.models.forEach(n => putModel(state, e.provider, e.base, n));
+      state.envModels[group] = true;
+      continue;
+    }
     if (state.envModels[group]) continue;
-    const names = e.models.length ? e.models : PROVIDERS[e.provider]?.models || [];
+    const names = PROVIDERS[e.provider]?.models || [];
     if (!names.length) continue;               // список придёт от провайдера при проверке
     if (!Object.values(state.models).some(m => m.group === group)) names.forEach(n => putModel(state, e.provider, e.base, n));
     state.envModels[group] = true;
   }
+  for (const m of Object.values(state.models)) if (!m.kind) m.kind = modelKind(m.model);
   return true;
 }
 /** Группы из секретов, для которых список моделей ещё надо запросить у провайдера. */
@@ -223,7 +231,7 @@ export function needModels(state) {
   return [...out.values()].slice(0, 3);
 }
 export function addModels(state, provider, base, models) {
-  models.slice(0, 8).forEach(n => putModel(state, provider, base, n));
+  models.slice(0, 8).forEach(n => putModel(state, provider, provider === 'custom' ? cleanBase(base) : '', n));
   if (models.length) (state.envModels ||= {})[groupOf(provider, base)] = true;
 }
 
@@ -234,9 +242,10 @@ export function setModels(state, list, now = Date.now()) {
   // list: [{provider, base?, model, name?, enabled?}]
   const next = {};
   for (const m of list) {
-    const id = modelId(m.provider, m.base || '', m.model);
+    const base = m.provider === 'custom' ? cleanBase(m.base) : '';
+    const id = modelId(m.provider, base, m.model);
     const old = state.models[id];
-    next[id] = { id, provider: m.provider, base: m.base || '', group: groupOf(m.provider, m.base || ''), model: m.model,
+    next[id] = { id, provider: m.provider, base, group: groupOf(m.provider, base), model: m.model, kind: modelKind(m.model, m.kind || old?.kind),
       name: m.name || old?.name || m.model, enabled: m.enabled !== false, fails: old?.fails || 0, checked: old?.checked || 0, lastOk: old?.lastOk || 0, ms: old?.ms || 0, note: old?.note || '' };
   }
   state.models = next;
@@ -247,7 +256,8 @@ export function groupUsable(state, group) {
 }
 /** Тестовые запросы получают только свои API: у известных провайдеров они зря съедали бы бесплатную квоту. */
 export const probed = provider => !!PROVIDERS[provider]?.custom;
-export const answering = m => !probed(m.provider) || m.fails < 2;
+/** Картиночные модели не проверяем вообще: владелец уверен в своём генераторе, а проверка только прятала бы модель при сне хостинга. */
+export const answering = m => modelKind(m.model, m.kind) === 'image' || !probed(m.provider) || m.fails < 2;
 /** Модель видна пользователям: включена, у группы есть живые ключи, а свой API ещё и отвечает на проверки. */
 export function visible(state, m, now = Date.now()) {
   return m.enabled && answering(m) && Object.values(state.keys).some(k => {
@@ -266,7 +276,7 @@ const SLACK = 30e3;
 /** Какие модели своих API пора проверить (самые давние первыми). Живой успешный запрос считается проверкой. */
 export function dueProbes(state, now, limit = 30) {
   return Object.values(state.models)
-    .filter(m => probed(m.provider) && m.enabled && groupUsable(state, m.group) && Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) - SLACK <= now)
+    .filter(m => probed(m.provider) && modelKind(m.model, m.kind) !== 'image' && m.enabled && groupUsable(state, m.group) && Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) - SLACK <= now)
     .sort((a, b) => a.checked - b.checked).slice(0, limit);
 }
 export function applyProbe(state, id, ok, now, { ms = 0, note = '' } = {}) {
@@ -296,7 +306,7 @@ export function publicState(state, now) {
     keys: Object.values(state.keys).map(k => ({ id: k.id, provider: k.provider, group: k.group, base: k.base, label: k.label, key: mask(k.secret),
       status: k.status, until: k.until, reason: k.reason, used: k.used, dayUsed: k.dayUsed, lastOk: k.lastOk,
       blocks: Object.entries(k.blocks || {}).filter(([, b]) => b.until > now).map(([model, b]) => ({ model, kind: b.kind, until: b.until })) })),
-    models: Object.values(state.models).map(m => ({ id: m.id, provider: m.provider, base: m.base, model: m.model, name: m.name, enabled: m.enabled,
+    models: Object.values(state.models).map(m => ({ id: m.id, provider: m.provider, base: m.base, model: m.model, name: m.name, kind: modelKind(m.model, m.kind), enabled: m.enabled,
       online: answering(m), fails: m.fails, checked: m.checked, lastOk: m.lastOk, ms: m.ms || 0, note: m.note || '', available: visible(state, m, now) })),
     settings: state.settings
   };
