@@ -159,3 +159,60 @@ test('kind=image: setModels, publicState и новые модели из сек�
   assert.equal(P.publicState(s, T0).models[0].kind, 'image');
   assert.equal(P.publicState(s, T0).models[0].base, 'https://img.example.com/v1');
 });
+
+test('UTIM: без проб раз в 5 минут, модель видна без проверок, обычный custom проверяется', () => {
+  const s = P.emptyState(), utim = 'https://api.utim.dev/v1', other = 'https://api.example.com/v1';
+  P.addKeys(s, 'custom', ['u1'], { base: utim }, T0);
+  P.addKeys(s, 'custom', ['c1'], { base: other }, T0);
+  P.setModels(s, [{ provider: 'custom', base: utim, model: 'utim/glm-5.3-flash-free' }, { provider: 'custom', base: other, model: 'a' }]);
+  const um = s.models[P.modelId('custom', utim, 'utim/glm-5.3-flash-free')];
+  assert.deepEqual(P.dueProbes(s, T0 + 60 * P.MIN).map(m => m.model), ['a'], 'UTIM в dueProbes не попадает');
+  um.fails = 5;   // даже старые неудачные проверки UTIM не прячут
+  assert.ok(P.answering(um));
+  assert.ok(P.visible(s, um, T0));
+});
+
+test('UTIM: ошибка квоты выключает весь ключ ровно на 24 часа, потом сам возвращается', () => {
+  const s = P.emptyState(), utim = 'https://api.utim.dev/v1';
+  P.addKeys(s, 'custom', ['u1'], { base: utim }, T0);
+  P.setModels(s, [{ provider: 'custom', base: utim, model: 'utim/glm-5.3-flash-free' }, { provider: 'custom', base: utim, model: 'utim/gpt-6-luna-free' }]);
+  const k = Object.values(s.keys)[0];
+  for (const r of [
+    { status: 402, body: 'Payment required' },
+    { status: 429, body: 'Insufficient balance: top up your account' },
+    { status: 403, body: 'Monthly credits exhausted' },
+    { status: 429, body: 'Rate limit exceeded: insufficient credits' },
+  ]) {
+    const cls = P.classify(r, 'custom', T0, utim);
+    assert.equal(cls.kind, 'exhausted', JSON.stringify(r));
+    assert.equal(cls.scope, undefined, 'не по модели, а ключ целиком');
+    assert.equal(cls.until, T0 + P.DAY, 'ровно 24 часа с ошибки');
+  }
+  const cls = P.classify({ status: 429, body: 'Insufficient balance' }, 'custom', T0, utim);
+  P.applyResult(s, k.id, cls, T0, 'utim/glm-5.3-flash-free');
+  assert.equal(k.status, 'exhausted');
+  for (const m of Object.values(s.models)) assert.ok(!P.visible(s, m, T0 + P.HOUR), 'все модели ключа скрыты');
+  assert.equal(P.lease(s, new Map(), k.group, T0 + 23 * P.HOUR, [], 'utim/gpt-6-luna-free'), null);
+  assert.ok(P.lease(s, new Map(), k.group, T0 + P.DAY + 1, [], 'utim/gpt-6-luna-free'), 'через 24 часа ключ снова выдаётся');
+  assert.equal(k.status, 'ok');
+});
+
+test('UTIM: обычный rate limit без квоты не вырубает ключ на сутки', () => {
+  const utim = 'https://api.utim.dev/v1';
+  for (const r of [
+    { status: 429, body: 'Rate limit reached: requests per minute (RPM)' },
+    { status: 429, body: 'Too many requests' },
+  ]) {
+    const cls = P.classify(r, 'custom', T0, utim);
+    assert.equal(cls.kind, 'cooldown', JSON.stringify(r));
+    assert.ok(cls.until <= T0 + 15 * P.MIN);
+  }
+});
+
+test('квота другого custom API: поведение как раньше, не 24 часа UTIM', () => {
+  const cls = P.classify({ status: 429, body: 'Insufficient balance: top up your account' }, 'custom', T0, 'https://api.example.com/v1');
+  assert.notEqual(cls.until, T0 + P.DAY);
+  const cls2 = P.classify({ status: 402, body: '' }, 'custom', T0, 'https://api.example.com/v1');
+  assert.equal(cls2.kind, 'exhausted');
+  assert.notEqual(cls2.until, T0 + P.DAY, '402 у другого custom — до сброса провайдера, как раньше');
+});
