@@ -270,4 +270,54 @@ ok('prompt is one line with quality tags', () => {
   assert.strictEqual(G.oneLine('  '), '');
 });
 
+// snow tilt: strong tilt held over 3 s only, brief tilt and shaking do nothing
+const W = require(path.join(UI, 'winter.js'));
+ok('snow sheds only after a strong tilt held for 3 seconds', () => {
+  let st = { since: null, dir: 0 };
+  const step = (g, t) => { const r = W.tiltStep(st, g, t); st = r.st; return r; };
+  assert(!step({ x: 5.5, y: 9 }, 0).shed, 'ordinary tilt');
+  assert(!step({ x: 8.5, y: 4 }, 100).shed, 'strong but brief');
+  assert(!step({ x: 8.5, y: 4 }, 2000).shed, 'held under 3 s');
+  assert(!step({ x: 0, y: 9.8 }, 2100).shed, 'released resets the clock');
+  assert(!step({ x: 8.5, y: 4 }, 2200).shed);
+  assert(!step({ x: 8.5, y: 4 }, 5100).shed, '2.9 s is not enough');
+  assert(step({ x: 8.5, y: 4 }, 5300).shed, 'over 3 s sheds');
+  // flip counts too, direction change restarts, hysteresis keeps the clock
+  st = { since: null, dir: 0 };
+  assert(!step({ x: 0, y: -8 }, 0).shed);
+  assert(!step({ x: 0, y: -6 }, 2000).shed, 'slightly eased, clock kept');
+  assert(step({ x: 0, y: -8 }, 3100).shed, 'flip held over 3 s sheds');
+  st = { since: null, dir: 0 };
+  step({ x: 8.5, y: 4 }, 0);
+  assert(!step({ x: -8.5, y: 4 }, 2900).shed, 'other direction restarts');
+  assert(!step({ x: -8.5, y: 4 }, 5800).shed);
+  assert(step({ x: -8.5, y: 4 }, 6000).shed);
+});
+ok('liry-photo promo window is the first 3 days', () => {
+  const t0 = 1700000000000;
+  assert(G.promoActive(t0, t0));
+  assert(G.promoActive(t0, t0 + 3 * 864e5 - 1));
+  assert(!G.promoActive(t0, t0 + 3 * 864e5));
+  assert(!G.promoActive(0, t0));
+  assert(G.isLiryPhoto({ mid: 'custom:788d/liry-photo' }));
+  assert(G.isLiryPhoto({ mid: 'liry-photo' }));
+  assert(!G.isLiryPhoto({ mid: 'liry-photo-xl' }));
+  assert(G.isImageEntry({ mid: 'custom:788d/liry-photo', m: {} }));
+  assert(G.isImageEntry({ mid: 'paint', m: { kind: 'image' } }));
+  assert(!G.isImageEntry({ mid: 'claude', m: { modalities: { input: ['image'], output: ['text'] } } }));
+});
+ok('auto default never picks an image model', () => {
+  const src = fs.readFileSync(path.join(UI, 'store.js'), 'utf8');
+  assert(/allModels\(\)\.filter\(x=>\(!O\.modelOnline\|\|O\.modelOnline\(x\)\)&&!isImg\(x\)\)/.test(src));
+});
+
+ok('russian rewrite result is rejected, english accepted', () => {
+  assert(G.hasCyrillic('героиня в саду'));
+  assert(!G.hasCyrillic('a heroine in a garden'));
+  assert.equal(G.acceptPrompt('masterpiece, best quality, detailed, героиня в саду'), '');
+  assert(G.acceptPrompt('a heroine in a garden').includes('heroine'));
+  const src = fs.readFileSync(path.join(UI, 'imggen.js'), 'utf8');
+  assert(/attempts=Math\.min\(3,pool\.length\)/.test(src));
+  assert(/Output English only/.test(src));
+});
 console.log(n + ' checks passed');
