@@ -47,9 +47,10 @@ jobs:
           CEREBRAS_KEYS: ${{ secrets.CEREBRAS_KEYS }}
           CUSTOM_APIS: ${{ secrets.CUSTOM_APIS }}
           CUSTOM_APIS_2: ${{ secrets.CUSTOM_APIS_2 }}
+          CUSTOM_APIS_3: ${{ secrets.CUSTOM_APIS_3 }}
         run: |
           # удалённый секрет передаётся пустым, чтобы ключ ушёл и из пула
-          node -e 'const n="GROQ_KEYS GEMINI_KEYS NVIDIA_KEYS OPENROUTER_KEYS CLOUDFLARE_AI_KEYS MISTRAL_KEYS COHERE_KEYS SAMBANOVA_KEYS CEREBRAS_KEYS CUSTOM_APIS CUSTOM_APIS_2".split(" ");require("fs").writeFileSync("secrets.json",JSON.stringify(Object.fromEntries(n.map(k=>[k,process.env[k]||" "]))))'
+          node -e 'const n="GROQ_KEYS GEMINI_KEYS NVIDIA_KEYS OPENROUTER_KEYS CLOUDFLARE_AI_KEYS MISTRAL_KEYS COHERE_KEYS SAMBANOVA_KEYS CEREBRAS_KEYS CUSTOM_APIS CUSTOM_APIS_2 CUSTOM_APIS_3".split(" ");require("fs").writeFileSync("secrets.json",JSON.stringify(Object.fromEntries(n.map(k=>[k,process.env[k]||" "]))))'
           npx --yes wrangler@4 secret bulk secrets.json
           rm -f secrets.json
           if [ -n "$HUB_URL" ] && [ -n "$HUB_ADMIN_TOKEN" ]; then
