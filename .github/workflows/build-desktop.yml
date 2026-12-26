@@ -65,12 +65,13 @@ jobs:
             echo "Секрет HUB_URL не задан: общий API включается вручную админом"
           fi
 
-      # Ядро как на андроиде, только нативное для Windows: proot/rootfs не нужны
+      # Ядро как на андроиде, только нативное для Windows: proot/rootfs не нужны.
+      # zip распаковывает bsdtar из System32: GNU tar из git-bash zip не читает.
       - name: Core (opencode windows-x64)
         run: |
           mkdir -p desktop/core
           curl -fL --retry 3 -o core.zip "https://github.com/anomalyco/opencode/releases/download/$OPENCODE_TAG/opencode-windows-x64.zip"
-          tar -xf core.zip -C desktop/core
+          /c/Windows/System32/tar.exe -xf core.zip -C desktop/core
           test -f desktop/core/opencode.exe
           echo "$OPENCODE_TAG" > desktop/core/version
           rm -f core.zip
@@ -185,7 +186,8 @@ jobs:
           test -n "$BIN"
           mkdir -p pack/liry-sd
           cp "$BIN" pack/liry-sd/sd-cli.exe
-          tar -a -c -f liry-sd-cli-win-x64.zip -C pack liry-sd
+          # настоящий zip: bsdtar из System32 (GNU tar zip не умеет)
+          /c/Windows/System32/tar.exe -a -c -f liry-sd-cli-win-x64.zip -C pack liry-sd
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

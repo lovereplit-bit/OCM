@@ -32,7 +32,7 @@ for e in json.load(open("list.json")):
     if e.get("name", "").endswith(".svg") and e.get("download_url"):
         print(e["download_url"])
 PY
-  (cd "$IC" && xargs -P 16 -n 1 curl -fsSLO < "$W/urls.txt") || echo "warning: some icons failed to download"
+  (cd "$IC" && tr -d '\r' < "$W/urls.txt" | xargs -P 16 -n 1 curl -fsSLO) || echo "warning: some icons failed to download"
 else
   echo "warning: could not list icons at $TAG, the app will use generic file icons"
 fi
