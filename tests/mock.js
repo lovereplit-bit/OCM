@@ -86,6 +86,14 @@ window.OC={
  extHttp(id,m,u,h,b){
   if(/\/images\/generations$/.test(u)){(window.__imgReqs=window.__imgReqs||[]).push({m,u,h:JSON.parse(h),b:JSON.parse(b)});
    window.__imgAnswer=(status,data)=>OCEvent('exthttp',{id,ok:status<300,status,ct:'application/json',body:JSON.stringify(data)});return}
+  if(/mymemory\.translated\.net|translate\.googleapis\.com/.test(u)){(window.__plainReqs=window.__plainReqs||[]).push(u);
+   const mode=window.__plainMode||'mymemory';
+   let code=200,body='';
+   if(mode==='fail'){code=503;body='{}'}
+   else if(/mymemory/.test(u))body=JSON.stringify(mode==='mymemory'?{responseData:{translatedText:'an old lighthouse by the sea'},responseStatus:200}:{responseData:{translatedText:'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY'},responseStatus:429});
+   else body=JSON.stringify([[['a furry cat without clothes','x']]]);
+   if(mode==='google'&&/mymemory/.test(u))code=429;
+   setTimeout(()=>OCEvent('exthttp',{id,ok:code<300,status:code,ct:'application/json',body}),6);return}
   const hfm=/^https:\/\/huggingface\.co\/api\/models(.*)$/.exec(u);
   if(hfm){const sha='a'.repeat(64);const out=/^\/author\/image-ckpt\/tree\/main$/.test(hfm[1])?[{type:'file',path:'art_v1.safetensors',size:2000*1048576,lfs:{oid:sha,size:2000*1048576}},{type:'file',path:'art.vae.safetensors',size:300*1048576,lfs:{oid:sha,size:300*1048576}}]
      :/^\/author\/[^\/?]+$/.test(hfm[1])?{tags:[]}
