@@ -279,6 +279,16 @@ ok('Zen translator pool: free text models only, online filter cannot empty it', 
   assert(!G.isZenText('liry-photo', {}));
   assert(!G.isZenTextFree('paid-a', { cost: { input: 9, output: 9 } }));
 });
+ok('plain translator fallback: parsers and offline dictionary', () => {
+  assert.strictEqual(G.parseMyMemory({ responseData: { translatedText: 'a cat in the forest' } }), 'a cat in the forest');
+  assert.strictEqual(G.parseMyMemory({ responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS' } }), '');
+  assert.strictEqual(G.parseGoogle([[['furry ', 'x'], ['cat', 'y']]]), 'furry cat');
+  assert.strictEqual(G.dictTranslate('Фури кошка, без одежды'), 'furry cat without clothes');
+  assert.strictEqual(G.dictTranslate('аниме девушка в лесу'), 'anime girl in forest');
+  assert.strictEqual(G.dictTranslate('абвгдежз'), '');
+  assert(G.plainPrompt('furry cat').startsWith('masterpiece, best quality, detailed, furry cat'));
+  assert.strictEqual(G.plainPrompt('кошка'), '');
+});
 ok('progress grows, stays under 95, eta is 30-55 s', () => {
   let prev = G.genPct(0, 35000, 9);
   for (let t = 500; t < 600000; t += 500) { const v = G.genPct(t, 35000, 9); assert(v >= prev && v <= 95); prev = v; }
@@ -339,7 +349,8 @@ ok('russian rewrite result is rejected, english accepted', () => {
   assert.equal(G.acceptPrompt('masterpiece, best quality, detailed, героиня в саду'), '');
   assert(G.acceptPrompt('a heroine in a garden').includes('heroine'));
   const src = fs.readFileSync(path.join(UI, 'imggen.js'), 'utf8');
-  assert(/attempts=Math\.min\(6,pool\.length\)/.test(src));
+  assert(/attempts=Math\.min\(4,pool\.length\)/.test(src));
+  assert(/plainTranslate\(phrase\)/.test(src));
   assert(/Output English only/.test(src));
 });
 console.log(n + ' checks passed');

@@ -89,17 +89,13 @@ try:
       chk(name+': ticker stopped',pg.evaluate('!OCM.imggen.ticking()'))
       pg.screenshot(path=SHOTS+'/img_%s_3_done.png'%name)
 
-      # failing Zen must not send the Russian phrase to the generator:
-      # honest error card, then Retry once Zen answers in English again
-      pg.evaluate('window.__zenFail=1;window.__httpDelayFor=null')
-      nreq=pg.evaluate('__imgReqs.length')
+      # all Zen fails: plain translator reserve (no AI) translates and generation runs
+      pg.evaluate('window.__zenFail=1;window.__httpDelayFor=null;window.__plainMode="mymemory"')
       send(pg,'старый маяк')
-      pg.wait_for_selector('.ig-card.ig-error .ig-retry',timeout=8000); pg.wait_for_timeout(500)
-      chk(name+': no Russian prompt sent when Zen fails',pg.evaluate('__imgReqs.length')==nreq)
-      chk(name+': translation error is honest','английский' in pg.locator('.ig-card.ig-error').inner_text())
-      pg.evaluate("window.__zenFail=0;window.__zenReply='masterpiece, best quality, detailed, an old lighthouse, evening sea, dramatic sky'")
-      pg.click('.ig-card.ig-error .ig-retry'); pg.wait_for_selector('.ig-card.ig-gen',timeout=8000)
-      chk(name+': retry sends the English prompt',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, detailed, an old lighthouse, evening sea, dramatic sky')
+      pg.wait_for_selector('.ig-card.ig-gen',timeout=15000)
+      chk(name+': plain translator reserve sends English prompt',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, detailed, an old lighthouse by the sea')
+      chk(name+': reserve used MyMemory endpoint',pg.evaluate('(__plainReqs||[]).some(u=>/mymemory/.test(u))'))
+      pg.evaluate('window.__zenFail=0')
       pg.evaluate("__imgAnswer(503,{error:{message:'Service Unavailable'}})")
       pg.wait_for_selector('.ig-card.ig-err, .ig-card.ig-error',timeout=8000); pg.wait_for_timeout(700)
       err=pg.locator('.ig-card.ig-error')
@@ -114,6 +110,20 @@ try:
       sid=pg.evaluate('OCM.S.sid')
       chk(name+': saved on the phone',pg.evaluate("async s=>((await OCM.kv.get('img:'+s))||[]).length",sid)==2)
       chk(name+': order is phrase, image',pg.evaluate("[...document.querySelectorAll('#msgs .msg')].map(m=>m.classList.contains('user')?'u':'a').join('')")=='uaua')
+      # Zen and plain APIs down: offline dictionary still translates known words
+      pg.evaluate('window.__zenFail=1;window.__plainMode="fail"')
+      send(pg,'Фури кошка, без одежды')
+      pg.wait_for_selector('.ig-card.ig-gen',timeout=15000)
+      chk(name+': offline dictionary reserve',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, detailed, furry cat without clothes')
+      pg.evaluate('b=>__imgAnswer(200,{data:[{b64_json:b}]})',img)
+      pg.wait_for_selector('.ig-card.ig-done img',timeout=8000)
+      # unknown words and everything down: honest error, Russian never sent
+      nreq=pg.evaluate('__imgReqs.length')
+      send(pg,'абвгдежз зиклмноп')
+      pg.wait_for_selector('.ig-card.ig-error .ig-retry',timeout=15000); pg.wait_for_timeout(400)
+      chk(name+': no Russian prompt sent when everything fails',pg.evaluate('__imgReqs.length')==nreq)
+      chk(name+': translation error is honest','английский' in pg.locator('.ig-card.ig-error').inner_text())
+      pg.evaluate('window.__zenFail=0;window.__plainMode="mymemory"')
       # a text model still goes to chat
       pg.evaluate("OCM.setModel('opencode','quick-free')"); send(pg,'привет')
       pg.wait_for_timeout(700)
