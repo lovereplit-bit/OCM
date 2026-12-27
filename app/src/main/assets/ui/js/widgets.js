@@ -110,8 +110,7 @@ O.openAppChooser=async function(){
     },
     h('div',{class:'settings-row-icon blue'},O.icon(a.icon)),
     h('div',{class:'dock-opt-content'},
-      h('span',{class:'dock-opt-label'},a.name),
-      h('span',{class:'dock-opt-desc'},O.tr('Opens the app on this phone','Открывает приложение на этом телефоне')))));
+      h('span',{class:'dock-opt-label'},a.name))));
   });
   const customInp=h('input',{class:'dock-custom-inp',placeholder:O.tr('Or type app name / package...','Или введите название / пакет...'),style:{marginTop:'10px'}});
   const openCustomBtn=h('button',{class:'btn wide pri',style:{marginTop:'8px'},onclick:()=>{
@@ -204,8 +203,9 @@ O.openPreview=function(relPath){
 // 3 Minimal Native Widgets (clean, zero slop)
 O.getBuiltinWidgets=function(){
   const usage=O.contextUsage?O.contextUsage(S.sid):null;
-  const curModel=S.model?(S.model.modelID||S.model.providerID):O.tr('Not selected','Не выбрана');
-  const tokStr=usage&&usage.tot?(O.fmtK(usage.tot)+' tok'):'0 tok';
+  const info=S.model&&O.modelInfo(S.model.providerID,S.model.modelID);
+  const curModel=S.model?((info&&info.name)||S.model.modelID||S.model.providerID):O.tr('Not selected','Не выбрана');
+  const tokStr=usage&&usage.tot?(O.fmtK(usage.tot)+' ток.'):'';
   const projName=S.dir?O.basename(S.dir):'Workspace';
   const branch=S.branch||'main';
 

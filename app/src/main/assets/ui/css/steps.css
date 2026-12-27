@@ -1,6 +1,25 @@
-/* ---------- раскрытый шаг: команда с выводом, дифф, мысли ---------- */
+/* ---------- «Что делает Лири»: одни названия, подробности по нажатию ---------- */
+.lc-sheet.al{display:flex;flex-direction:column;overflow:hidden;max-height:min(80%,720px)}
+.lc-sheet.al > *{flex:none}
+.lc-sheet.al > .lc-dbody{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.al-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 0 6px}
+.al-top b{font-size:18px}
+.al-step{min-width:0}
+.al-head{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;border:0;background:none;color:var(--lc-t);text-align:left;font:500 15px var(--lc-font);padding:0;cursor:pointer}
+.al-ic{display:grid;place-items:center;width:18px;flex:none;color:var(--lc-m)}
+.al-ic .ic,.al-ic svg{width:17px;height:17px}
+.al-name{flex:1;min-width:0}
+.al-side{display:flex;align-items:center;font-size:12.5px}
+.al-side .spin{width:12px;height:12px;border-width:2px}
+.al-chev{display:grid;place-items:center;width:14px;flex:none;color:var(--lc-m);opacity:.6;transition:transform .25s var(--lc-ease)}
+.al-chev .ic,.al-chev svg{width:14px;height:14px}
+.al-step.open .al-chev{transform:rotate(90deg)}
+.al-path{font:500 12px/1.5 var(--lc-mono);color:var(--lc-m);word-break:break-all;margin-bottom:6px}
+.al-empty{padding:22px 0;text-align:center;color:var(--lc-m);font-size:14px}
+.al-empty[hidden],.al-stop[hidden]{display:none}
+.al-stop{width:100%;margin-top:10px}
 .stp-err{color:var(--lc-no);font-weight:700}
-.stp-body{margin:2px 0 8px;min-width:0;animation:lcRise .25s var(--lc-ease) both}
+.stp-body{margin:0 0 10px;min-width:0;animation:lcRise .25s var(--lc-ease) both}
 .stp-body[hidden]{display:none}
 .stp-body .term-box{margin:0}
 .stp-body .term-cmdtxt{white-space:pre-wrap;word-break:break-word}
@@ -9,40 +28,3 @@
 .stp-body .diff{max-height:260px;overflow:auto;border-radius:14px}
 .stp-md{max-height:300px;overflow:auto;padding:10px 14px;border-radius:14px;background:var(--lc-ch);font-size:13.5px;line-height:1.55;color:var(--lc-m);overscroll-behavior:contain}
 .stp-md > :first-child{margin-top:0}.stp-md > :last-child{margin-bottom:0}
-.stp-copy{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 12px;border:0;border-radius:999px;background:var(--lc-ch);color:var(--lc-t);font:600 12px var(--lc-font);cursor:pointer}
-.stp-copy .ic,.stp-copy svg{width:13px;height:13px}
-
-/* ---------- журнал «Что делает Лири» ---------- */
-.lc-sheet.al{display:flex;flex-direction:column;overflow:hidden;height:min(86%,760px)}
-.lc-sheet.al > *{flex:none}
-.lc-sheet.al > .lc-dbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px}
-.al-stats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
-.al-stats[hidden]{display:none}
-.al-stats > span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;background:var(--lc-ch);font-size:12.5px;font-weight:600}
-.al-stats .diff-stat-val,.al-side .diff-stat-val{font:600 12px var(--lc-mono)}
-.al-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px}
-.al-tabs{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--lc-ch);min-width:0}
-.al-tabs button{border:0;background:none;color:var(--lc-m);font:600 12.5px var(--lc-font);padding:6px 9px;border-radius:999px;cursor:pointer}
-.al-tabs button.on{background:var(--lc-pr);color:var(--lc-op)}
-.al-scope{flex:none;border:0;background:none;color:var(--lc-m);font:600 12px var(--lc-font);text-decoration:underline;text-underline-offset:3px;padding:6px 0;cursor:pointer}
-.al-step{padding:7px 0 !important;animation-delay:0s !important;min-width:0}
-.al-head{display:flex;gap:10px;align-items:flex-start;width:100%;border:0;background:none;color:inherit;text-align:left;font-family:var(--lc-font);padding:0;cursor:pointer}
-.al-txt{flex:1;min-width:0}
-.al-txt .lc-sttl{font-size:14.5px;font-weight:600;line-height:1.35}
-.al-txt .lc-ssub{font-size:12.5px;line-height:1.45;color:var(--lc-m);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
-.al-txt .lc-ssub.mono{font:500 12px/1.5 var(--lc-mono)}
-.al-txt .lc-ssub[hidden]{display:none}
-.al-side{display:flex;align-items:center;gap:6px;flex:none;font-size:12px;color:var(--lc-m);padding-top:2px}
-.al-side .spin{width:12px;height:12px;border-width:2px}
-.al-nd{top:8px !important;background:var(--lc-panel);border:2px solid var(--lc-ln);color:var(--lc-t)}
-.al-nd .ic,.al-nd svg{width:13px;height:13px}
-.al-nd.run{border-color:var(--lc-pr);animation:lcPing 1.6s ease-in-out infinite}
-.al-nd.bad{border-color:var(--lc-no);color:var(--lc-no)}
-.al-step .stp-body{margin:6px 0 2px}
-.al-plan b{display:block;margin:12px 0 4px;font-size:12px;color:var(--lc-m)}
-.al-plan div{padding:5px 0 5px 36px;font-size:13.5px;opacity:.6;position:relative}
-.al-plan div::before{content:'';position:absolute;left:7px;top:9px;width:9px;height:9px;border-radius:50%;border:2px solid var(--lc-ln)}
-.al-plan div.now{opacity:1;font-weight:600}
-.al-plan div.now::before{border-color:var(--lc-pr)}
-.al-empty{padding:28px 0;text-align:center;color:var(--lc-m);font-size:14px}
-.al-empty[hidden]{display:none}

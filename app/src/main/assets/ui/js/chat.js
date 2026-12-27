@@ -1214,7 +1214,7 @@ async function onSend(opts){
   }catch(_){}
   let sendText=pathAtts.length?(text?text+'\n\n':'')+PATH_HEAD+'\n'+pathAtts.map(a=>'- '+a.path).join('\n'):text;
   if(!voice&&sendText&&O.takeQuote)sendText=O.takeQuote(sendText);   // ответ с цитатой
-  const savedPaths=pathAtts.slice();
+  const savedPaths=pathAtts.slice(),savedFiles=atts.slice();
   if(sendText)parts.push({type:'text',text:sendText});
   mentions.filter(m=>text.includes(m.tok)).forEach(m=>{const p=JSON.parse(JSON.stringify(m.part));if(p.source&&p.source.text){p.source.text.start=sendText.indexOf(m.tok);p.source.text.end=p.source.text.start+m.tok.length}parts.push(p)});
   atts.forEach(a=>parts.push(a));
@@ -1240,7 +1240,7 @@ async function onSend(opts){
     }else{
       O.toast(e.message,4000);
     }
-    if(!voice){ta.value=text;pathAtts=savedPaths;renderAtts();onInput()}
+    if(!voice){ta.value=text;pathAtts=savedPaths;atts=savedFiles;renderAtts();onInput()}
     return false;
   }}
 // Картинка: свой запрос и своя карточка, модель и variant пользователя не трогаются.

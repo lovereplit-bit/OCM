@@ -64,7 +64,7 @@ O.openProjects=()=>{
   const studio=h('div',{class:'pj-card'},
     h('div',{class:'pj-head'},h('b',null,T('Agent studio','Студия агентов')),h('span',null,T('Tasks: ','Задач: '),out)),
     h('p',{class:'mut s'},T('For games and maps: Liry splits the work between agents for models, placement, physics, code and testing. Up to 4 run at once, the rest wait in line.',
-      'Для игр и карт: Лири делит работу между агентами по моделям, размещению, физике, коду и проверке. Одновременно работают до 4, остальные ждут очереди.')),
+      'Для игр и карт: части работы раздаются нескольким агентам, до 4 одновременно.')),
     range,
     h('button',{class:'btn wide',onclick:async()=>{if(await installBlender())sheet.close()}},O.icon('download'),T('Download Blender','Скачать Blender')));
 

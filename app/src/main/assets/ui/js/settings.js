@@ -74,11 +74,11 @@ O.openSettings=()=>{
   const modelName=S.model?S.model.modelID:O.tr('Not selected','Не выбрана');
   body.append(group(
     setRow('sun',O.tr('Appearance','Внешний вид'),themeName,()=>O.openThemes(),'тема оформление акцент цвет шрифт стекло'),
-    setRow('star','Лири',S.opts.anim===false?O.tr('Off','Откл'):O.tr('Animations','Анимации'),()=>O.openLirySettings(),'лири аватар анимации'),
     setRow('globe',O.tr('Language','Язык'),curLang==='en'?'English':'Русский',()=>{
       const nxt=curLang==='en'?'ru':'en';O.store.set('lang',nxt);
       O.toast(nxt==='en'?'Language changed to English':'Язык переключён на русский',1500);s.close();setTimeout(()=>location.reload(),400)},'язык language'),
     setRow('mic',O.tr('Reply voice','Голос ответов'),(O.voiceName&&O.voiceName())||'',()=>O.openVoiceSettings&&O.openVoiceSettings(),'голос озвучка tts')));
+  body.append(h('div',{class:'lcs-grp'},O.toggleRow('check',O.tr('Self-check','Самопроверка'),O.tr('Liry tests her work and fixes bugs','Лири проверяет свою работу и чинит баги'),O.store.get('selfCheck',true),v=>O.store.set('selfCheck',v))));
   body.append(group(
     setRow('chip',O.tr('Models & providers','Модели и провайдеры'),modelName,()=>O.openModels(),'модели провайдеры api ключ'),
     setRow('plug',O.tr('Connectors','Коннекторы'),connN?String(connN):'',()=>O.openConnectors&&O.openConnectors(),'коннекторы mcp github'),
@@ -135,17 +135,6 @@ O.openSettings=()=>{
         h('button',{class:'ibtn',style:{marginRight:'12px'},onclick:()=>OC.testSound(kind)},O.icon('play'))))});
     b.append(card);sub(O.tr('Notifications','Уведомления'),b);
   }
-};
-
-// Подэкран «Лири»: что показывает аватар и как себя ведёт.
-O.openLirySettings=()=>{
-  const b=h('div'),card=h('div',{class:'settings-card'});
-  card.append(
-    O.toggleRow('check',O.tr('Self-check','Самопроверка'),O.tr('Liry tests her work and fixes bugs','Лири тестирует свою работу, чинит баги и дорабатывает'),O.store.get('selfCheck',true),v=>O.store.set('selfCheck',v)),
-    O.toggleRow('star',O.tr('Animations','Анимации интерфейса'),O.tr('Opening windows, text, transitions','Окна, текст, переходы'),S.opts.anim!==false,v=>{S.opts.anim=v;O.saveOpts();O.applyAppearance()}),
-    O.toggleRow('wave',O.tr('Live background','Живой фон'),O.tr('Gray mass while the agent works','Серая масса, пока агент работает'),S.opts.aura!==false,v=>{S.opts.aura=v;O.saveOpts();O.applyAppearance()}),
-    O.toggleRow('bulb',O.tr('Word reveal','Проявление слов'),O.tr('Words fade in as the answer streams','Слова плавно появляются в ответе'),S.opts.reveal!==false,v=>{S.opts.reveal=v;O.saveOpts()}));
-  b.append(card);sub('Лири',b);
 };
 
 // ---- agents / rules upload ----

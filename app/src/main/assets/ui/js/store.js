@@ -1,6 +1,7 @@
 (function(){
 const O=window.OCM,api=O.api;
-const bus=O.bus={h:{},on(n,f){(this.h[n]=this.h[n]||[]).push(f)},emit(n,...a){(this.h[n]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(n,e)}})}};
+const bus=O.bus={h:{},on(n,f){(this.h[n]=this.h[n]||[]).push(f);return()=>this.off(n,f)},off(n,f){this.h[n]=(this.h[n]||[]).filter(x=>x!==f)},
+  live(root,n,f){const g=(...a)=>{if(root.isConnected)f(...a);else this.off(n,g)};this.on(n,g)},emit(n,...a){(this.h[n]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(n,e)}})}};
 const S=O.S={dir:'',sessions:[],childSessions:{},sid:null,status:{},unread:O.store.get('session_unread',{}),perms:[],questions:[],todos:{},diffs:{},
   providers:[],defaults:{},agents:[],commands:[],cfg:{},agent:'build',model:null,variant:null,mcp:{},lsp:[],branch:'',
   offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'light',accent:'auto',immersive:true,fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};

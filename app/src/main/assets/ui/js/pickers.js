@@ -23,7 +23,6 @@ O.openSessions=()=>{
   paintTheme();
   const pc=h('div',{class:'lcd-prof profile-row'},ava,h('div',{class:'lcd-pt'},nameEl,h('span',null,O.tr('Profile','Профиль'))));
   if(O.attachAdminGesture)O.attachAdminGesture(pc);
-  bus.on('profile',()=>{drawAva();const p2=O.profile&&O.profile();if(p2)nameEl.textContent=p2.name||'Liry'});
   let s;
   const item=(ic,label,fn,on)=>h('button',{class:'lcd-it'+(on?' on':''),onclick:()=>{s.close();fn()}},O.icon(ic),h('span',{class:'lcd-t'},label));
   const tabIt=(id,ic,label)=>item(ic,label,()=>O.setTab&&O.setTab(id));
@@ -58,7 +57,7 @@ O.openSessions=()=>{
     list.textContent='';
     const f=q.value.trim().toLowerCase();
     const items=(S.sessions||[]).filter(x=>O.sessionTitle(x).toLowerCase().includes(f)).sort((a,b)=>b.time.updated-a.time.updated);
-    if(!items.length){list.append(h('div',{class:'lcd-empty'},O.tr('Nothing found','Ничего не найдено')));return}
+    if(!items.length){list.append(h('div',{class:'lcd-empty'},f?O.tr('Nothing found','Ничего не найдено'):O.tr('No chats yet','Пока нет чатов')));return}
     let last=-1,k=0;
     items.forEach(x=>{
       const g=dayKey(x.time.updated);
@@ -81,8 +80,8 @@ O.openSessions=()=>{
   if(!S.offline&&O.api){
     O.api('GET','/session/status').then(st=>{if(st&&typeof st==='object'){S.status={};for(const k in st)S.status[k]=st[k];if(s.root.isConnected)draw()}}).catch(()=>{});
   }
-  const redraw=()=>{if(s.root.isConnected)draw()};
-  bus.on('sessions',redraw);bus.on('status',redraw);bus.on('open',redraw);
+  ['sessions','status','open'].forEach(n=>bus.live(s.root,n,draw));
+  bus.live(s.root,'profile',()=>{drawAva();const p2=O.profile&&O.profile();if(p2)nameEl.textContent=p2.name||'Liry'});
 };
 function sessActions(x){O.actions(O.sessionTitle(x),[
   {label:O.tr('Rename','Переименовать'),icon:'edit',fn:async()=>{const v=await O.ask(O.tr('Rename session','Переименование сессии'),null,O.sessionTitle(x));if(v)try{await api('PATCH','/session/'+x.id,{title:v})}catch(e){O.toast(e.message)}}},
@@ -129,20 +128,16 @@ O.openModels=()=>{
       if(src)return h('span',{class:'model-ava'},h('img',{class:'model-photo',src,alt:'',draggable:false}))}
     return h('span',{class:'model-ava'},O.brandIcon(x.mid)||h('b',null,String(x.name||x.mid).trim().charAt(0).toUpperCase()))};
 
-  let curEffort=O.store.get('effort','Default');
-  const effortTxt=h('span',null,curEffort+' ›');
-  const effortCard=h('button',{class:'detached-card',onclick:()=>{
-    const levels=['Default','Low','Medium','High'];
-    const idx=(levels.indexOf(curEffort)+1)%levels.length;
-    curEffort=levels[idx];
-    O.store.set('effort',curEffort);
-    effortTxt.textContent=curEffort+' ›';
-    O.toast(O.tr('Reasoning effort: ','Усилие рассуждений: ')+curEffort,1500);
+  const mi=S.model&&O.modelInfo(S.model.providerID,S.model.modelID),variants=mi&&mi.variants?Object.keys(mi.variants):[];
+  const VN={none:'Без раздумий',minimal:'Минимум',low:'Низкое',medium:'Среднее',high:'Высокое',xhigh:'Очень высокое',max:'Максимум'};
+  const effortName=v=>v?(VN[v]||v):O.tr('Default','Обычное');
+  const effortTxt=h('span',null,effortName(S.variant)+' ›');
+  const effortCard=variants.length?h('button',{class:'detached-card',onclick:()=>{
+    const levels=[null,...variants],next=levels[(levels.indexOf(S.variant||null)+1)%levels.length];
+    O.setVariant(next);effortTxt.textContent=effortName(next)+' ›';
   }},
-    h('div',{class:'detached-card-left'},
-      h('span',null,O.tr('Effort','Усилие')),
-      h('span',{class:'recommended-badge'},O.tr('Recommended','Рекомендуется'))),
-    h('div',{class:'detached-card-right'},effortTxt));
+    h('div',{class:'detached-card-left'},h('span',null,O.tr('Effort','Усилие'))),
+    h('div',{class:'detached-card-right'},effortTxt)):null;
 
   const connectCard=h('button',{class:'detached-card',onclick:()=>{s.close();O.openConnect()}},
     h('div',{class:'detached-card-left'},
@@ -211,11 +206,11 @@ O.openModels=()=>{
       const badge=h('span',{class:'badge-model '+badgeCls},badgeTxt);
 
       const ctx=x.m&&x.m.limit&&x.m.limit.context,parts=[];
-      parts.push(x.pname||x.pid);
-      if(ctx)parts.push(O.fmtK(ctx)+' context');
+      if(x.pid!=='opencode')parts.push(x.pname||x.pid);
+      if(ctx)parts.push(O.fmtK(ctx)+O.tr(' context',' контекст'));
       const hasVision=x.m&&(x.m.attachment===true||(x.m.modalities&&((Array.isArray(x.m.modalities)&&x.m.modalities.includes('image'))||(Array.isArray(x.m.modalities.input)&&x.m.modalities.input.includes('image')))));
-      if(hasVision)parts.push('Vision');
-      if(x.m&&(x.m.reasoning||x.m.variants))parts.push('reasoning');
+      if(hasVision)parts.push(O.tr('vision','видит фото'));
+      if(x.m&&(x.m.reasoning||x.m.variants))parts.push(O.tr('reasoning','думает'));
       if(!isFree&&!isCust&&x.m&&x.m.cost&&typeof x.m.cost.input==='number'&&x.m.cost.input>0){
         parts.push('$'+x.m.cost.input+'/1M');
       }
@@ -239,16 +234,17 @@ O.openModels=()=>{
     listEl.append(groupCard);
   }
   draw();
-  bus.on('meta',()=>{if(s.root.isConnected)draw()});
+  bus.live(s.root,'meta',draw);
 };
 
 O.openAllModelsCatalog=()=>O.openModels();
 
+const agentAbout=a=>a.name==='build'?O.tr('Writes code and runs commands','Пишет код и запускает команды'):a.name==='plan'?O.tr('Only reads and plans, changes nothing','Только читает и составляет план, ничего не меняет'):(a.description||'');
 O.openAgents=()=>{const ags=O.primaryAgents().filter(a=>a.name!=='liry-local'&&a.name!=='liry-voice');
   const card=h('div',{class:'group-card'},ags.map(a=>h('button',{class:'model-row',onclick:()=>{O.setAgent(a.name);s.close()}},
     h('div',{class:'model-row-left'},
       h('span',{class:'model-row-title'},a.name.charAt(0).toUpperCase()+a.name.slice(1)),
-      h('span',{class:'model-row-sub'},a.description||'')),
+      h('span',{class:'model-row-sub'},agentAbout(a))),
     a.name===S.agent?O.icon('check','model-check'):null)));
   const s=O.sheet(O.tr('Agents & Modes','Режимы и агенты'),h('div',null,card,
     h('div',{class:'model-disclaimer'},O.tr('Add custom agents and rules in Settings → Agents & Rules.','Своих агентов и правила можно настроить в Настройки → Агенты и правила.'))),{hud:true})};
@@ -263,7 +259,7 @@ O.openConnect=async()=>{
   const q=search('Поиск провайдеров',()=>draw()),list=h('div');
   const draw=()=>{list.textContent='';const f=q.value.toLowerCase();
     const sorted=[...all].sort((a,b)=>{const ca=conn.has(a.id)?0:1,cb=conn.has(b.id)?0:1;if(ca!==cb)return ca-cb;const pa=POP.indexOf(a.id),pb=POP.indexOf(b.id);return(pa<0?99:pa)-(pb<0?99:pb)||name(a).localeCompare(name(b))});
-    sorted.filter(p=>!f||(name(p)+p.id).toLowerCase().includes(f)).forEach(p=>list.append(O.listRow('cloud',name(p),p.id==='opencode'?'Бесплатные модели без ключа — добавьте ключ Zen для платных':p.id,conn.has(p.id)?O.icon('check','ok'):null,()=>pick(p))))};
+    sorted.filter(p=>!f||(name(p)+p.id).toLowerCase().includes(f)).forEach(p=>list.append(O.listRow('cloud',name(p),p.id==='opencode'?'Бесплатные модели без ключа':'',conn.has(p.id)?O.icon('check','ok'):null,()=>pick(p))))};
   body.textContent='';
   body.append(h('button',{class:'btn wide',style:{margin:'8px 0'},onclick:()=>O.openCustomProvider(s)},O.icon('cpu'),'Свой провайдер / Прозвон моделей'));
   body.append(q,list);draw();
@@ -307,13 +303,14 @@ O.openConnect=async()=>{
       try{await api('POST','/instance/dispose',null)}catch{}await O.loadMeta();conn.delete(p.id);draw();O.toast('Отключено')}catch(e){O.toast(e.message)}}};
 
 // ---- status: MCP / LSP / plugins ----
+const mcpState=st=>({connected:'Подключён',needs_auth:'Нужен вход',needs_client_registration:'Нужен client ID',failed:'Ошибка',disabled:'Отключён',pending:'Подключается'})[st]||st;
 O.openStatus=async()=>{
   const body=h('div'),tabs=h('div',{class:'seg',style:{marginBottom:'10px'}});const s=O.sheet('Статус',h('div',null,tabs,body));
   let mcp={},lsp=[];try{mcp=await api('GET','/mcp')}catch{}try{lsp=await api('GET','/lsp')}catch{}
   const plugins=[].concat(S.cfg&&S.cfg.plugin||[]).map(x=>Array.isArray(x)?x[0]:x);
   const defs=[['MCP',()=>{body.textContent='';const ks=Object.keys(mcp);if(!ks.length)body.append(h('div',{class:'mut'},'Серверы MCP не настроены.'));
       ks.forEach(k=>{const m=mcp[k],st=m.status;const dot=h('span',{class:'dot '+(st==='connected'?'ok':st==='failed'?'err':st==='disabled'?'':'warn')});
-        body.append(O.listRow(O.icon('server'),k,st+(m.error?': '+m.error:''),dot,async()=>{try{if(st==='connected')await api('POST','/mcp/'+encodeURIComponent(k)+'/disconnect',{});else if(st==='needs_auth'){const r=await api('POST','/mcp/'+encodeURIComponent(k)+'/auth',{});if(r.authorizationUrl)O.openUrl(r.authorizationUrl)}else await api('POST','/mcp/'+encodeURIComponent(k)+'/connect',{});mcp=await api('GET','/mcp');defs[0][1]()}catch(e){O.toast(e.message)}}))});
+        body.append(O.listRow(O.icon('server'),k,mcpState(st)+(m.error?': '+m.error:''),dot,async()=>{try{if(st==='connected')await api('POST','/mcp/'+encodeURIComponent(k)+'/disconnect',{});else if(st==='needs_auth'){const r=await api('POST','/mcp/'+encodeURIComponent(k)+'/auth',{});if(r.authorizationUrl)O.openUrl(r.authorizationUrl)}else await api('POST','/mcp/'+encodeURIComponent(k)+'/connect',{});mcp=await api('GET','/mcp');defs[0][1]()}catch(e){O.toast(e.message)}}))});
       body.append(h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:()=>{s.close();O.openMcp()}},'Настроить серверы MCP'))}],
     ['LSP',()=>{body.textContent='';if(!lsp.length)body.append(h('div',{class:'mut'},'Языковые серверы не запущены. Они стартуют при открытии файлов.'));
       lsp.forEach(l=>body.append(O.listRow('code',l.name||l.id,l.root||'',h('span',{class:'dot '+(l.status==='connected'?'ok':'err')}))))}],

@@ -156,7 +156,7 @@ O.openTokensModal=()=>{
       h('div',{class:'settings-row-icon'},O.icon('cpu')),
       h('div',{class:'settings-row-text'},
         h('b',null,O.tr('Total Tokens in Session','Всего токенов в сессии')),
-        h('span',null,tok.total.toLocaleString()+' ('+O.fmtK(tok.total)+')'))),
+        h('span',null,tok.total.toLocaleString('ru-RU')))),
     h('div',{class:'settings-row'},
       h('div',{class:'settings-row-icon blue'},O.icon('down')),
       h('div',{class:'settings-row-text'},
