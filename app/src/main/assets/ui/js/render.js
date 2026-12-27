@@ -2,45 +2,86 @@
 const O=window.OCM,h=O.h;
 
 // ---- Unified Grayscale Media Viewer & Photo Attachment Cards ----
-O.openImageLightbox=(src,caption,filename)=>{
+O.openImageLightbox=(src,caption,filename,prompt)=>{
   const resolved=(O.resolveMediaUrl?O.resolveMediaUrl(src):src)||src;
   const fname=filename||(caption&&!/\s{3,}/.test(caption)?caption:'')||'opencode_image.png';
-  let zoomed=false;
-  const img=h('img',{
-    class:'ocm-lb-img',
-    src:resolved,
-    alt:caption||fname,
-    onclick:e=>{
-      e.stopPropagation();
-      zoomed=!zoomed;
-      img.classList.toggle('zoomed',zoomed);
-    }
-  });
+  const img=h('img',{class:'ocm-lb-img',src:resolved,alt:prompt||caption||fname,draggable:false});
+  const stage=h('div',{class:'ocm-lb-stage'},img);
   const close=()=>{
     if(!lb.isConnected)return;
     lb.classList.remove('on');
-    setTimeout(()=>{if(lb.isConnected)lb.remove()},200);
+    window.removeEventListener('resize',reset);
+    setTimeout(()=>{if(lb.isConnected)lb.remove()},220);
     const i=O.sheets.indexOf(api);
     if(i>=0)O.sheets.splice(i,1);
   };
   const api={root:null,close};
-  const lb=h('div',{class:'ocm-lightbox',onclick:close},
-    h('div',{class:'ocm-lb-top',onclick:e=>e.stopPropagation()},
-      h('button',{class:'ibtn',title:O.tr('Close','Закрыть'),onclick:close},O.icon('x')),
-      h('div',{class:'ocm-lb-ttl grow'},
-        h('b',null,caption||O.basename(fname)||O.tr('Generated image','Изображение')),
-        caption&&caption!==fname?h('span',null,O.basename(fname)):null
-      ),
-      h('button',{class:'ibtn',title:O.tr('Save to Downloads','Сохранить в Загрузки'),onclick:()=>{
-        if(O.native&&O.native.saveImage)O.native.saveImage(resolved,fname);
-        else O.toast(O.tr('Saved','Сохранено'));
-      }},O.icon('download')),
-      h('button',{class:'ibtn',title:O.tr('Share','Поделиться'),onclick:()=>{
-        if(O.native&&O.native.shareImage)O.native.shareImage(resolved,fname);
-      }},O.icon('share'))
-    ),
-    h('div',{class:'ocm-lb-stage'},img)
-  );
+  const action=(icon,label,fn)=>h('button',{type:'button',class:'ocm-lb-act',onclick:fn},O.icon(icon),h('span',null,label));
+  const lb=h('div',{class:'ocm-lightbox',role:'dialog'},
+    h('div',{class:'ocm-lb-top'},
+      h('button',{class:'ocm-lb-x','aria-label':O.tr('Close','Закрыть'),onclick:close},O.icon('x')),
+      h('b',{class:'ocm-lb-ttl'},caption||O.tr('Image','Изображение')),
+      h('button',{class:'ocm-lb-zoom',type:'button','aria-label':O.tr('Reset zoom','Обычный размер'),onclick:()=>reset()})),
+    stage,
+    h('div',{class:'ocm-lb-bottom'},
+      prompt?h('button',{type:'button',class:'ocm-lb-prompt',onclick:()=>{O.native.copy(prompt);O.toast(O.tr('Copied','Скопировано'),1200)}},h('span',null,prompt),O.icon('copy')):null,
+      h('div',{class:'ocm-lb-acts'},
+        action('download',O.tr('Save','Сохранить'),()=>{if(O.native&&O.native.saveImage)O.native.saveImage(resolved,fname)}),
+        action('share',O.tr('Share','Поделиться'),()=>{if(O.native&&O.native.shareImage)O.native.shareImage(resolved,fname)}))));
+
+  // ---- жесты: щипок приближает, двойной тап — туда и обратно, свайп вниз закрывает ----
+  const zoomEl=lb.querySelector('.ocm-lb-zoom');
+  const MAX=6,pts=new Map();
+  let s=1,x=0,y=0,from=null,moved=false,tapAt=0,tapT=0;
+  const centre=()=>{const r=stage.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height}};
+  const clamp=()=>{const c=centre(),mx=Math.max(0,(img.offsetWidth*s-c.w)/2),my=Math.max(0,(img.offsetHeight*s-c.h)/2);
+    x=Math.max(-mx,Math.min(mx,x));y=Math.max(-my,Math.min(my,y))};
+  const paint=(smooth,drop)=>{
+    img.style.transition=smooth?'transform .24s cubic-bezier(.2,.9,.3,1)':'none';
+    img.style.transform='translate('+x+'px,'+(y+(drop||0))+'px) scale('+s+')';
+    zoomEl.textContent=s>1.02?(Math.round(s*10)/10)+'×':'';
+    lb.classList.toggle('zoomed',s>1.02)};
+  function reset(){s=1;x=0;y=0;lb.style.opacity='';paint(true)}
+  // точка картинки под пальцем остаётся под пальцем при смене масштаба
+  const zoomTo=(k,px,py,smooth)=>{const c=centre(),ns=Math.max(1,Math.min(MAX,k));
+    x=(px-c.x)-((px-c.x)-x)*ns/s;y=(py-c.y)-((py-c.y)-y)*ns/s;s=ns;if(s===1){x=0;y=0}clamp();paint(smooth)};
+  const grab=()=>{const a=[...pts.values()];
+    if(a.length>1){const[p,q]=a;from={d:Math.hypot(p.x-q.x,p.y-q.y)||1,mx:(p.x+q.x)/2,my:(p.y+q.y)/2,s,x,y}}
+    else if(a.length)from={px:a[0].x,py:a[0].y,x,y,down:false};
+    else from=null};
+  stage.addEventListener('pointerdown',e=>{if(pts.size>1)return;try{stage.setPointerCapture(e.pointerId)}catch(_){}
+    if(!pts.size)moved=false;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});grab()});
+  stage.addEventListener('pointermove',e=>{
+    if(!pts.has(e.pointerId)||!from)return;
+    pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    const a=[...pts.values()];
+    if(a.length>1){
+      const[p,q]=a,c=centre(),mx=(p.x+q.x)/2,my=(p.y+q.y)/2;
+      moved=true;s=Math.max(1,Math.min(MAX,from.s*Math.hypot(p.x-q.x,p.y-q.y)/from.d));
+      x=(mx-c.x)-((from.mx-c.x)-from.x)*s/from.s;y=(my-c.y)-((from.my-c.y)-from.y)*s/from.s;
+      clamp();paint();return}
+    const dx=e.clientX-from.px,dy=e.clientY-from.py;
+    if(!moved&&Math.hypot(dx,dy)<8)return;
+    moved=true;
+    if(s>1.02){x=from.x+dx;y=from.y+dy;clamp();paint()}
+    else if(from.down||dy>Math.abs(dx)){from.down=true;const d=Math.max(0,dy);lb.style.opacity=String(Math.max(.35,1-d/420));paint(false,d)}
+  });
+  const up=e=>{
+    if(!pts.has(e.pointerId))return;
+    pts.delete(e.pointerId);
+    if(pts.size){grab();return}
+    if(from&&from.down){if(e.type==='pointerup'&&e.clientY-from.py>110){close();return}reset()}
+    else if(!moved&&e.type==='pointerup'){
+      const now=Date.now();
+      if(now-tapT<320){clearTimeout(tapAt);tapT=0;s>1.02?reset():zoomTo(2.6,e.clientX,e.clientY,true)}
+      else{tapT=now;tapAt=setTimeout(()=>lb.classList.toggle('bare'),320)}   // одиночный тап прячет кнопки
+    }else if(s<1.02)reset();
+    from=null};
+  stage.addEventListener('pointerup',up);
+  stage.addEventListener('pointercancel',up);
+  stage.addEventListener('wheel',e=>{e.preventDefault();zoomTo(s*(e.deltaY<0?1.2:1/1.2),e.clientX,e.clientY)},{passive:false});
+  window.addEventListener('resize',reset);
+
   api.root=lb;
   document.body.append(lb);
   O.sheets.push(api);
