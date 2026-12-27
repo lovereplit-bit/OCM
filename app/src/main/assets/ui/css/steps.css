@@ -3,7 +3,10 @@
 .lc-sheet.al > *{flex:none}
 .lc-sheet.al > .lc-dbody{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .al-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 0 6px}
-.al-top b{font-size:18px}
+.al-top b{flex:1;min-width:0;font-size:18px}
+.al-face{position:relative;width:72px;height:72px;flex:none;border-radius:50%;overflow:hidden;isolation:isolate;background:#fff;box-shadow:0 0 0 1px var(--lc-ln)}
+.al-face img,.al-clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.al-clip{opacity:0}.al-clip.on{opacity:1}
 .al-step{min-width:0}
 .al-head{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;border:0;background:none;color:var(--lc-t);text-align:left;font:500 15px var(--lc-font);padding:0;cursor:pointer}
 .al-ic{display:grid;place-items:center;width:18px;flex:none;color:var(--lc-m)}

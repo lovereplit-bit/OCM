@@ -187,6 +187,8 @@ try:
     chk('empty steps take no space',turn['hidden']>=5)
     pg.evaluate("OCM.liryOpenDetails()"); pg.wait_for_timeout(700)
     chk('every command is in «What Liry is doing»',pg.locator('.al .al-step').count()>=7)
+    pg.wait_for_function("(()=>{const v=document.querySelector('.al .al-clip');return !!v&&v.src.startsWith('blob:')})()",timeout=5000)
+    chk('the sheet has a round window with animated Liry',pg.locator('.al .al-face img').count()==1 and pg.evaluate("document.querySelector('.al .al-clip').loop"))
     pg.locator('.al .al-head').first.click(); pg.wait_for_timeout(300)
     chk('a step opens with its details',pg.locator('.al .stp-body:visible').count()==1)
     pg.evaluate("OCM.closeDetails()"); pg.wait_for_timeout(500)

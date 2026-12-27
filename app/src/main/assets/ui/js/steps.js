@@ -32,9 +32,10 @@ function subject(p){
   if(path)return r(path);
   return String(i.query||i.url||i.name||i.pattern||i.description||(p.state&&p.state.title)||'');
 }
-function label(p){
-  if(p.type==='reasoning')return running(p)?tr('Thinking','Думает'):tr('Thoughts','Мысли');
-  const v=VERBS[p.tool]||['code',p.tool,p.tool];return running(p)?v[1]:v[2];
+// live — шаг правда идёт: после остановки ответа части без конца не должны вечно «думать»
+function label(p,live){
+  if(p.type==='reasoning')return live?tr('Thinking','Думает'):tr('Thoughts','Мысли');
+  const v=VERBS[p.tool]||['code',p.tool,p.tool];return live?v[1]:v[2];
 }
 const iconOf=p=>p.type==='reasoning'?'bulb':(VERBS[p.tool]||['code'])[0];
 
@@ -53,6 +54,23 @@ function fillBody(box,p){
   }
   const neu=box.querySelector(sel);
   if(neu)neu.scrollTop=old?(stick?neu.scrollHeight:top):(running(p)?neu.scrollHeight:0);
+}
+
+// Круглое окно с Лири: живой клип поверх портрета. Работает — печатает, свободна — отдыхает.
+function face(){
+  const poster=(window.OCM_LIRY_ASSETS&&window.OCM_LIRY_ASSETS.poster)||'';
+  const v=h('video',{class:'al-clip',playsinline:'',preload:'auto'});v.muted=true;v.loop=true;
+  v.addEventListener('playing',()=>v.classList.add('on'));
+  const node=h('div',{class:'al-face','aria-hidden':'true'},h('img',{src:poster,alt:'',draggable:false}),v);
+  let want='';
+  const play=()=>{const p=v.play();if(p&&p.catch)p.catch(()=>{})};
+  return{node,set(busy){
+    if(!O.liryClipUrl||S.opts.anim===false)return;
+    const path='liry/app-'+(busy?'working':'idle')+'.mp4';
+    if(path===want){if(v.paused&&v.src)play();return}
+    want=path;v.classList.remove('on');
+    O.liryClipUrl(path).then(url=>{if(want!==path)return;v.src=url;play()});
+  }};
 }
 
 let sheet=null;
@@ -83,6 +101,7 @@ function open(){
     h('div',{class:'al-top'},h('b',null,tr('What Liry is doing','Что делает Лири')),x),
     body,stop);
   const wrap=h('div',{class:'lc-drop-root'},h('div',{class:'lc-scrim',onclick:close}),box);
+  const liry=face();box.querySelector('.al-top').prepend(liry.node);
   const rows=new Map(),openRows=new Set();
 
   function row(p){
@@ -102,7 +121,7 @@ function open(){
       const r=row(p),run=busy&&running(p),isOpen=openRows.has(p.id),icon=iconOf(p),state=run?'run':failed(p)?'bad':'';
       if(list.children[k]!==r.node)list.insertBefore(r.node,list.children[k]||null);
       if(r.ic._n!==icon){r.ic._n=icon;r.ic.textContent='';r.ic.append(O.icon(icon))}
-      if(r.name.textContent!==label(p))r.name.textContent=label(p);
+      const title=label(p,run);if(r.name.textContent!==title)r.name.textContent=title;
       if(r.side._s!==state){r.side._s=state;r.side.textContent='';
         if(run)r.side.append(h('span',{class:'spin'}));else if(state)r.side.append(h('span',{class:'stp-err'},tr('error','ошибка')))}
       r.node.classList.toggle('open',isOpen);r.head.setAttribute('aria-expanded',String(isOpen));r.det.hidden=!isOpen;
@@ -112,6 +131,7 @@ function open(){
     const none=busy?tr('Waiting for the first step…','Жду первый шаг…'):tr('Nothing yet','Пока ничего');
     if(empty.textContent!==none)empty.textContent=none;
     stop.hidden=!busy;
+    liry.set(busy);
     if(atEnd&&busy&&!openRows.size)body.scrollTop=body.scrollHeight;
   }
   sheet={wrap,render,timer:0};
