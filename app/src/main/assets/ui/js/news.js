@@ -50,8 +50,13 @@ const MAX_POSTS=50;
 const MAX_BYTES=3.6*1024*1024; // держимся под лимитом localStorage
 // Адрес воркера Cloudflare. Прописывается один раз после развёртывания (см. cloudflare/README), админ может переопределить в настройках.
 const DEFAULT_URL=window.LIRY_HUB||'';
-const cfg=()=>Object.assign({url:'',token:''},O.store.get('news_cfg',{}));
-const base=()=>(cfg().url||DEFAULT_URL).replace(/\/+$/,'');
+// Адрес хаба вводят руками: без схемы fetch уходит относительным путём в само приложение (404),
+// а хвост /v1 (адрес провайдера) или /news даёт PUT /v1/news/<id> — хаб отвечает 404.
+// Нормализуем при чтении, чтобы чинился и уже сохранённый адрес; cfg() — общий источник
+// для ленты и gateway («Общий API» берёт тот же news_cfg.url).
+const normUrl=u=>{u=String(u||'').trim().replace(/\/+$/,'');if(u&&!/^https?:\/\//i.test(u))u='https://'+u;return u.replace(/\/(v1\/news|news|v1)$/i,'')};
+const cfg=()=>{const c=Object.assign({url:'',token:''},O.store.get('news_cfg',{}));c.url=normUrl(c.url);return c};
+const base=()=>cfg().url||normUrl(DEFAULT_URL);
 O.newsCfg={get:cfg,set:v=>{O.store.set('news_cfg',Object.assign(cfg(),v));pullSoon(true)}};
 
 function load(){return O.store.get(NEWS_KEY,[])}
