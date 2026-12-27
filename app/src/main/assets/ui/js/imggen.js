@@ -3,38 +3,11 @@
 // Такие сообщения живут на телефоне (сервер opencode о них не знает).
 (function(root){
 const DEF_SIZE=[512,768];
-const VARIANT_ORDER=['none','off','minimal','low','instant','fast','light','small','medium'];
-const NOT_TEXT=/embed|tts|whisper|image|imagine|audio|speech|rerank|moderation|video|transcri/i;
-const QUALITY='masterpiece, best quality, detailed';
+const QUALITY='masterpiece, best quality, highly detailed';
 
 // ---------- чистые функции (проверяются в tests/unit.js) ----------
 const isImageDef=m=>!!m&&(m.kind==='image'||!!(m.modalities&&Array.isArray(m.modalities.output)&&m.modalities.output.includes('image'))||
   !!(m.capabilities&&m.capabilities.output&&m.capabilities.output.image));
-const lightVariant=m=>{const v=(m&&m.variants)||{};return VARIANT_ORDER.find(k=>v[k]&&!v[k].disabled)||null};
-const isZenText=(key,m)=>{
-  if(!m||m.status==='deprecated'||isImageDef(m)||/(^|\/)liry-photo$/.test(String(m.id||key||'')))return false;
-  if(NOT_TEXT.test([key,m.id,m.name,m.family].join(' ')))return false;
-  const out=m.modalities&&m.modalities.output,cap=m.capabilities&&m.capabilities.output;
-  return !(Array.isArray(out)&&!out.includes('text'))&&!(cap&&cap.text===false)};
-// бесплатность как в остальном приложении (O.isModelFree): флаг free, имя/id с free,
-// cost отсутствует/пустой или все цены нулевые (числа могут быть строками, рядом cache)
-const isFreeModel=(key,m)=>{
-  if(!m)return false;
-  if(m.free===true)return true;
-  if(/free|[-_]free(?=$|[-_ ])/i.test([key,m.id,m.name].join(' ')))return true;
-  const c=m.cost;
-  if(!c||typeof c!=='object')return true;
-  const vals=[c.input,c.output,c.cache_read,c.cache_write,c.cache&&c.cache.read,c.cache&&c.cache.write]
-    .filter(v=>v!=null).map(Number);
-  return !vals.some(v=>v>0)};
-const isZenTextFree=(key,m)=>isZenText(key,m)&&isFreeModel(key,m);
-// переводчик: только бесплатные текстовые модели OpenCode Zen, случайный порядок;
-// online-фильтр не должен вырезать весь пул (он про хаб, не про Zen)
-const zenPoolFrom=(entries,online,rnd)=>{
-  const all=(entries||[]).filter(([k,m])=>isZenTextFree(k,m)).map(([k,m])=>({id:m.id||k,m}));
-  let pool=online?all.filter(x=>online(x.id)):all;
-  if(!pool.length)pool=all;
-  return pool.map(x=>[rnd?rnd():Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])};
 const parseSize=v=>{const x=/^\s*(\d{2,5})\s*[x×*]\s*(\d{2,5})\s*$/i.exec(String(v||''));return x?[+x[1],+x[2]]:DEF_SIZE};
 // ожидаемое время 30–55 с по площади и шагам
 const expectedMs=(w,h,steps)=>{const f=(w*h)/(DEF_SIZE[0]*DEF_SIZE[1])*(steps>0?steps/25:1);
@@ -43,14 +16,52 @@ const expectedMs=(w,h,steps)=>{const f=(w*h)/(DEF_SIZE[0]*DEF_SIZE[1])*(steps>0?
 const prepPct=ms=>10*(1-Math.exp(-Math.max(0,ms)/3500));
 const genPct=(ms,eta,base)=>{const x=Math.max(0,ms)/eta;
   return Math.min(95,x<1?base+(86-base)*(1-(1-x)*(1-x)):86+9*(1-Math.exp(1-x)))};
-const oneLine=t=>{
-  let s=String(t||'').replace(/<think>[\s\S]*?(<\/think>|$)/gi,' ').replace(/```\w*/g,' ').replace(/\s+/g,' ').trim();
-  s=s.replace(/^(?:final |english |image )?prompt\s*:\s*/i,'').replace(/^["'«“]+|["'»”]+$/g,'').trim().slice(0,900);
-  if(!s)return '';
-  return /^masterpiece/i.test(s)?s:QUALITY+', '+s};
-const wrapPlain=text=>QUALITY+', '+String(text).replace(/\s+/g,' ').trim();
 const hasCyrillic=t=>/[\u0400-\u04FF]/.test(String(t||''));
-const acceptPrompt=t=>{const out=oneLine(t);return out&&!hasCyrillic(out)?out:''};
+
+// ---------- разбор просьбы: «кароче сгенерируй мне банан на дереве» → «банан на дереве» ----------
+const END='(?![\\p{L}])';
+const lead=(words,tail)=>new RegExp('^(?:(?:'+words+')'+END+tail+')+','iu');
+const FILLER=lead('ну|а|и|так|вот|короче|кароче|крч|слушай|смотри|пожалуйста|пж|плиз|плз|привет|лири|liry|hey|ok|окей|можешь|можно|давай|хочу|хочется|надо|нужно|нужен|нужна','[\\s,!.:—–-]*');
+const VERB=new RegExp('^(?:сгенерируй(?:те)?|сгенерировать|сгенери(?:ть)?|генерируй(?:те)?|генерни|нарисуй(?:те)?|нарисовать|изобрази(?:ть)?|создай(?:те)?|создать|сделай(?:те)?|сделать|сделаешь|покажи|запили|забацай|generate|draw|make|create|render)(?:-ка)?'+END+'[\\s,:—–-]*','iu');
+const FORME=lead('мне|нам|для меня|для нас|пожалуйста|пж|плиз|me|us|please','[\\s,]*');
+const NOUN=new RegExp('^(?:(?:одну|один|одно|какую-?нибудь|какой-?нибудь|an?|some)\\s+)?(?:картинк\\p{L}*|картину|изображени[ея]|фото(?:графи[юяи])?|фотк[ауи]|фоточк\\p{L}*|арт|рисунок|пикч\\p{L}*|обои|image|picture|photo|pic|art|wallpaper)'+END+'[\\s,:—–-]*','iu');
+const LINK=lead('с|со|где|на котор(?:ой|ом)|of|with','\\s*');
+const TAIL=new RegExp('[\\s,]*(?<![\\p{L}])(?:пожалуйста|пж|плиз|плз|please)[\\s.!)]*$','iu');
+// стиль вынимается из фразы и идёт в шаблон готовым тегом
+const style=(body,tag)=>[new RegExp('(?<![\\p{L}\\d])(?:(?:в|in)\\s+(?:стиле\\s+)?)?(?:'+body+')(?![\\p{L}\\d])','giu'),tag];
+const STYLES=[
+  style('аниме(?:[\\s-]*стил\\p{L}*)?|anime(?:\\s+style)?','anime style'),
+  style('(?:фото|гипер)?реалистичн\\p{L}*|(?:фото|гипер)реализм\\p{L}*|(?:photo-?)?realistic','photorealistic'),
+  style('3[dд](?:[\\s-]*(?:рендер\\p{L}*|стил\\p{L}*|render))?|тр[её]хмерн\\p{L}*','3d render'),
+  style('мультяшн\\p{L}*|cartoon(?:\\s+style)?','cartoon style'),
+  style('пиксель[\\s-]*арт\\p{L}*|pixel[\\s-]*art','pixel art'),
+  style('акварел\\p{L}*|watercolou?r','watercolor painting'),
+  style('киберпанк\\p{L}*|cyberpunk(?:\\s+style)?','cyberpunk style'),
+  style('карандашом|эскиз\\p{L}*|pencil sketch','pencil sketch'),
+  style('маслом(?=\\s*$)','oil painting')];
+function parseRequest(text){
+  const raw=String(text||'').replace(/\s+/g,' ').trim();
+  let s=raw.replace(FILLER,'');
+  const verb=VERB.test(s);
+  s=s.replace(VERB,'').replace(FORME,'');
+  // «art nouveau» без глагола — это тема, а не просьба: английское слово убираем только после глагола
+  if(NOUN.test(s)&&(verb||/^[а-яё]/i.test(s)))s=s.replace(NOUN,'').replace(FORME,'').replace(LINK,'');
+  s=s.replace(TAIL,'').replace(/[\s.!?]+$/,'').trim();
+  if(!s)return{subject:raw,styles:[]};
+  const styles=[];let rest=s;
+  for(const [re,tag] of STYLES){re.lastIndex=0;if(re.test(rest)){styles.push(tag);rest=rest.replace(re,' ')}}
+  rest=rest.replace(/\s+/g,' ').replace(/\s+([,.])/g,'$1').replace(/^[\s,.:—-]+|[\s,.:—-]+$/g,'').trim();
+  return rest?{subject:rest,styles}:{subject:s,styles:[]}}
+// шаблон: качество, предмет, стиль, свет
+function buildPrompt(subject,styles){
+  let t=String(subject||'').replace(/\s+/g,' ').replace(/^["'«“\s]+|["'»”.!\s]+$/g,'').slice(0,700);
+  if(!t)return '';
+  if(/^[A-Z][a-z\s]/.test(t))t=t[0].toLowerCase()+t.slice(1);
+  const tags=styles||[];
+  return [QUALITY,t,...tags,tags.includes('photorealistic')?'sharp focus, natural light':'soft lighting'].join(', ')}
+// человек сам написал готовый английский промпт: не трогаем
+const isReadyPrompt=t=>!hasCyrillic(t)&&/^\s*(masterpiece|best quality)/i.test(String(t||''));
+const acceptTranslation=t=>{const s=String(t||'').replace(/\s+/g,' ').trim();return s&&!hasCyrillic(s)&&!/MYMEMORY WARNING/i.test(s)?s:''};
 function parseImages(data){
   const out=[];
   const add=x=>{if(!x)return;
@@ -66,7 +77,7 @@ const isLiryPhoto=x=>/(^|\/)liry-photo$/.test(String((x&&(x.mid||x.id||x.modelID
 const isImageEntry=x=>!!x&&(isImageDef(x.m||x)||isLiryPhoto(x));
 const PROMO_MS=3*864e5;
 const promoActive=(startedAt,now)=>!!startedAt&&now-startedAt<PROMO_MS;
-// ---------- резервный обычный переводчик (без ИИ) ----------
+// ---------- обычный переводчик из интернета (без ИИ) ----------
 // MyMemory/Google могут вернуть предупреждение о лимите вместо перевода — такое не принимаем.
 const parseMyMemory=d=>{const t=d&&d.responseData&&d.responseData.translatedText;
   return typeof t==='string'&&!/MYMEMORY WARNING|INVALID|QUERY LENGTH LIMIT/i.test(t)?t:''};
@@ -83,8 +94,7 @@ const dictTranslate=phrase=>{
     if(hit){out.push(hit);known++}
   }
   return known?out.join(' '):''};
-const plainPrompt=t=>{const out=acceptPrompt(t);return out&&!/MYMEMORY WARNING/i.test(out)?out:''};
-const pure={isImageDef,lightVariant,isZenText,isZenTextFree,zenPoolFrom,parseSize,expectedMs,prepPct,genPct,oneLine,wrapPlain,parseImages,isLiryPhoto,isImageEntry,promoActive,PROMO_MS,hasCyrillic,acceptPrompt,parseMyMemory,parseGoogle,dictTranslate,plainPrompt};
+const pure={isImageDef,parseSize,expectedMs,prepPct,genPct,parseImages,isLiryPhoto,isImageEntry,promoActive,PROMO_MS,hasCyrillic,parseRequest,buildPrompt,isReadyPrompt,acceptTranslation,parseMyMemory,parseGoogle,dictTranslate};
 if(typeof module!=='undefined'&&module.exports){module.exports=pure;return}
 
 const O=root.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
@@ -113,56 +123,51 @@ function credentials(pid,t){
   if(key)headers.Authorization='Bearer '+key;
   return{base,headers}}
 
-// ---------- подготовка запроса бесплатной моделью OpenCode Zen ----------
-const SYSTEM='You write prompts for an image generator. Output English only: always translate Russian (or any other language) into English, never reply in Russian. Translate the user phrase into English and turn it into one line of comma-separated tags: subject and scene, style, composition, lighting, details. Start with: '+QUALITY+'. Keep the meaning of the phrase and add nothing of your own. Reply with the finished prompt only, one line, no explanations. Never call tools.';
-const TOOLS_OFF={'*':false,bash:false,edit:false,write:false,read:false,grep:false,glob:false,list:false,task:false,webfetch:false,websearch:false,todowrite:false,todoread:false,skill:false,question:false,apply_patch:false,lsp:false};
-const zenPool=()=>{const p=S.providers.find(x=>x.id==='opencode');
-  return zenPoolFrom(Object.entries((p&&p.models)||{}),O.modelOnline?id=>O.modelOnline({pid:'opencode',mid:id}):null)};
-const textOf=msg=>((msg&&msg.parts)||[]).filter(p=>p.type==='text'&&!p.synthetic).map(p=>p.text||'').join('\n');
-async function rewrite(phrase){
-  const pool=zenPool();
-  const attempts=Math.min(4,pool.length);
-  for(let i=0;i<attempts;i++){
-    const pick=pool[i],variant=lightVariant(pick.m);
-    let sid=null,failed=false;
-    try{
-      const ses=await api('POST','/session',{title:'OCM: запрос картинки'},{timeout:8000});
-      sid=ses&&ses.id;if(!sid)throw new Error('no session');
-      if(O.hidden)O.hidden.add(sid);
-      const body={agent:'build',model:{providerID:'opencode',modelID:pick.id},system:SYSTEM,tools:TOOLS_OFF,parts:[{type:'text',text:phrase}]};
-      if(variant)body.variant=variant;
-      const resp=await api('POST','/session/'+sid+'/message',body,{timeout:60000});
-      if(resp&&resp.info&&resp.info.error)throw new Error('model error');
-      let text=textOf(resp);
-      if(!text){const arr=await api('GET','/session/'+sid+'/message',null,{timeout:8000});
-        text=(Array.isArray(arr)?arr:[]).filter(m=>m.info&&m.info.role==='assistant').map(textOf).join('\n')}
-      const out=acceptPrompt(text);
-      if(out)return out;
-      failed=true;   // кириллица или пусто: пробуем другую модель Zen
-    }catch(_){failed=true}
-    finally{if(sid)drop(sid,failed)}
+// ---------- промпт: переводчик из интернета и шаблон ----------
+// Ни одна модель тут не участвует: фраза разбирается на месте, переводится и подставляется в шаблон.
+async function rewrite(phrase,withPhoto){
+  const raw=String(phrase||'').replace(/\s+/g,' ').trim();
+  if(isReadyPrompt(raw))return raw;
+  // с приложенным фото это правка («сделай фон красным»): глагол — часть смысла, ничего не срезаем
+  const req=withPhoto?{subject:raw,styles:[]}:parseRequest(raw);
+  let subject=req.subject;
+  if(hasCyrillic(subject)){
+    subject=await translate(subject);
+    if(!subject)throw new Error(O.tr('Could not translate the prompt into English. Check the internet and tap Retry.','Не удалось перевести промпт на английский. Проверьте интернет и нажмите «Повторить».'));
   }
-  if(!hasCyrillic(phrase))return wrapPlain(phrase);
-  const plain=await plainTranslate(phrase);
-  if(plain)return plain;
-  throw new Error(O.tr('Could not translate the prompt into English. Tap Retry.','Не удалось перевести промпт на английский. Нажмите «Повторить».'));
+  return buildPrompt(subject,req.styles);
 }
-// резерв без ИИ: обычный переводчик, затем локальный словарь; русский в генератор не уходит
-async function plainTranslate(phrase){
+// Google, затем MyMemory, затем локальный словарь; русский в генератор не уходит
+async function translate(phrase){
   const q=encodeURIComponent(phrase);
   const tries=[
-    ['https://api.mymemory.translated.net/get?q='+q+'&langpair=ru|en',r=>parseMyMemory(r.data)],
-    ['https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&tl=en&dt=t&q='+q,r=>parseGoogle(r.data)]];
+    ['https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&tl=en&dt=t&q='+q,r=>parseGoogle(r.data)],
+    ['https://api.mymemory.translated.net/get?q='+q+'&langpair=ru|en',r=>parseMyMemory(r.data)]];
   for(const [url,parse] of tries){
     try{const r=await O.extFetch(url,{method:'GET',timeout:12000});
-      if(r&&r.ok){const out=plainPrompt(parse(r));if(out)return out}}catch(_){}
+      if(r&&r.ok){const out=acceptTranslation(parse(r));if(out)return out}}catch(_){}
   }
-  const local=dictTranslate(phrase);
-  return local?plainPrompt(local):''}
-async function drop(sid,failed){
-  if(failed)try{await api('POST','/session/'+sid+'/abort',{},{timeout:5000})}catch(_){}
-  try{await api('DELETE','/session/'+sid,null,{timeout:10000})}catch(_){}
-  S.sessions=S.sessions.filter(x=>x.id!==sid)}
+  return acceptTranslation(dictTranslate(phrase))}
+// сам запрос к генератору: общий для чата и для текстовых моделей (команда liry-image)
+async function generate(pid,mid,prompt,images){
+  const t=target(pid,mid);
+  if(!t)throw new Error(O.tr('This model is no longer an image model','Эта модель больше не настроена как картиночная'));
+  const cred=credentials(pid,t);
+  if(!cred.base)throw new Error(O.tr('The provider has no API address','У провайдера не указан адрес API'));
+  const r=await O.extFetch(cred.base+'/images/generations',{method:'POST',headers:cred.headers,timeout:180000,
+    body:Object.assign({model:t.apiId,prompt,n:1,size:t.w+'x'+t.h},images&&images.length?{images:images.map(x=>x.url)}:{})});
+  if(!r.ok){const d=r.data,m=d&&d.error&&(d.error.message||d.error);
+    throw new Error((typeof m==='string'&&m)||(d&&d.message)||('HTTP '+r.status))}
+  const src=parseImages(r.data)[0];
+  if(!src)throw new Error(O.tr('The generator returned no image','Генератор не вернул картинку'));
+  return src}
+// все картиночные модели, какие сейчас подключены
+function models(){
+  const out=[];
+  for(const p of S.providers||[])for(const mid of Object.keys(p.models||{})){
+    const t=target(p.id,mid);
+    if(t&&credentials(p.id,t).base)out.push({id:p.id+'/'+mid,pid:p.id,mid,name:t.name,size:t.w+'x'+t.h})}
+  return out}
 
 // ---------- сообщения в ленте ----------
 const list=sid=>{let a=items.get(sid);if(!a){a=[];items.set(sid,a)}return a};
@@ -244,7 +249,7 @@ function card(it){
     paint(el,it);animate(cv);startTicker();
   }else if(it.phase==='done'){
     const src=it.src,fname='liry_'+it.id+'.png';
-    const open=()=>O.openImageLightbox(src,O.tr('Image','Изображение'),fname);
+    const open=()=>O.openImageLightbox(src,O.tr('Image','Изображение'),fname,it.prompt);
     const img=h('img',{class:'ig-img',src,alt:it.text,onclick:open,onload:()=>{if(img.naturalWidth)el.style.aspectRatio=img.naturalWidth+' / '+img.naturalHeight},
       onerror:()=>{it.phase='error';it.err=O.tr('The image could not be loaded','Не удалось загрузить картинку');changed(it)}});
     const act=(icon,label,fn)=>h('button',{type:'button','aria-label':label,title:label,onclick:e=>{e.stopPropagation();fn()}},O.icon(icon));
@@ -276,18 +281,11 @@ async function run(it){
   try{
     const t=target(it.pid,it.mid);
     if(!t)throw new Error(O.tr('This model is no longer an image model','Эта модель больше не настроена как картиночная'));
-    const cred=credentials(it.pid,t);
-    if(!cred.base)throw new Error(O.tr('The provider has no API address','У провайдера не указан адрес API'));
-    const prompt=await rewrite(it.text);
+    const prompt=await rewrite(it.text,!!(it.images&&it.images.length));
     if(n!==it.run)return;
     advance(it,Date.now());
     Object.assign(it,{phase:'gen',tGen:Date.now(),base:it.pct,prompt});changed(it);
-    const r=await O.extFetch(cred.base+'/images/generations',{method:'POST',headers:cred.headers,timeout:180000,
-      body:Object.assign({model:t.apiId,prompt,n:1,size:it.w+'x'+it.h},it.images&&it.images.length?{images:it.images.map(x=>x.url)}:{})});
-    if(!r.ok){const d=r.data,m=d&&d.error&&(d.error.message||d.error);
-      throw new Error((typeof m==='string'&&m)||(d&&d.message)||('HTTP '+r.status))}
-    const src=parseImages(r.data)[0];
-    if(!src)throw new Error(O.tr('The generator returned no image','Генератор не вернул картинку'));
+    const src=await generate(it.pid,it.mid,prompt,it.images);
     let kept=src;
     try{const c=await O.native.cacheMedia(src,'liry_'+it.id+'.png');if(c&&c.ok&&c.url)kept=c.url}catch(_){}
     if(n!==it.run)return;
@@ -309,6 +307,6 @@ function start(sid,text,model,photos=[]){
   run(it);
   return it}
 
-O.imggen={isLiryPhoto,isImageEntry,promoActive,isSelected:()=>!!(S.model&&target(S.model.providerID,S.model.modelID)),start,fill,
+O.imggen={rewrite,generate,models,hasCyrillic,isLiryPhoto,isImageEntry,promoActive,isSelected:()=>!!(S.model&&target(S.model.providerID,S.model.modelID)),start,fill,
   items:sid=>list(sid),ticking:()=>!!ticker};
 })(typeof window!=='undefined'?window:globalThis);

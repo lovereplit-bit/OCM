@@ -249,45 +249,34 @@ ok('image model is found by config, not by name', () => {
   assert(G.isImageDef({ capabilities: { output: { image: true } } }));
   assert(!G.isImageDef({ id: 'super-image-xl', modalities: { input: ['image'], output: ['text'] } }));
 });
-ok('Zen pool: free text models only, lightest variant', () => {
-  const free = { cost: { input: 0, output: 0 } };
-  assert(G.isZenTextFree('a', free));
-  assert(!G.isZenTextFree('a', { cost: { input: 1, output: 1 } }));
-  for (const id of ['x-embedding', 'x-tts', 'whisper', 'x-image']) assert(!G.isZenTextFree(id, free), id);
-  assert.strictEqual(G.lightVariant({ variants: { high: {}, low: {}, minimal: {} } }), 'minimal');
-  assert.strictEqual(G.lightVariant({}), null);
+ok('request is cleaned of chatter before translation', () => {
+  const sub = t => G.parseRequest(t).subject;
+  assert.strictEqual(sub('Кароче сгенерируй мне банан на дереве'), 'банан на дереве');
+  assert.strictEqual(sub('ну нарисуй пожалуйста картинку с котом в шляпе'), 'котом в шляпе');
+  assert.strictEqual(sub('можешь сделать фото банана'), 'банана');
+  assert.strictEqual(sub('горное озеро в утреннем тумане'), 'горное озеро в утреннем тумане');
+  assert.strictEqual(sub('make me a picture of a red fox, please'), 'a red fox');
+  assert.strictEqual(sub('art nouveau poster'), 'art nouveau poster');
+  assert.strictEqual(sub('фотограф в лесу'), 'фотограф в лесу');
+  assert.deepStrictEqual(G.parseRequest('нарисуй реалистичного кота в стиле киберпанк'), { subject: 'кота', styles: ['photorealistic', 'cyberpunk style'] });
+  assert.deepStrictEqual(G.parseRequest('аниме девушка в лесу'), { subject: 'девушка в лесу', styles: ['anime style'] });
+  assert.deepStrictEqual(G.parseRequest('аниме'), { subject: 'аниме', styles: [] });
 });
-ok('Zen translator pool: free text models only, online filter cannot empty it', () => {
-  const entries = [
-    ['paid-a', { id: 'paid-a', cost: { input: 1, output: 2 } }],
-    ['free-a', { id: 'free-a', cost: { input: 0, output: 0, cache: { read: 0, write: 0 } } }],
-    ['no-cost', { id: 'no-cost' }],
-    ['str-cost', { id: 'str-cost', cost: { input: '0', output: '0' } }],
-    ['flagged', { id: 'flagged', free: true, cost: { input: 5, output: 5 } }],
-    ['glm-x-free', { id: 'glm-x-free', cost: { input: 0.5, output: 0.5 } }],
-    ['liry-photo', { id: 'liry-photo', kind: 'image', cost: { input: 0, output: 0 } }],
-    ['custom:1/liry-photo', { id: 'custom:1/liry-photo', cost: { input: 0, output: 0 } }],
-    ['painter', { id: 'painter', modalities: { output: ['image'] }, cost: { input: 0, output: 0 } }],
-    ['emb', { id: 'x-embedding', cost: { input: 0, output: 0 } }],
-  ];
-  const pool = G.zenPoolFrom(entries, null).map(x => x.id).sort();
-  assert.deepStrictEqual(pool, ['flagged', 'free-a', 'glm-x-free', 'no-cost', 'str-cost']);
-  // paid-only Zen: pool stays empty, paid models are never a fallback
-  assert.strictEqual(G.zenPoolFrom(entries.filter(([k]) => k === 'paid-a'), null).length, 0);
-  // online filter cutting everyone must not empty the free pool
-  assert.strictEqual(G.zenPoolFrom(entries, () => false).length, 5);
-  assert(!G.isZenText('liry-photo', {}));
-  assert(!G.isZenTextFree('paid-a', { cost: { input: 9, output: 9 } }));
+ok('translated phrase goes into the quality template', () => {
+  assert.strictEqual(G.buildPrompt('Banana on a tree.', []), 'masterpiece, best quality, highly detailed, banana on a tree, soft lighting');
+  assert.strictEqual(G.buildPrompt('a cat', ['photorealistic']), 'masterpiece, best quality, highly detailed, a cat, photorealistic, sharp focus, natural light');
+  assert.strictEqual(G.buildPrompt('  ', []), '');
+  assert(G.isReadyPrompt('masterpiece, 1girl') && !G.isReadyPrompt('a cat') && !G.isReadyPrompt('masterpiece, кот'));
 });
-ok('plain translator fallback: parsers and offline dictionary', () => {
+ok('plain translator: parsers and offline dictionary', () => {
   assert.strictEqual(G.parseMyMemory({ responseData: { translatedText: 'a cat in the forest' } }), 'a cat in the forest');
   assert.strictEqual(G.parseMyMemory({ responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS' } }), '');
   assert.strictEqual(G.parseGoogle([[['furry ', 'x'], ['cat', 'y']]]), 'furry cat');
   assert.strictEqual(G.dictTranslate('Фури кошка, без одежды'), 'furry cat without clothes');
   assert.strictEqual(G.dictTranslate('аниме девушка в лесу'), 'anime girl in forest');
   assert.strictEqual(G.dictTranslate('абвгдежз'), '');
-  assert(G.plainPrompt('furry cat').startsWith('masterpiece, best quality, detailed, furry cat'));
-  assert.strictEqual(G.plainPrompt('кошка'), '');
+  assert.strictEqual(G.acceptTranslation('кошка'), '');
+  assert.strictEqual(G.acceptTranslation('a heroine  in a garden'), 'a heroine in a garden');
 });
 ok('progress grows, stays under 95, eta is 30-55 s', () => {
   let prev = G.genPct(0, 35000, 9);
@@ -297,11 +286,6 @@ ok('progress grows, stays under 95, eta is 30-55 s', () => {
   assert.strictEqual(G.expectedMs(2048, 2048, 50), 55000);
   assert.deepStrictEqual(G.parseSize(undefined), [512, 768]);
 });
-ok('prompt is one line with quality tags', () => {
-  assert.strictEqual(G.oneLine('<think>hm</think>\nPrompt: "a cat,\n soft light"'), 'masterpiece, best quality, detailed, a cat, soft light');
-  assert.strictEqual(G.oneLine('  '), '');
-});
-
 // snow tilt: strong tilt held over 1.5 s only, brief tilt and shaking do nothing
 const W = require(path.join(UI, 'winter.js'));
 ok('snow sheds only after a strong tilt held for 1.5 seconds', () => {
@@ -343,14 +327,4 @@ ok('auto default never picks an image model', () => {
   assert(/allModels\(\)\.filter\(x=>\(!O\.modelOnline\|\|O\.modelOnline\(x\)\)&&!isImg\(x\)\)/.test(src));
 });
 
-ok('russian rewrite result is rejected, english accepted', () => {
-  assert(G.hasCyrillic('героиня в саду'));
-  assert(!G.hasCyrillic('a heroine in a garden'));
-  assert.equal(G.acceptPrompt('masterpiece, best quality, detailed, героиня в саду'), '');
-  assert(G.acceptPrompt('a heroine in a garden').includes('heroine'));
-  const src = fs.readFileSync(path.join(UI, 'imggen.js'), 'utf8');
-  assert(/attempts=Math\.min\(4,pool\.length\)/.test(src));
-  assert(/plainTranslate\(phrase\)/.test(src));
-  assert(/Output English only/.test(src));
-});
 console.log(n + ' checks passed');

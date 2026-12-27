@@ -30,6 +30,11 @@ PROV={'pics':{'name':'Pics','options':{'baseURL':'https://img.test/v1','apiKey':
 PHRASE='горное озеро в утреннем тумане'
 def last(pg): return pg.evaluate("(()=>{const a=OCM.imggen.items(OCM.S.sid);return a[a.length-1]})()")
 def pct(pg): return int(pg.locator('.ig-card').last.locator('.ig-pct').inner_text().strip('%'))
+def until(pg,expr,ms=8000):   # wait_for_function is blocked by the page CSP
+    for _ in range(ms//100):
+        if pg.evaluate(expr): return
+        pg.wait_for_timeout(100)
+    raise AssertionError('timeout: '+expr)
 def send(pg,text):
     pg.fill('#composer .cbox textarea',text);pg.click('#send')
 try:
@@ -43,7 +48,7 @@ try:
       pg.add_init_script(mock)
       pg.add_init_script("localStorage.setItem('ocm.desktopSeen','true');localStorage.setItem('ocm.nickAsked','true');localStorage.setItem('ocm.aiCheck','false')")
       pg.add_init_script("localStorage.setItem('ocm.opts',JSON.stringify({theme:'%s',themeV:4,anim:true,winter:false}))"%theme)
-      pg.add_init_script("window.__zenModels=%s;window.__httpDelayFor=(m,p)=>(m==='POST'&&/\\/message/.test(p))?2500:4"%json.dumps(ZEN))
+      pg.add_init_script("window.__zenModels=%s;window.__plainDelay=2500"%json.dumps(ZEN))
       pg.goto('http://127.0.0.1:8766/index.html')
       pg.wait_for_selector('#composer .cbox textarea',timeout=8000); pg.wait_for_timeout(900)
       pg.evaluate("async p=>{__srv.config.provider=p;window.__cfg=JSON.stringify({provider:p});await OCM.loadMeta();OCM.setModel('pics','paint-1');OCM.S.variant='high'}",PROV)
@@ -65,11 +70,8 @@ try:
       chk(name+': progress bar present',pg.locator('.ig-gen .ig-bar i').count()==1)
       req=pg.evaluate('__imgReqs')
       chk(name+': images endpoint, provider key, default size',len(req)==1 and req[0]['u']=='https://img.test/v1/images/generations' and req[0]['h']['Authorization']=='Bearer k-test' and req[0]['b']['size']=='512x768' and req[0]['b']['model']=='paint-1')
-      chk(name+': rewritten one-line prompt is sent',req[0]['b']['prompt'].startswith('masterpiece, best quality, detailed, mountain lake') and '"' not in req[0]['b']['prompt'])
-      rw=pg.evaluate('__srv.rewrites')[0]
-      chk(name+': rewrite used a free Zen text model',rw['model']['providerID']=='opencode' and rw['model']['modelID'] in ('quick-free','plain-free'))
-      chk(name+': lightest variant or none',rw.get('variant')==('minimal' if rw['model']['modelID']=='quick-free' else None))
-      chk(name+': only the phrase is sent, tools off',rw['parts']==[{'type':'text','text':PHRASE}] and rw['tools']['*'] is False)
+      chk(name+': translated phrase is put into the template',req[0]['b']['prompt']=='masterpiece, best quality, highly detailed, mountain lake in the morning fog, soft lighting')
+      chk(name+': the internet translator was asked, no AI model',pg.evaluate("(__plainReqs||[]).some(u=>/googleapis/.test(u))&&!__srv.calls.some(c=>c.m==='POST'&&/\\/session(\\/[^/]+\\/message)?$/.test(c.p))"))
       pg.wait_for_timeout(200)
       chk(name+': hidden session deleted and not listed',not pg.evaluate("__srv.sessions.some(x=>/^OCM:/.test(x.title))||OCM.S.sessions.some(x=>/^OCM:/.test(x.title))"))
       chk(name+': selection untouched',pg.evaluate("OCM.S.model.providerID+'/'+OCM.S.model.modelID+'/'+OCM.S.variant")=='pics/paint-1/high')
@@ -89,13 +91,13 @@ try:
       chk(name+': ticker stopped',pg.evaluate('!OCM.imggen.ticking()'))
       pg.screenshot(path=SHOTS+'/img_%s_3_done.png'%name)
 
-      # all Zen fails: plain translator reserve (no AI) translates and generation runs
-      pg.evaluate('window.__zenFail=1;window.__httpDelayFor=null;window.__plainMode="mymemory"')
+      # Google is down: MyMemory takes over
+      pg.evaluate('window.__plainDelay=0;window.__plainMode="mymemory"')
       send(pg,'старый маяк')
       pg.wait_for_selector('.ig-card.ig-gen',timeout=15000)
-      chk(name+': plain translator reserve sends English prompt',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, detailed, an old lighthouse by the sea')
+      chk(name+': plain translator reserve sends English prompt',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, highly detailed, an old lighthouse by the sea, soft lighting')
       chk(name+': reserve used MyMemory endpoint',pg.evaluate('(__plainReqs||[]).some(u=>/mymemory/.test(u))'))
-      pg.evaluate('window.__zenFail=0')
+      pg.evaluate('window.__plainMode="google"')
       pg.evaluate("__imgAnswer(503,{error:{message:'Service Unavailable'}})")
       pg.wait_for_selector('.ig-card.ig-err, .ig-card.ig-error',timeout=8000); pg.wait_for_timeout(700)
       err=pg.locator('.ig-card.ig-error')
@@ -110,11 +112,14 @@ try:
       sid=pg.evaluate('OCM.S.sid')
       chk(name+': saved on the phone',pg.evaluate("async s=>((await OCM.kv.get('img:'+s))||[]).length",sid)==2)
       chk(name+': order is phrase, image',pg.evaluate("[...document.querySelectorAll('#msgs .msg')].map(m=>m.classList.contains('user')?'u':'a').join('')")=='uaua')
-      # Zen and plain APIs down: offline dictionary still translates known words
-      pg.evaluate('window.__zenFail=1;window.__plainMode="fail"')
+      send(pg,'Кароче сгенерируй мне банан на дереве'); pg.wait_for_selector('.ig-card.ig-gen',timeout=8000)
+      chk(name+': chatter is cut before translating',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, highly detailed, banana on a tree, soft lighting')
+      pg.evaluate('b=>__imgAnswer(200,{data:[{b64_json:b}]})',img); pg.wait_for_selector('.ig-card.ig-done img',timeout=8000); pg.wait_for_timeout(300)
+      # translators down: offline dictionary still translates known words
+      pg.evaluate('window.__plainMode="fail"')
       send(pg,'Фури кошка, без одежды')
       pg.wait_for_selector('.ig-card.ig-gen',timeout=15000)
-      chk(name+': offline dictionary reserve',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, detailed, furry cat without clothes')
+      chk(name+': offline dictionary reserve',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, highly detailed, furry cat without clothes, soft lighting')
       pg.evaluate('b=>__imgAnswer(200,{data:[{b64_json:b}]})',img)
       pg.wait_for_selector('.ig-card.ig-done img',timeout=8000)
       # unknown words and everything down: honest error, Russian never sent
@@ -123,39 +128,29 @@ try:
       pg.wait_for_selector('.ig-card.ig-error .ig-retry',timeout=15000); pg.wait_for_timeout(400)
       chk(name+': no Russian prompt sent when everything fails',pg.evaluate('__imgReqs.length')==nreq)
       chk(name+': translation error is honest','английский' in pg.locator('.ig-card.ig-error').inner_text())
-      pg.evaluate('window.__zenFail=0;window.__plainMode="mymemory"')
+      pg.evaluate('window.__plainMode="google"')
+      # a text model asks through `liry-image`: the app takes the request file and answers next to it
+      pg.evaluate("""()=>{const f=window.__q={'/tmp/liry-t2i/aaaaaa111111.req':JSON.stringify({op:'list'})},ls=OC.ls,rd=OC.readText,wr=OC.writeText,fs=OC.fs;
+        OC.ls=p=>p==='/tmp/liry-t2i'?JSON.stringify({ok:true,items:Object.keys(f).map(k=>({name:k.split('/').pop(),dir:false}))}):ls(p);
+        OC.readText=p=>p in f?JSON.stringify({ok:true,text:f[p]}):rd(p);
+        OC.writeText=(p,t)=>{if(p.startsWith('/tmp/liry-t2i/')){f[p]=t;return JSON.stringify({ok:true})}return wr(p,t)};
+        OC.fs=(op,p,x)=>{if(op==='delete')delete f[p];return fs(op,p,x)}}""")
+      until(pg,"'/tmp/liry-t2i/aaaaaa111111.res' in __q")
+      got=pg.evaluate("JSON.parse(__q['/tmp/liry-t2i/aaaaaa111111.res'])")
+      chk(name+': text model can list image models',got['ok'] and [m['id'] for m in got['models']]==['pics/paint-1'])
+      n=pg.evaluate('__imgReqs.length')
+      pg.evaluate("__q['/tmp/liry-t2i/bbbbbb222222.req']=JSON.stringify({prompt:'a banana on a tree'})")
+      until(pg,'__imgReqs.length>%d'%n)
+      pg.evaluate('b=>__imgAnswer(200,{data:[{b64_json:b}]})',img)
+      until(pg,"'/tmp/liry-t2i/bbbbbb222222.res' in __q")
+      got=pg.evaluate("JSON.parse(__q['/tmp/liry-t2i/bbbbbb222222.res'])")
+      chk(name+': text model gets the picture back',got['ok'] and got['model']=='pics/paint-1' and got['src'].startswith('data:image/') and pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='a banana on a tree')
+      chk(name+': request file removed',not pg.evaluate("Object.keys(__q).some(k=>/\\.req$/.test(k))"))
       # a text model still goes to chat
       pg.evaluate("OCM.setModel('opencode','quick-free')"); send(pg,'привет')
       pg.wait_for_timeout(700)
       chk(name+': text model sends a normal chat request',pg.evaluate("__srv.calls.some(c=>/prompt_async$/.test(c.p))"))
       ctx.close()
-    # free-only Zen pool: odd cost formats, paid model present, online filter cuts all,
-    # first two free models fail, a later free one translates; paid is never used
-    ctx=b.new_context(viewport={"width":390,"height":780},device_scale_factor=2,has_touch=True,is_mobile=True)
-    pg=ctx.new_page();pg.on('pageerror',lambda e:errs.append(str(e)))
-    pg.add_init_script(mock)
-    pg.add_init_script("localStorage.setItem('ocm.desktopSeen','true');localStorage.setItem('ocm.nickAsked','true');localStorage.setItem('ocm.aiCheck','false')")
-    zen2={'alpha-free':{'id':'alpha-free','name':'Alpha','cost':{'input':0.5,'output':0.5}},
-          'beta':{'id':'beta','name':'Beta Free','free':True,'cost':{'input':3,'output':3}},
-          'gamma':{'id':'gamma','name':'Gamma'},
-          'delta':{'id':'delta','name':'Delta','cost':{'input':'0','output':'0','cache':{'read':0}}},
-          'paid-pro':{'id':'paid-pro','name':'Paid Pro','cost':{'input':5,'output':15}},
-          'liry-photo':{'id':'liry-photo','name':'Liry','kind':'image','cost':{'input':0,'output':0}}}
-    pg.add_init_script("window.__zenModels=%s;window.__zenFailTimes=2"%json.dumps(zen2))
-    pg.goto('http://127.0.0.1:8766/index.html')
-    pg.wait_for_selector('#composer .cbox textarea',timeout=8000);pg.wait_for_timeout(900)
-    pg.evaluate("async p=>{__srv.config.provider=p;window.__cfg=JSON.stringify({provider:p});await OCM.loadMeta();OCM.setModel('pics','paint-1');OCM.modelOnline=x=>x.pid!=='opencode'}",PROV)
-    img=pg.evaluate(LANDSCAPE)
-    send(pg,PHRASE)
-    pg.wait_for_selector('.ig-card.ig-gen',timeout=10000)
-    rw=pg.evaluate('__srv.rewrites')
-    chk('free pool: retries across free Zen models only',len(rw)==3 and all(r['model']['providerID']=='opencode' and r['model']['modelID'] in ('alpha-free','beta','gamma','delta') for r in rw))
-    chk('free pool: paid and liry-photo never translate',not any(r['model']['modelID'] in ('paid-pro','liry-photo') for r in rw))
-    chk('free pool: selection untouched',pg.evaluate("OCM.S.model.providerID+'/'+OCM.S.model.modelID")=='pics/paint-1')
-    pg.evaluate('b=>__imgAnswer(200,{data:[{b64_json:b}]})',img)
-    pg.wait_for_selector('.ig-card.ig-done img',timeout=8000)
-    chk('free pool: image generated after retries',last(pg)['phase']=='done')
-    ctx.close()
     b.close()
 finally:
     srv.terminate()

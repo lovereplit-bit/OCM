@@ -99,14 +99,19 @@ function activityFromMessages(list) {
 }
 
 // statusMap: S.status ({sid: {type: 'idle'|'busy'|'retry'}})
-function deriveStatus(statusMap, sid) {
+// «Повтор» показываем только за открытый чат и его помощников: чужой или служебный чат,
+// застрявший на повторах, не должен вешать «Повтор» на Лири, пока она спокойно работает здесь.
+function deriveStatus(statusMap, sid, opts) {
+  var hidden = opts && opts.hidden, parents = (opts && opts.children) || {};
   var busy = false, retry = false, busyHere = false;
   if (statusMap) {
     for (var k in statusMap) {
       var st = statusMap[k];
       if (!st || st.type === 'idle' || !st.type) continue;
+      if (hidden && hidden.has(k)) continue;
       busy = true;
-      if (st.type === 'retry') retry = true;
+      var mine = !sid || k === sid || !!(parents[k] && parents[k].parentID === sid);
+      if (st.type === 'retry' && mine) retry = true;
       if (sid && k === sid) busyHere = true;
     }
   }
@@ -519,7 +524,7 @@ function refresh() {
   if (!root || !root.isConnected) return;
   var S = O.S || {};
   var now = Date.now();
-  var d = deriveStatus(S.status, S.sid);
+  var d = deriveStatus(S.status, S.sid, { hidden: O.hidden, children: S.childSessions });
   if (prevBusy === null) { prevBusy = d.busy; prevBusyHere = d.busyHere; }
   var finishedHere = prevBusyHere && !d.busyHere;
   var finishedAll = !S.sid && prevBusy && !d.busy;

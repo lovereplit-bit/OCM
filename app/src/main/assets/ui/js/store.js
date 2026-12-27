@@ -170,6 +170,15 @@ O.syncSessionMessages=async(sid)=>{
     saveMsgs(sid);
   }catch(e){}
 };
+// Сервер перечисляет только занятые сессии: всё, чего в ответе нет, уже свободно.
+// Без этого пропущенное событие оставляло чат «повторяющим» или «работающим» навсегда.
+O.applyStatus=map=>{
+  if(!map||typeof map!=='object')return;
+  const changed=[];
+  for(const k in S.status)if(!map[k]&&S.status[k]&&S.status[k].type!=='idle'){S.status[k]={type:'idle'};changed.push(k)}
+  for(const k in map){S.status[k]=map[k];if(!changed.includes(k))changed.push(k)}
+  changed.forEach(k=>bus.emit('status',k));
+};
 O.startLiveSync=(sid)=>{
   if(liveSyncTimer)return;
   liveSyncTimer=setInterval(async()=>{
@@ -177,7 +186,7 @@ O.startLiveSync=(sid)=>{
     try{
       const stMap=await api('GET','/session/status',null,{timeout:4000});
       if(stMap){
-        for(const k in stMap)S.status[k]=stMap[k];
+        O.applyStatus(stMap);
         if(!stMap[S.sid]||stMap[S.sid].type==='idle'){
           S.status[S.sid]={type:'idle'};
           bus.emit('status',S.sid);

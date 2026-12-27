@@ -1,14 +1,14 @@
-// Agent kit: image rules without T2I, and a set of skills written into the Linux home on every start.
+// Agent kit: image rules, the liry-image command, and a set of skills written into the Linux home on every start.
 // The app text of AGENTS.md is produced by settings.js, so it is corrected on its way to disk.
 (function () {
 const O = window.OCM;
-const MARK = 'OCM-AGENTKIT-4';
+const MARK = 'OCM-AGENTKIT-5';
 const MEDIA = '/root/.cache/opencode-mob/media';
 
 const SECTION5 = `## 5. Images & Attachments <!-- ${MARK} -->
 - A user message may end with a block \`Attached files (paths on the phone, content not included):\`. Each line is an absolute path. Read the files yourself with your tools. Never ask the user to upload or paste them again.
 - You create a picture only when the user clearly asks for one, and never as decoration of an ordinary answer.
-- You are a text model. If you cannot generate images yourself, say so in one sentence and offer to draw a detailed picture with code instead. Use the on-device sd-cli only if enabled in the system prompt and the user asks for an image.
+- You are a text model, but the app can have image models connected. For a photo, illustration or art load the \`generate-image\` skill and run \`python3 /usr/local/bin/liry-image\`. Charts, diagrams and UI mockups you draw with code. If no image model is connected, say so in one sentence and offer to draw with code. Use the on-device sd-cli only if enabled in the system prompt and the user asks for an image.
 - To draw: write code (Python with Pillow, or an SVG converted with \`rsvg-convert\`), save a PNG under \`${MEDIA}/\`, check that the file exists, then show it with \`![description](/absolute/path/file.png)\`.`;
 
 const SEC2 = `## 2. Android apps
@@ -18,7 +18,7 @@ Use the \`web-preview\` skill to show a web project inside the app.`;
 const SEC6 = `## 6. Commands
 Use the \`command-timeout\` skill for every slow or risky command. Never wait silently.`;
 const SEC7 = `## 7. Skills
-Skills are in \`~/.config/opencode/skills/\`. Load the one that fits the task: image-output, attached-files, command-timeout, debug-failure, project-scan, git-hygiene, background-jobs, verify-before-done, launch-android-app, web-preview, connectors, school-lesson, visualize, summarize, code-review, make-website. Do not print line statistics; the app counts them from your edits.`;
+Skills are in \`~/.config/opencode/skills/\`. Load the one that fits the task: generate-image, image-output, attached-files, command-timeout, debug-failure, project-scan, git-hygiene, background-jobs, verify-before-done, launch-android-app, web-preview, connectors, school-lesson, visualize, summarize, code-review, make-website. Do not print line statistics; the app counts them from your edits.`;
 
 const SEC8 = `## 8. Connectors (MCP services)
 The app has a connector catalog. When the task needs a service that is not connected yet (check your available tools first), offer to connect it with a fenced block the app renders as a card with Connect / Not now buttons:
@@ -46,15 +46,35 @@ if (O.native && O.native.writeText && !O.native._agentkit) {
 }
 
 const SKILLS = {
+  'generate-image': `---
+name: generate-image
+description: Draw a photo, illustration or art with a text-to-image model connected in the app. Use when the user asks to generate or draw a picture, or a project needs one.
+---
+
+# Generate an image
+
+The app talks to the image model for you. You never need API keys and must not call image APIs yourself.
+
+1. See what is connected: \`python3 /usr/local/bin/liry-image --list\`
+2. Generate (set the bash tool timeout to 300000):
+   \`python3 /usr/local/bin/liry-image "masterpiece, best quality, a banana on a tree, soft lighting" -m <model-id> -o /root/project/banana.png\`
+   \`-m\` and \`-o\` are optional: without them the last used model and \`${MEDIA}/\` are taken.
+3. Write the prompt in English: quality tags, then the subject, style and light.
+4. Show the result with \`![description](/absolute/path.png)\`.
+
+- Make only as many pictures as the user asked for: a model may be paid.
+- On an error do not retry more than once. Say what the error says.
+- If no image model is connected, say so and offer to draw with code.
+`,
   'image-output': `---
 name: image-output
-description: Make a picture only when asked. A text model says it cannot generate images and offers to draw one with code (Pillow or SVG to PNG).
+description: Draw charts, diagrams and UI mockups with code (Pillow or SVG to PNG). For photos and art use generate-image.
 ---
 
 # Image output
 
 1. Create nothing unless the user asked for a picture, chart, diagram, logo or screenshot.
-2. If you cannot generate images natively, say that in one sentence and offer a detailed drawing made with code.
+2. For a photo, illustration or art use the generate-image skill. If no image model is connected, say so and offer a drawing made with code.
 3. Pillow: \`from PIL import Image, ImageDraw, ImageFont\`; font \`/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf\`.
 4. SVG: write \`in.svg\`, convert with \`rsvg-convert -w 1280 in.svg -o out.png\`.
 5. Save to \`${MEDIA}/name.png\`, check the file is not empty, show it with \`![description](${MEDIA}/name.png)\`.
@@ -260,19 +280,99 @@ function writeSkills() {
   }
 }
 
-// The t2i helper of older runtimes is replaced by a stub that explains the new behaviour.
+// Команда для текстовых моделей: заявка уходит приложению (js/t2i.js), картинка возвращается файлом.
+const CLI = `#!/usr/bin/env python3
+# ocm-liry-image
+import base64, json, os, sys, time, uuid, urllib.request
+Q = '/tmp/liry-t2i'
+MEDIA = '${MEDIA}'
+
+def fail(msg):
+    print('ERROR: ' + msg)
+    sys.exit(1)
+
+def ask(req, wait):
+    os.makedirs(Q, exist_ok=True)
+    rid = uuid.uuid4().hex[:12]
+    req_path, res_path = Q + '/' + rid + '.req', Q + '/' + rid + '.res'
+    with open(Q + '/' + rid + '.tmp', 'w') as f:
+        json.dump(req, f)
+    os.rename(Q + '/' + rid + '.tmp', req_path)
+    start = time.time()
+    while time.time() - start < wait:
+        if os.path.exists(res_path):
+            try:
+                with open(res_path) as f:
+                    out = json.load(f)
+            except ValueError:
+                time.sleep(0.3)
+                continue
+            os.remove(res_path)
+            return out
+        if time.time() - start > 30 and os.path.exists(req_path):
+            os.remove(req_path)
+            fail('The app did not take the request. Liry Code must be open.')
+        time.sleep(0.5)
+    fail('No answer from the image model in %d seconds' % wait)
+
+def main():
+    args, model, out, words = sys.argv[1:], '', '', []
+    while args:
+        a = args.pop(0)
+        if a == '--list':
+            res = ask({'op': 'list'}, 40)
+            for m in res.get('models', []):
+                print('%s  (%s, %s)' % (m['id'], m['name'], m['size']))
+            if not res.get('models'):
+                print('No image model is connected.')
+            return
+        elif a in ('-m', '--model') and args:
+            model = args.pop(0)
+        elif a in ('-o', '--out') and args:
+            out = args.pop(0)
+        else:
+            words.append(a)
+    prompt = ' '.join(words).strip()
+    if not prompt:
+        fail('Usage: liry-image "prompt" [-m model] [-o file.png] | --list')
+    res = ask({'prompt': prompt, 'model': model}, 280)
+    if not res.get('ok'):
+        fail(res.get('error') or 'Generation failed')
+    src = res['src']
+    if src.startswith('data:'):
+        head, body = src.split(',', 1)
+        data = base64.b64decode(body)
+        ext = 'jpg' if 'jpeg' in head else 'webp' if 'webp' in head else 'png'
+    else:
+        data = urllib.request.urlopen(urllib.request.Request(src, headers={'User-Agent': 'Liry-Code'}), timeout=60).read()
+        ext = 'jpg' if data[:2] == bytes([255, 216]) else 'webp' if data[8:12] == b'WEBP' else 'png'
+    path = os.path.abspath(out or '%s/liry_%s.%s' % (MEDIA, uuid.uuid4().hex[:8], ext))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(data)
+    print('Saved: ' + path)
+    print('Model: ' + res.get('model', ''))
+    print('Show it to the user: ![image](' + path + ')')
+
+main()
+`;
+// Старая команда t2i сама ходила в API: теперь она только отсылает к новой.
 const STUB = `#!/usr/bin/env python3
 # ocm-t2i-stub
 import sys
-print("ERROR: image generation helper is removed. Do not retry. If you cannot generate images yourself, say so and offer to draw the picture with code (Pillow or SVG to PNG).")
+print("ERROR: t2i is replaced. Use: python3 /usr/local/bin/liry-image \\"prompt\\" (--list shows the models).")
 sys.exit(2)
 `;
+function writeCli() {
+  if (!O.native || !O.native.writeText) return;
+  try { O.native.writeText('/usr/local/bin/liry-image', CLI); } catch (_) {}
+}
 function stubT2i() {
   if (!O.native || !O.native.readText) return;
   for (const p of ['/usr/local/bin/t2i', '/usr/bin/t2i', '/root/bin/t2i']) {
     try {
       const r = O.native.readText(p);
-      if (r && r.ok && typeof r.text === 'string' && !r.text.includes('ocm-t2i-stub')) O.native.writeText(p, STUB);
+      if (r && r.ok && typeof r.text === 'string' && r.text !== STUB) O.native.writeText(p, STUB);
     } catch (_) {}
   }
 }
@@ -282,6 +382,7 @@ function run() {
   if (done) return;
   done = true;
   writeSkills();
+  writeCli();
   stubT2i();
   try { if (O.updateReadmeForModel) O.updateReadmeForModel(); } catch (_) {}
 }
