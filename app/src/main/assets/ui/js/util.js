@@ -57,7 +57,7 @@ let tt,th;O.toast=(m,ms)=>{let e=O.$('#toast');if(!e){e=h('div',{id:'toast',role
 const stack=[];O.sheets=stack;
 O.sheet=(title,body,opts)=>{opts=opts||{};
   const api={};
-  api.close=()=>{if(!api.root.isConnected)return;api.root.classList.remove('on');setTimeout(()=>{if(api.root.isConnected)api.root.remove()},260);const i=stack.indexOf(api);if(i>=0)stack.splice(i,1);opts.onClose&&opts.onClose()};
+  api.close=()=>{if(!api.root.isConnected)return;if(opts.guard&&!opts.guard(api))return;api.root.classList.remove('on');setTimeout(()=>{if(api.root.isConnected)api.root.remove()},260);const i=stack.indexOf(api);if(i>=0)stack.splice(i,1);opts.onClose&&opts.onClose()};
   
   const handle=(!opts.drawer&&!opts.full&&!opts.bare)?h('div',{class:'sh-drag-handle'}):null;
   const header=opts.hud
@@ -87,6 +87,11 @@ O.confirm=(title,msg,ok,danger)=>new Promise(res=>{let done=false;
   const fin=v=>{if(done)return;done=true;s.close();res(v)};
   const s=O.sheet(title,h('div',null,h('p',{class:'mut'},msg||''),h('div',{style:{display:'flex',gap:'8px',marginTop:'12px'}},
     h('button',{class:'btn grow',onclick:()=>fin(false)},O.tr('Cancel','Отмена')),h('button',{class:'btn grow '+(danger?'dng':'pri'),onclick:()=>fin(true)},ok||O.tr('OK','ОК')))),{hud:true,onClose:()=>{if(!done){done=true;res(false)}}})});
+
+// лист с набранным текстом не закрывается молча: спрашиваем, пока dirty() говорит, что есть несохранённое
+O.unsaved=dirty=>{let drop=false;return sheet=>{if(drop||!dirty())return true;
+  O.confirm(O.tr('Close without saving?','Выйти без сохранения?'),O.tr('Your changes will be lost.','Изменения пропадут.'),O.tr('Close','Выйти'),true).then(ok=>{if(ok){drop=true;sheet.close()}});
+  return false}};
 
 O.ask=(title,label,val,multiline)=>new Promise(res=>{let done=false;
   const inp=multiline===true?h('textarea',{rows:6,class:'mono'}):h('input',{type:multiline==='password'?'password':'text',autocomplete:'off',spellcheck:'false'});inp.value=val||'';

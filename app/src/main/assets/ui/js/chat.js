@@ -6,6 +6,7 @@ const nickPrompt=()=>{const n=O.nick?O.nick():'';return n?'The user\'s name is '
 const sendAgent=()=>O.voiceChatActive&&S.agent==='build'&&!onDevice()&&S.agents.some(a=>a.name==='liry-voice')?'liry-voice':onDevice()&&S.agent==='build'&&S.agents.some(a=>a.name==='liry-local')?'liry-local':S.agent;
 const selfCheck=()=>!O.voiceChatActive&&O.store.get('selfCheck',true)&&S.agent==='build'?'Self-check is on: after finishing a task that changed files, test the result yourself, fix the bugs you find, then make one round of improvements within the scope of the request before answering.':'';
 const msgEls=new Map(),partEls=new Map(),timers=new Map();
+const limitShown=new Set();
 let atts=[],pathAtts=[],mentions=[],stick=true,revKey='',trail=[],lastModelKey='',wdNudges=0,attSeq=0;
 O.rel=p=>{p=String(p||'');return S.dir&&p.startsWith(S.dir+'/')?p.slice(S.dir.length+1):p};
 const cur=()=>S.sessions.find(x=>x.id===S.sid)||O.child(S.sid);
@@ -80,7 +81,8 @@ O.chatInit=root=>{
   root.append(wrap,revEl,todoEl,statusEl,dockEl,comp);
   bus.on('open',()=>{renderAll();if(pending)showPending()});
   // отправить готовый ответ из кнопки-предложения, не трогая набранный черновик
-  O.sendQuick=text=>{if(busy()||pending){O.toast('Подождите, Лири ещё отвечает');return false}const draft=ta.value;ta.value=text;onSend();ta.value=draft;onInput();return true};
+  O.sendQuick=text=>{if(busy()||pending){O.toast(O.tr('Wait, Liry is still answering','Подождите, Лири ещё отвечает'));return false}
+    keepingDraft(()=>{ta.value=text;onSend({quick:true})});return true};
   O.chatBar&&setTimeout(O.chatBar,0);
   bus.on('msg',(sid,m)=>{if(sid!==S.sid)return;if(!m){renderAll();return;}const was=stick;ensureMsg(m);if(was)scrollEnd()});
   bus.on('part',(sid,m)=>{if(sid!==S.sid)return;const was=stick;ensureMsg(m);if(busy()||statusEl._k)renderStatus();if(was)scrollEnd()});
@@ -116,6 +118,8 @@ O.chatInit=root=>{
   };
   setInterval(()=>{
     if(!busy()){lastAct=Date.now();clearStuck();return}
+    // ждём человека (разрешение или вопрос) — это не зависание
+    if([...S.perms,...S.questions].some(x=>x.sessionID===S.sid||(O.child(x.sessionID)||{}).parentID===S.sid)){lastAct=Date.now();return}
     if(stuckEl||Date.now()-lastAct<500000)return;
     const sid=S.sid;
     if(wdNudges>=2){
@@ -435,8 +439,11 @@ function metaUpdate(el,m){
       let em=(i.error.data&&i.error.data.message)||i.error.name||'Ошибка';
       if(/quota|usage.?limit|rate.?limit|limit\s+reached|insufficient|exceeded|credit|\b429\b/i.test(String(em))){
         em+='\n\n'+quotaHint();
-        O.notifyLimit(O.tr('Limit Reached','Лимит исчерпан'),O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'));
-        O.showQuotaAccountModal(em);
+        const fresh=Date.now()-((i.time&&(i.time.completed||i.time.created))||0)<120000;
+        if(fresh&&!limitShown.has(i.id)){limitShown.add(i.id);
+          O.notifyLimit(O.tr('Limit Reached','Лимит исчерпан'),O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'));
+          O.showQuotaAccountModal(em);
+        }
       }
       el.firstChild.append(h('div',{class:'errbox'},em));el.classList.remove('msg-empty')}
     else if(i.error)meta.append(h('span',{class:'warn'},'прервано'))}
@@ -541,6 +548,7 @@ function reuseUserText(m){
   const raw=msgText(m),mm=PATH_RE.exec(raw);
   const body=mm?raw.slice(0,mm.index).trim():raw;
   if(mm)mm[1].split('\n').map(x=>x.replace(/^- /,'').trim()).filter(Boolean).forEach(pth=>O.attachPath(pth,O.basename(pth)));
+  m.parts.forEach(p=>{if(p.type==='file'&&/^data:/.test(p.url||'')&&!atts.some(a=>a.url===p.url))addAtt(p.mime,p.filename,p.url,dataSize(p.url))});
   ta.value=body;onInput();ta.focus();
 }
 function prevUserMsg(m){
@@ -578,7 +586,7 @@ function exportSessionMd(){
     {label:'Скопировать Markdown',icon:'copy',fn:()=>O.native.copy(out)},
     {label:'Поделиться файлом/текстом',icon:'share',fn:()=>{if(O.native&&O.native.share)O.native.share(out);else O.native.copy(out)}}]);
 }
-async function revertTo(m){try{await api('POST','/session/'+S.sid+'/revert',{messageID:m.info.id});if(m.info.role==='user'){ta.value=msgText(m);onInput()}}catch(e){O.toast(e.message)}}
+async function revertTo(m){try{await api('POST','/session/'+S.sid+'/revert',{messageID:m.info.id});if(m.info.role==='user')reuseUserText(m)}catch(e){O.toast(e.message)}}
 async function forkAt(m){try{const s=await api('POST','/session/'+S.sid+'/fork',{messageID:m.info.id});await O.loadSessions();await O.openSession(s.id)}catch(e){O.toast(e.message)}}
 
 // ---- tools ----
@@ -801,7 +809,6 @@ O.showQuotaAccountModal=msg=>{
   if(quotaModalOpen)return;
   quotaModalOpen=true;
   const content=h('div',{class:'quota-compact'},
-    h('div',{class:'quota-compact-badge'},O.icon('zap'),h('span',null,O.tr('Quota limit','Лимит квоты'))),
     h('p',{class:'mut',style:{fontSize:'12.5px',lineHeight:'1.45',margin:'0 0 12px',textAlign:'center'}},
       O.tr('Pick another model or add your own API key.','Выберите другую модель или добавьте свой API-ключ.')
     ),
@@ -1052,7 +1059,7 @@ const BUILTINS=[
  {n:'widgets',d:'Интерактивные виджеты HUD',i:'sliders',run:()=>O.openWidgetsModal()},
  {n:'preview',d:'Веб-предпросмотр проекта',i:'globe',run:arg=>O.openPreview(arg)},
  {n:'open',d:'Открыть приложение Android (например /open telegram)',i:'out',run:arg=>O.dispatchAction('open_app',arg)},
- {n:'connect',d:'Подключить провайдера (OpenCode Zen, OpenAI, ...)',i:'key',run:()=>O.openConnect()},
+ {n:'connect',d:'Подключить провайдера (свой API-ключ)',i:'key',run:()=>O.openConnect()},
  {n:'init',d:'Создать или обновить AGENTS.md',i:'doc',run:()=>doInit()},
  {n:'undo',d:'Отменить последнее сообщение и его изменения файлов',i:'undo',run:()=>doUndo()},
  {n:'redo',d:'Вернуть отменённые изменения',i:'redo',run:()=>doRedo()},
@@ -1061,7 +1068,6 @@ const BUILTINS=[
  {n:'unshare',d:'Отключить шаринг',i:'share',run:()=>doUnshare()},
  {n:'export',d:'Экспорт диалога в Markdown',i:'down',run:()=>doExport()},
  {n:'themes',d:'Сменить тему',i:'palette',run:()=>O.openThemes()},
- {n:'details',d:'Раскрыть или закрепить детали инструментов',i:'code',run:()=>{S.opts.details=!S.opts.details;O.saveOpts();renderAll()}},
  {n:'connectors',d:'Коннекторы: GitHub, Magnific, Meshy и другие',i:'plug',run:()=>O.openConnectors&&O.openConnectors()},
  {n:'status',d:'Серверы MCP, LSP и плагины',i:'server',run:()=>O.openStatus()},
  {n:'files',d:'Файлы проекта',i:'folder',run:()=>O.setTab('files')},
@@ -1072,10 +1078,10 @@ const BUILTINS=[
 async function sess(){if(S.sid)return S.sid;const s=await O.newSession();return s.id}
 async function doInit(){if(!S.model)return O.openConnect();try{const sid=await sess();api('POST','/session/'+sid+'/init',{messageID:O.mid(),providerID:S.model.providerID,modelID:S.model.modelID},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}}
 async function doUndo(){const l=O.visibleMsgs(S.sid||'').filter(m=>m.info.role==='user'&&!m.info.img);if(!l.length)return O.toast('Нечего отменять');revertTo(l[l.length-1])}
-async function doRedo(){try{await api('POST','/session/'+S.sid+'/unrevert',{})}catch(e){O.toast(e.message)}}
+async function doRedo(){if(!S.sid)return O.toast('Нечего возвращать');try{await api('POST','/session/'+S.sid+'/unrevert',{})}catch(e){O.toast(e.message)}}
 async function doCompact(){if(!S.sid||!S.model)return;try{await api('POST','/session/'+S.sid+'/summarize',{providerID:S.model.providerID,modelID:S.model.modelID},{timeout:600000});O.toast('Сессия сжата')}catch(e){O.toast(e.message)}}
-async function doShare(){try{const s=await api('POST','/session/'+S.sid+'/share',{});const u=s.share&&s.share.url;if(u){O.native.copy(u);O.native.share(u)}}catch(e){O.toast(e.message)}}
-async function doUnshare(){try{await api('DELETE','/session/'+S.sid+'/share');O.toast('Шаринг остановлен')}catch(e){O.toast(e.message)}}
+async function doShare(){if(!S.sid)return O.toast('Сначала начните чат');try{const s=await api('POST','/session/'+S.sid+'/share',{});const u=s.share&&s.share.url;if(u){O.native.copy(u);O.native.share(u)}}catch(e){O.toast(e.message)}}
+async function doUnshare(){if(!S.sid)return O.toast('Сначала начните чат');try{await api('DELETE','/session/'+S.sid+'/share');O.toast('Шаринг остановлен')}catch(e){O.toast(e.message)}}
 function doExport(){if(!S.sid)return;const md=O.visibleMsgs(S.sid).map(m=>'## '+(m.info.role==='user'?'Пользователь':'Ассистент')+'\n\n'+m.parts.filter(p=>p.type==='text'&&!p.synthetic).map(p=>p.text).join('\n\n')).join('\n\n');O.native.share(md)}
 O.builtins=BUILTINS;
 function hidePop(){popEl.classList.add('hide');popEl.textContent=''}
@@ -1168,8 +1174,11 @@ const typingBubble=()=>h('span',{class:'typing',role:'status','aria-label':O.tr(
 let pending=null,pendingEl=null;
 function hidePending(){if(pendingEl){pendingEl.remove();pendingEl=null}}
 function showPending(){hidePending();pendingEl=h('div',{class:'status-line pending-line'},typingBubble());msgsEl.append(pendingEl);scrollEnd(true)}
+// черновик, вложения и упоминания переживают отправку «со стороны»: всё, что onSend берёт из поля, он берёт до первого await
+function keepingDraft(run){const draft=ta.value,a=atts,p=pathAtts,m=mentions;atts=[];pathAtts=[];mentions=[];
+  try{run()}finally{ta.value=draft;atts=a;pathAtts=p;mentions=m;renderAtts();onInput()}}
 async function onSend(opts){
-  const voice=Boolean(opts&&opts.voice);
+  const voice=Boolean(opts&&opts.voice),quick=Boolean(opts&&opts.quick);
   if(pending)return false;
   if(!busy()&&!ta.value.trim()&&!atts.length&&!pathAtts.length){
     const box=O.$('#composer .cbox');
@@ -1186,7 +1195,7 @@ async function onSend(opts){
   if(busy()&&!ta.value.trim()&&!atts.length&&!pathAtts.length){try{await api('POST','/session/'+S.sid+'/abort',{})}catch(e){O.toast(e.message)}return false}
   const text=ta.value.trim();if(!text&&!atts.length&&!pathAtts.length)return false;
   const cm=voice?null:/^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text);
-  if(cm){const b=BUILTINS.find(x=>x.n===cm[1]);if(b){clear();b.run(cm[2]);return}
+  if(cm){const b=BUILTINS.find(x=>x.n===cm[1]);if(b){ta.value='';autosize();hidePop();updateSend();b.run(cm[2]);return}
     const sc=(S.commands||[]).find(c=>c.name===cm[1]);
     if(sc){if(!S.model)return O.openConnect();clear();try{const sid=await sess();api('POST','/session/'+sid+'/command',{command:sc.name,arguments:cm[2]||'',agent:S.agent,model:modelStr()},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}}
 
@@ -1197,7 +1206,7 @@ async function onSend(opts){
     O.openModels();return false;
   }
   if(!voice&&text.startsWith('!')){const cmd=text.slice(1).trim();
-    if(/^opencode(\s+tui)?\s*$/i.test(cmd)){O.toast('Приложение уже является интерфейсом OpenCode. TUI — во вкладке «Терминал» → Shell, агент — во вкладке «Чат»',6000);clear();return}
+    if(/^opencode(\s+tui)?\s*$/i.test(cmd)){O.toast('Это уже чат с агентом. Терминальный интерфейс — во вкладке «Терминал» → Shell',6000);clear();return}
     clear();try{const sid=await sess();api('POST','/session/'+sid+'/shell',{agent:S.agent,model:S.model,command:cmd},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}
   if(O.imggen.isSelected()){
     if(voice){O.toast(O.tr('Image models do not work in voice chat','Картиночная модель не работает в голосовом чате'));return false}
@@ -1218,7 +1227,7 @@ async function onSend(opts){
   if(sendText)parts.push({type:'text',text:sendText});
   mentions.filter(m=>text.includes(m.tok)).forEach(m=>{const p=JSON.parse(JSON.stringify(m.part));if(p.source&&p.source.text){p.source.text.start=sendText.indexOf(m.tok);p.source.text.end=p.source.text.start+m.tok.length}parts.push(p)});
   atts.forEach(a=>parts.push(a));
-  const mid=O.mid();clear();if(!voice)bus.emit('send');
+  const mid=O.mid();clear();if(!voice&&!quick)bus.emit('send');
   if(!S.sid){
     const info={id:mid,sessionID:'',role:'user',time:{created:Date.now()},agent:S.agent,model:S.model};
     pending={info,local:true,parts:parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:'',messageID:mid},p))};
@@ -1240,7 +1249,7 @@ async function onSend(opts){
     }else{
       O.toast(e.message,4000);
     }
-    if(!voice){ta.value=text;pathAtts=savedPaths;atts=savedFiles;renderAtts();onInput()}
+    if(!voice&&!quick){ta.value=text;pathAtts=savedPaths;atts=savedFiles;renderAtts();onInput()}
     return false;
   }}
 // Картинка: свой запрос и своя карточка, модель и variant пользователя не трогаются.

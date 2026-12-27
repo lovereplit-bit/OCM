@@ -74,6 +74,8 @@ object Runtime {
                 "create" -> { f.parentFile?.mkdirs(); check(f.createNewFile() || f.exists()) { "Cannot create file" } }
                 "rename" -> {
                     val dst = if (arg.startsWith("/")) hostPath(c, uid, arg) else File(f.parentFile, arg)
+                    // rename() молча затирает существующий файл — не даём
+                    check(!dst.exists() || dst.canonicalPath.equals(f.canonicalPath, ignoreCase = true)) { "Такое имя уже занято" }
                     check(f.renameTo(dst)) { "Cannot rename" }
                 }
                 "delete" -> rmrf(f)

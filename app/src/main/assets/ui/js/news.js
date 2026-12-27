@@ -92,6 +92,7 @@ const when=ts=>{
 };
 const poster=()=>(window.OCM_LIRY_ASSETS&&window.OCM_LIRY_ASSETS.poster)||'';
 
+const linkify=t=>String(t).split(/(https?:\/\/[^\s<>"']*[^\s<>"'.,!?;:)\]])/g).map((x,i)=>i%2?h('a',{href:x,onclick:e=>{e.preventDefault();e.stopPropagation();O.openUrl(x)}},x):x);
 function postCard(p){
   const card=h('div',{class:'news-card','data-id':p.id});
   if(p.img)card.append(h('img',{class:'news-cover',src:p.img,alt:'',loading:'lazy'}));
@@ -107,7 +108,7 @@ function postCard(p){
   }
   card.append(meta,h('div',{class:'news-body'},
     h('h3',{class:'news-title-post'},p.title||O.tr('Untitled','Без заголовка')),
-    p.text?h('div',{class:'news-text'},p.text):null));
+    p.text?h('div',{class:'news-text'},linkify(p.text)):null));
   return card;
 }
 function closeMenus(){O.$$('.news-menu').forEach(m=>{m.classList.add('out');setTimeout(()=>m.remove(),180)})}

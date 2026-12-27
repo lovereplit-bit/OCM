@@ -14,8 +14,10 @@ const slug=v=>String(v||'').trim().replace(/[^A-Za-zА-Яа-яЁё0-9 _-]+/g,'')
 
 async function create(kind,sheet){
   const [,, title, starter, studio]=kind;
-  const name=slug(await O.ask(title(),T('Project name','Название проекта')));
-  if(!name)return;
+  const raw=await O.ask(title(),T('Project name','Название проекта'));
+  if(raw==null)return;
+  const name=slug(raw);
+  if(!name){O.toast(T('The name needs letters or digits','В названии нужны буквы или цифры'));return}
   const dir='/root/projects/'+name;
   O.native.fs('mkdir','/root/projects');
   O.native.fs('mkdir',dir);

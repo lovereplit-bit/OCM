@@ -143,7 +143,9 @@ O.upsertPart=part=>{const s=O.msgs(part.sessionID);let m=s.idx.get(part.messageI
 O.visibleMsgs=sid=>{const s=O.msgs(sid),ses=S.sessions.find(x=>x.id===sid)||O.child(sid),rv=ses&&ses.revert&&ses.revert.messageID;
   return rv?s.list.filter(m=>m.info.id<rv):s.list};
 O.child=sid=>S.childSessions&&S.childSessions[sid];
-const saveMsgs=O.debounce(sid=>{const l=O.msgs(sid).list.slice(-250).map(m=>({info:m.info,parts:m.parts}));O.kv.set('msgs:'+sid,l)},2000);
+// отложенная запись своя для каждого чата: общий таймер терял кэш, когда отвечали два чата сразу
+const saveT=new Map();
+const saveMsgs=sid=>{clearTimeout(saveT.get(sid));saveT.set(sid,setTimeout(()=>{saveT.delete(sid);const l=O.msgs(sid).list.slice(-250).map(m=>({info:m.info,parts:m.parts}));O.kv.set('msgs:'+sid,l)},2000))};
 
 // ---- server events ----
 let liveSyncTimer=null;
@@ -474,10 +476,12 @@ O.openSession=async(sid,fresh)=>{
   bus.emit('meta');
   const s=O.msgs(sid);
   if(!s.list.length){const c=await O.kv.get('msgs:'+sid);if(c)c.forEach(m=>{s.list.push(m);s.idx.set(m.info.id,m)})}
+  if(S.sid!==sid)return;                       // пока читали кэш, открыли другой чат
   bus.emit('open',sid);
   if(fresh)return;
   try{const arr=await api('GET','/session/'+sid+'/message',null,{timeout:120000});
     s.list=[];s.idx=new Map();for(const m of arr){const x={info:m.info,parts:m.parts};s.list.push(x);s.idx.set(m.info.id,x)}
+    if(S.sid!==sid){saveMsgs(sid);return}       // ответ пришёл уже после переключения: модель чужому чату не меняем
     if(!sesSaved){
       const lastRemote=[...s.list].reverse().find(x=>x.info&&x.info.providerID&&x.info.modelID);
       if(lastRemote&&ok({providerID:lastRemote.info.providerID,modelID:lastRemote.info.modelID})){
@@ -503,7 +507,7 @@ O.provLabel=(id,name)=>({opencode:'Бесплатные','liry-cloud':'Liry Clou
 O.sessionTitle=s=>s?(s.title&&!/^(New session|Child session|Новая сессия) - /.test(s.title)?s.title:'Новая сессия'):'Liry Code';
 O.contextUsage=sid=>{const l=O.visibleMsgs(sid);for(let i=l.length-1;i>=0;i--){const x=l[i].info;if(x.role==='assistant'&&x.tokens&&(x.tokens.input||x.tokens.output)){
   const t=x.tokens,tot=(t.input||0)+(t.output||0)+(t.reasoning||0)+((t.cache&&t.cache.read)||0)+((t.cache&&t.cache.write)||0);
-  const mi=O.modelInfo(x.providerID,x.modelID),lim=mi&&mi.limit&&mi.limit.context;return{tot,pct:lim?Math.round(tot*100/lim):null}}}return null};
+  const mi=O.modelInfo(x.providerID,x.modelID),lim=mi&&mi.limit&&mi.limit.context;return{tot,lim,pct:lim?Math.round(tot*100/lim):null}}}return null};
 O.replyPermission=async(p,r)=>{
   const tries=[()=>api('POST','/permission/'+p.id+'/reply',{reply:r}),()=>api('POST','/session/'+p.sessionID+'/permissions/'+p.id,{response:r}),()=>api('POST','/api/session/'+p.sessionID+'/permission/'+p.id+'/reply',{reply:r})];
   for(const t of tries){try{await t();S.perms=S.perms.filter(x=>x.id!==p.id);bus.emit('perm');return}catch(e){if(e.status!==404&&e.status!==405&&e.status!==400)throw e}}
