@@ -1,22 +1,7 @@
-/* ---------- мысли и действия агента прямо в ответе: тихие строки без карточек ---------- */
-.msg .m-body > .part.stp-w{padding:0 6px !important;min-width:0;max-width:100%}
-.stp{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:3px 0;border:0;background:none;color:var(--lc-m);font:500 13.5px/1.35 var(--lc-font);text-align:left;cursor:pointer}
-.stp-i{display:grid;place-items:center;width:16px;flex:none}
-.stp-i .ic,.stp-i svg{width:15px;height:15px}
-.stp-v{flex:none;font-weight:600;white-space:nowrap}
-.stp-s{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
-.stp-s.mono{font:500 12.5px/1.4 var(--lc-mono);color:var(--lc-t);opacity:.78}
-.stp-x{display:flex;align-items:center;gap:6px;flex:none;font-size:12px}
-.stp-x .spin{width:12px;height:12px;border-width:2px}
+/* ---------- раскрытый шаг: команда с выводом, дифф, мысли ---------- */
 .stp-err{color:var(--lc-no);font-weight:700}
-.stp-c{display:grid;place-items:center;flex:none;width:14px;opacity:.45;transition:transform .25s var(--lc-ease)}
-.stp-c .ic,.stp-c svg{width:14px;height:14px}
-.stp-open .stp-c{transform:rotate(90deg)}
-.stp-run.think .stp-v{background:linear-gradient(90deg,var(--lc-m) 35%,var(--lc-t) 50%,var(--lc-m) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lcShim 1.8s linear infinite}
-html[data-anim="off"] .stp-run.think .stp-v{animation:none;color:var(--lc-m);background:none}
-.stp-tail{margin:0 0 4px 24px;padding:0;font:500 11.5px/1.5 var(--lc-mono);color:var(--lc-m);white-space:pre;overflow:hidden;text-overflow:ellipsis;-webkit-mask-image:linear-gradient(180deg,transparent,#000 70%);mask-image:linear-gradient(180deg,transparent,#000 70%)}
 .stp-body{margin:2px 0 8px;min-width:0;animation:lcRise .25s var(--lc-ease) both}
-.stp-body[hidden],.stp-tail[hidden]{display:none}
+.stp-body[hidden]{display:none}
 .stp-body .term-box{margin:0}
 .stp-body .term-cmdtxt{white-space:pre-wrap;word-break:break-word}
 .stp-body .term-out,.stp-body .code-pre{max-height:240px;overflow:auto;margin:0;overscroll-behavior:contain}
@@ -34,7 +19,7 @@ html[data-anim="off"] .stp-run.think .stp-v{animation:none;color:var(--lc-m);bac
 .al-stats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
 .al-stats[hidden]{display:none}
 .al-stats > span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;background:var(--lc-ch);font-size:12.5px;font-weight:600}
-.al-stats .diff-stat-val,.al-side .diff-stat-val,.stp-x .diff-stat-val{font:600 12px var(--lc-mono)}
+.al-stats .diff-stat-val,.al-side .diff-stat-val{font:600 12px var(--lc-mono)}
 .al-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px}
 .al-tabs{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--lc-ch);min-width:0}
 .al-tabs button{border:0;background:none;color:var(--lc-m);font:600 12.5px var(--lc-font);padding:6px 9px;border-radius:999px;cursor:pointer}

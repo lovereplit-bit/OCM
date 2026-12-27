@@ -3,7 +3,7 @@ const O=window.OCM,api=O.api;
 const bus=O.bus={h:{},on(n,f){(this.h[n]=this.h[n]||[]).push(f)},emit(n,...a){(this.h[n]||[]).forEach(f=>{try{f(...a)}catch(e){console.error(n,e)}})}};
 const S=O.S={dir:'',sessions:[],childSessions:{},sid:null,status:{},unread:O.store.get('session_unread',{}),perms:[],questions:[],todos:{},diffs:{},
   providers:[],defaults:{},agents:[],commands:[],cfg:{},agent:'build',model:null,variant:null,mcp:{},lsp:[],branch:'',
-  offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,steps:true,details:true,theme:'light',accent:'auto',immersive:true,fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};
+  offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'light',accent:'auto',immersive:true,fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};
 // тема по умолчанию идёт за временем телефона: днём светлая, с 21:00 до 7:00 тёмная
 if((S.opts.themeV||0)<4){S.opts.theme='auto';S.opts.themeV=4;delete S.opts.themeUntil}
 const activeWork=new Set(),seenUnreadMsgs=new Map();

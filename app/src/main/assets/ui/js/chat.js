@@ -230,13 +230,13 @@ function ensureMsg(m){
 function buildMsg(m){
   const el=h('div',{class:'msg '+m.info.role,'data-id':m.info.id},h('div',{class:'m-body'}),h('div',{class:'m-meta'}));
   // нажатие или долгое нажатие на сообщение открывает меню с реакциями
-  const skip='a,button,summary,input,textarea,pre,img,video,.stp-body,.codeblock,.st-line,.ocm-media-card,.m-meta,.lc-viz,.lc-choices,.att-grid,.ig-card,.ig-prompt';
+  const skip='a,button,summary,input,textarea,pre,img,video,.codeblock,.st-line,.ocm-media-card,.m-meta,.lc-viz,.lc-choices,.att-grid,.ig-card,.ig-prompt';
   const tap=e=>{if(e.target.closest(skip)||(getSelection&&String(getSelection()).length))return;e.preventDefault();msgActions(m)};
   el.addEventListener('click',tap);el.addEventListener('contextmenu',tap);
   msgEls.set(m.info.id,el);syncParts(el,m);metaUpdate(el,m);return el}
 function showPart(m,p){
   if(m.info.role==='user')return(p.type==='text'&&!p.synthetic&&!p.ignored)||p.type==='file'||p.type==='agent';
-  switch(p.type){case'text':case'imagegen':return true;case'reasoning':{if(!S.opts.thinking)return false;const t=p.text||p.reasoning||p.thinking||'';return String(t).trim()!==''||!(p.time&&p.time.end)}case'tool':case'file':case'patch':case'retry':case'compaction':return true}return false}
+  switch(p.type){case'text':case'imagegen':return true;case'tool':case'file':case'patch':case'retry':case'compaction':return true}return false}
 function syncParts(el,m){
   const body=el.firstChild;const keep=new Set();let prev=null;
   for(const p of m.parts){if(!showPart(m,p))continue;keep.add(p.id);
@@ -254,7 +254,6 @@ function fillPart(el,p,m,fresh){
   case'text':
     if(m.info.role==='user'){el.className='part p-user';if(el._t!==p.text){el._t=p.text;O.renderUserText(el,p.text)}}
     else{el.className='part p-text';const lm=O.visibleMsgs(S.sid).slice(-1)[0];el._anim=busy()&&lm&&lm.info.id===m.info.id;if(fresh)render(el);else sched(p.id,()=>render(el))}break;
-  case'reasoning':if(fresh)O.steps.thought(el,p);else sched(p.id,()=>O.steps.thought(el,el._p));break;
   case'tool':if(fresh)fillTool(el,p);else sched(p.id,()=>fillTool(el,el._p));break;
   case'file':{el.className='part fchips';
     const mediaSrc=p.url||p.uri||'';
@@ -471,7 +470,7 @@ function statusInfo(turn){
     if(running){
       if(isPhotoView(running))return{live:true,label:'Смотрю фото',detail:O.basename(toolPath(running)),kind:'run'};
       const a=classify(running),t=toolMeta(running);
-      return{live:true,label:(a&&a.label)||'Работаю',detail:S.opts.steps!==false?'':String(t.s||'').slice(0,60),kind:'run'}}
+      return{live:true,label:(a&&a.label)||'Работаю',detail:String(t.s||'').slice(0,60),kind:'run'}}
     const lp=lastM.parts[lastM.parts.length-1];
     if(lp&&lp.type==='text')return{live:true,label:'Пишу ответ',detail:'',kind:'run'};
     return{live:true,label:'Думаю',detail:'',kind:'run',think:true}}
@@ -519,7 +518,7 @@ function updateStatusLine(el,m){
   if(!info){if(st){clearTimeout(st._tm);st.remove()}}
   else{
     if(!st){st=h('div',{class:'st-line',role:'button',tabindex:0},h('i',{class:'st-dot'}),h('b',{class:'st-t'}),h('span',{class:'st-d'}),h('span',{class:'st-c'}));
-      st.onclick=e=>{e.stopPropagation();const cur=st._m;if(cur&&st._info&&st._info.diff)O.showMessageDiff(cur);else if(O.liryOpenDetails)O.liryOpenDetails()}}
+      st.onclick=e=>{e.stopPropagation();const cur=st._m;if(cur&&st._info&&st._info.diff&&e.target.closest('.diff-stat-val'))O.showMessageDiff(cur);else if(O.liryOpenDetails)O.liryOpenDetails()}}
     st._m={info:lastM.info,parts:turn.msgs.flatMap(x=>x.parts),sessionID:lastM.info.sessionID,id:lastM.info.id};
     st._info=info;st._think=!!info.think;
     const blink=info.live&&st.classList.contains('live')&&S.opts.anim!==false&&st._shown!=null;
@@ -646,11 +645,10 @@ function extractToolMedia(p){
 }
 function fillTool(el,p){
   el._p=p;
-  const media=extractToolMedia(p),row=S.opts.steps!==false&&!O.steps.hidden(p);
-  if(!media.length&&!row){el.className='part tool-hidden';el.textContent='';el._stp=null;return}
-  el.classList.remove('tool-hidden');el.classList.add('part');
-  if(row){el.classList.add('stp-w');O.steps.tool(el,p)}
-  else{el.textContent='';el._stp=null}
+  // команды и действия в ленте не показываются: они живут в окне «Что делает Лири»; здесь только картинки из них
+  const media=extractToolMedia(p);
+  if(!media.length){el.className='part tool-hidden';el.textContent='';el._media=null;return}
+  el.className='part';
   if(media.length){el.classList.add('tool-media');
     const key=media.map(m=>m.rawSrc).join('|');
     if(!el._media||el._media._key!==key||!el._media.isConnected){el._media&&el._media.remove();
@@ -686,9 +684,7 @@ function renderStatus(){const s=S.status[S.sid];
   const retry=!!s&&s.type==='retry';
   chatRoot&&chatRoot.classList.toggle('is-retry',retry);   // пока повторяем, строку «Думаю» не дублируем
   statusEl.classList.toggle('is-card',retry);
-  const lp=lm&&lm.info.role==='assistant'&&lm.parts[lm.parts.length-1];
-  const stepLive=!!lp&&((lp.type==='reasoning'&&S.opts.thinking&&!(lp.time&&lp.time.end))||(lp.type==='tool'&&S.opts.steps!==false&&!O.steps.hidden(lp)&&!!lp.state&&(lp.state.status==='running'||lp.state.status==='pending')));
-  if(!s||s.type==='idle'||(!retry&&(said||stepLive))){statusEl.classList.add('hide');statusEl.textContent='';statusEl._k='';return}
+  if(!s||s.type==='idle'||(!retry&&said)){statusEl.classList.add('hide');statusEl.textContent='';statusEl._k='';return}
   statusEl.classList.remove('hide');
   const key=retry?'r'+s.attempt+'|'+(s.message||''):'typing';
   if(statusEl._k===key)return;statusEl._k=key;statusEl.textContent='';
@@ -1065,7 +1061,6 @@ const BUILTINS=[
  {n:'unshare',d:'Отключить шаринг',i:'share',run:()=>doUnshare()},
  {n:'export',d:'Экспорт диалога в Markdown',i:'down',run:()=>doExport()},
  {n:'themes',d:'Сменить тему',i:'palette',run:()=>O.openThemes()},
- {n:'thinking',d:'Показать или скрыть размышления',i:'bulb',run:()=>{S.opts.thinking=!S.opts.thinking;O.saveOpts();renderAll()}},
  {n:'details',d:'Раскрыть или закрепить детали инструментов',i:'code',run:()=>{S.opts.details=!S.opts.details;O.saveOpts();renderAll()}},
  {n:'connectors',d:'Коннекторы: GitHub, Magnific, Meshy и другие',i:'plug',run:()=>O.openConnectors&&O.openConnectors()},
  {n:'status',d:'Серверы MCP, LSP и плагины',i:'server',run:()=>O.openStatus()},

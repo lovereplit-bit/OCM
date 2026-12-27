@@ -1,8 +1,7 @@
-// Мысли и команды агента: компактные строки прямо в ответе и подробный журнал «Что делает Лири».
+// Мысли и команды агента: подробный журнал «Что делает Лири». В самой ленте чата их нет.
 (function(){
 const O=window.OCM,h=O.h,S=O.S,bus=O.bus;
 const tr=(en,ru)=>O.tr(en,ru);
-const opened=new Set();
 const textOf=p=>String(p.text||p.reasoning||p.thinking||'').replace(/\n{3,}/g,'\n\n').trim();
 const running=p=>p.type==='reasoning'?!(p.time&&p.time.end):!!(p.state&&(p.state.status==='running'||p.state.status==='pending'));
 const outputOf=p=>{const st=p.state||{},md=st.metadata||{};return O.stripAnsi(st.output!=null?st.output:(md.output||'')).replace(/\s+$/,'')};
@@ -73,57 +72,6 @@ function fillBody(box,p){
 }
 const copyBtn=get=>h('button',{class:'stp-copy',onclick:e=>{e.stopPropagation();O.native.copy(get());O.toast(tr('Copied','Скопировано'),1200)}},O.icon('copy'),h('span',null,tr('Copy','Копировать')));
 
-// ---------- строки в ответе ----------
-function shell(el){
-  if(el._stp)return el._stp;
-  el.textContent='';
-  const ic=h('span',{class:'stp-i'}),v=h('span',{class:'stp-v'}),s=h('span',{class:'stp-s'}),x=h('span',{class:'stp-x'});
-  const head=h('button',{class:'stp','aria-expanded':'false'},ic,v,s,x,h('span',{class:'stp-c'},O.icon('chevR')));
-  const tail=h('pre',{class:'stp-tail'}),body=h('div',{class:'stp-body'});
-  head.onclick=e=>{e.stopPropagation();const id=el._p.id;opened.has(id)?opened.delete(id):opened.add(id);paint(el,el._p)};
-  el.append(head,tail,body);
-  return el._stp={head,ic,v,s,x,tail,body};
-}
-function paint(el,p){
-  el._p=p;const n=shell(el),run=running(p),open=opened.has(p.id),think=p.type==='reasoning';
-  el.classList.toggle('stp-run',run);el.classList.toggle('stp-open',open);el.classList.toggle('stp-bad',failed(p));
-  n.head.setAttribute('aria-expanded',String(open));
-  const icon=think?'bulb':meta(p).icon;
-  if(n.ic._n!==icon){n.ic._n=icon;n.ic.textContent='';n.ic.append(O.icon(icon))}
-  n.x.textContent='';
-  let tail='';
-  if(think){
-    const t=textOf(p);
-    setText(n.v,run?tr('Thinking','Думает'):tr('Thoughts','Мысли'));
-    const line=t.replace(/[*_#`>]/g,'').split('\n').map(x=>x.trim()).filter(Boolean);
-    setText(n.s,open?'':(run?(line[line.length-1]||'').slice(-90):(line[0]||'')));
-    n.s.classList.remove('mono');
-    const sec=fmtSec(seconds(p));if(sec&&!run)n.x.append(h('span',null,sec));
-  }else{
-    const m=meta(p),cmd=p.tool==='bash';
-    setText(n.v,cmd?'':m.verb);n.v.hidden=cmd;
-    const one=m.subject.split('\n')[0];
-    setText(n.s,cmd?'$ '+one:(p.tool==='bash'?one:shortPath(one)));
-    n.s.classList.add('mono');
-    n.x.append(...diffChips(diffOf(p)));
-    if(run)n.x.append(h('span',{class:'spin'}));
-    else if(exitOf(p)!=null)n.x.append(h('span',{class:'stp-err'},tr('exit ','код ')+exitOf(p)));
-    else if(failed(p))n.x.append(h('span',{class:'stp-err'},tr('error','ошибка')));
-    else if(cmd&&seconds(p)>=3)n.x.append(h('span',null,fmtSec(seconds(p))));
-    if(run&&cmd&&!open)tail=outputOf(p).split('\n').slice(-3).join('\n');
-  }
-  setText(n.tail,tail);n.tail.hidden=!tail;
-  n.body.hidden=!open;
-  if(open)fillBody(n.body,p);else{n.body.textContent='';n.body._sig=null}
-}
-const shortPath=s=>{if(s.length<44||!/\//.test(s))return s;const a=s.split('/');return'…/'+a.slice(-2).join('/')};
-
-O.steps={
-  hidden:p=>HIDDEN.test(p.tool||''),
-  thought(el,p){el.classList.add('part','think','stp-w');paint(el,p)},
-  tool(el,p){paint(el,p)}
-};
-
 // ---------- журнал «Что делает Лири» ----------
 const FILTERS=[['all','Всё'],['cmd','Команды'],['file','Файлы'],['think','Мысли']];
 let sheet=null,filter='all',whole=false;
@@ -150,7 +98,7 @@ function logOf(p){
   return m.verb+': '+m.subject+(d?' (+'+d.a+' −'+d.d+')':'')+(err?'\n'+err:'');
 }
 function nowLabel(list,busy){
-  if(!busy)return tr('Idle','Свободна');
+  if(!busy)return list.length?tr('Done','Готово'):tr('Idle','Свободна');
   const last=list[list.length-1];
   const run=[...list].reverse().find(p=>p.type==='tool'&&running(p));
   if(run)return meta(run).verb;
