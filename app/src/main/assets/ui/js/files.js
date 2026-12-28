@@ -3,7 +3,13 @@ const O=window.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
 let treeEl,titleEl,exp=new Set(),cache=new Map(),gst={},filterQuery='';
 const sortN=a=>a.sort((x,y)=>(x.type===y.type?0:x.type==='directory'?-1:1)||x.name.localeCompare(y.name));
 const absOf=n=>n.absolute||(S.dir+'/'+n.path);
-const PRESET_DIRS=[
+const DK=window.LiryDesktop;
+const PRESET_DIRS=DK?[
+  {label:'Мои проекты',icon:'folder',path:DK.projects},
+  {label:'Загрузки',icon:'download',path:DK.home+'/Downloads'},
+  {label:'Документы',icon:'document',path:DK.home+'/Documents'},
+  {label:'Домашняя',icon:'folder',path:DK.home}
+]:[
   {label:'Загрузки',icon:'download',path:'/storage/emulated/0/Download'},
   {label:'Документы',icon:'document',path:'/storage/emulated/0/Documents'},
   {label:'Галерея',icon:'image',path:'/storage/emulated/0/DCIM'},
@@ -21,7 +27,7 @@ O.filesInit=root=>{
 
   const pathInp=h('input',{
     class:'files-path-inp mono',
-    placeholder:'Введите путь (напр. /sdcard/Download)...',
+    placeholder:DK?'Путь к папке':'Введите путь (напр. /sdcard/Download)...',
     value:S.dir||'/root',
     onkeydown:e=>{if(e.key==='Enter')applyPath(pathInp.value)}
   });
@@ -45,10 +51,11 @@ O.filesInit=root=>{
 
   const applyPath=async p=>{
     let target=String(p||'').trim();
-    if(!target)target='/root';
-    if(target.startsWith('~/'))target='/root/'+target.slice(2);
-    target=target.replace(/\/+$/,'');
-    if(!target.startsWith('/'))target='/'+target;
+    const home=DK?DK.home:'/root';
+    if(!target)target=home;
+    if(target.startsWith('~/'))target=home+'/'+target.slice(2);
+    target=target.replace(/[\\/]+$/,'')||'/';
+    if(!O.isAbs(target))target='/'+target;
     const probe=O.native.ls&&O.native.ls(target);
     if(probe&&probe.ok===false){O.toast('Нет такой папки: '+target,3000);return}
     try{
@@ -156,7 +163,7 @@ async function newEntry(dirRel,isDir){const name=await O.ask(isDir?'Новая �
   if(!r.ok)return O.toast(r.err||'Не удалось');if(dirRel)exp.add(dirRel);O.refreshFiles(true)}
 
 // ---- viewer / editor ----
-O.openFile=async n=>{const rel=typeof n==='string'?n:n.path,abs=typeof n==='string'?(n.startsWith('/')?n:S.dir+'/'+n):absOf(n);
+O.openFile=async n=>{const rel=typeof n==='string'?n:n.path,abs=typeof n==='string'?(O.isAbs(n)?n:S.dir+'/'+n):absOf(n);
   const body=h('div',{style:{display:'flex',flexDirection:'column',height:'100%',margin:'-10px -12px -16px'}},h('div',{class:'mut',style:{padding:'20px'}},'Загрузка...'));
   let text=null,editing=false,img=null,area=null,drop=false;
   const actions=h('span',{style:{display:'flex'}});
@@ -190,10 +197,21 @@ O.changesInit=root=>{
   const seg=h('div',{class:'seg',style:{margin:'8px 10px'}},h('button',{class:'on',onclick:e=>{chMode='session';mark(e.target);O.refreshChanges()}},'Эта сессия'),h('button',{onclick:e=>{chMode='git';mark(e.target);O.refreshChanges()}},'Статус Git'));
   const mark=b=>{seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
   root.append(seg,chList);
-  bus.on('diff',sid=>{if(sid===S.sid)O.refreshChanges(true)});bus.on('open',()=>O.refreshChanges(true));bus.on('files',O.debounce(()=>O.refreshChanges(false),800))};
-O.changesCount=()=>(S.diffs[S.sid]||[]).length;
+  bus.on('diff',sid=>{if(sid===S.sid)O.refreshChanges(true)});bus.on('open',()=>O.refreshChanges(true));bus.on('files',O.debounce(()=>O.refreshChanges(false),800));
+  bus.on('msg',O.debounce(sid=>{if(sid===S.sid&&chMode==='session')O.refreshChanges(true)},600))};
+// новое ядро не отдаёт правки всего чата одним списком — они лежат у каждого сообщения пользователя
+function sessionDiffs(){
+  const whole=S.diffs[S.sid]||[];if(whole.length)return whole;
+  const by=new Map();
+  for(const m of(S.sid?O.visibleMsgs(S.sid):[]))for(const f of((m.info.summary&&m.info.summary.diffs)||[])){
+    const was=by.get(f.file);
+    by.set(f.file,was?{file:f.file,additions:(was.additions||0)+(f.additions||0),deletions:(was.deletions||0)+(f.deletions||0),patch:[was.patch,f.patch].filter(Boolean).join('\n')}:f);
+  }
+  return[...by.values()];
+}
+O.changesCount=()=>sessionDiffs().length;
 O.refreshChanges=async local=>{chList.textContent='';
-  if(chMode==='session'){const d=S.diffs[S.sid]||[];
+  if(chMode==='session'){const d=sessionDiffs();
     if(!d.length)chList.append(h('div',{class:'mut',style:{padding:'24px',textAlign:'center'}},'В этой сессии пока нет изменений'));
     d.forEach(f=>chList.append(h('button',{class:'li',onclick:()=>showDiff(f)},O.fileIcon(O.basename(f.file)),h('div',{class:'t'},h('b',null,O.basename(f.file)),h('span',null,O.dirname(f.file)==='.'?'':O.dirname(f.file))),
       h('span',{class:'s ok'},'+'+(f.additions||0)),h('span',{class:'s err'},'-'+(f.deletions||0)))))}

@@ -18,8 +18,8 @@ async function create(kind,sheet){
   if(raw==null)return;
   const name=slug(raw);
   if(!name){O.toast(T('The name needs letters or digits','В названии нужны буквы или цифры'));return}
-  const dir='/root/projects/'+name;
-  O.native.fs('mkdir','/root/projects');
+  const dir=projectsDir()+'/'+name;
+  O.native.fs('mkdir',projectsDir());
   O.native.fs('mkdir',dir);
   sheet.close();
   try{
@@ -57,7 +57,7 @@ O.openProjects=()=>{
   const add=p=>{if(!p||seen.has(p))return;seen.add(p);
     rows.push(O.listRow(O.fileIcon(O.basename(p)||'/',true),O.basename(p)||'/',p,p===S.dir?O.icon('check','ok'):null,()=>{sheet.close();O.setDir(p)}))};
   add(S.dir);recent.forEach(add);(S.projects||[]).forEach(x=>add(x.worktree));
-  try{const r=O.native.ls('/root/projects');(r.items||[]).filter(x=>x.dir).forEach(x=>add('/root/projects/'+x.name))}catch(e){}
+  try{const r=O.native.ls(projectsDir());(r.items||[]).filter(x=>x.dir).forEach(x=>add(projectsDir()+'/'+x.name))}catch(e){}
   add('/root');
 
   const tiles=h('div',{class:'pj-grid'},KINDS.map(k=>h('button',{class:'pj-tile',onclick:()=>create(k,sheet)},O.icon(k[1]),h('b',null,k[2]()))));
@@ -68,7 +68,7 @@ O.openProjects=()=>{
     h('p',{class:'mut s'},T('For games and maps: Liry splits the work between agents for models, placement, physics, code and testing. Up to 4 run at once, the rest wait in line.',
       'Для игр и карт: части работы раздаются нескольким агентам, до 4 одновременно.')),
     range,
-    h('button',{class:'btn wide',onclick:async()=>{if(await installBlender())sheet.close()}},O.icon('download'),T('Download Blender','Скачать Blender')));
+    window.LiryDesktop?null:h('button',{class:'btn wide',onclick:async()=>{if(await installBlender())sheet.close()}},O.icon('download'),T('Download Blender','Скачать Blender')));
 
   sheet=O.sheet(T('Projects','Проекты'),h('div',{class:'pj'},
     h('div',{class:'pj-label'},T('New project','Новый проект')),tiles,studio,

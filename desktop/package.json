@@ -1,0 +1,51 @@
+{
+  "name": "liry-code-desktop",
+  "productName": "Liry Code",
+  "version": "0.1.0",
+  "description": "Liry Code for desktop: the same agent as on the phone, in a window made for a computer.",
+  "author": "Liry Code",
+  "license": "MIT",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "dependencies": {
+    "@highlightjs/cdn-assets": "11.11.1",
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0",
+    "dompurify": "3.2.6",
+    "marked": "15.0.12"
+  },
+  "devDependencies": {
+    "electron": "38.8.6",
+    "electron-builder": "26.0.12",
+    "opencode-ai": "1.19.6"
+  },
+  "build": {
+    "appId": "app.lirycode.desktop",
+    "productName": "Liry Code",
+    "files": ["src/**", "ui/**", "package.json"],
+    "extraResources": [
+      { "from": "../app/src/main/assets/ui", "to": "ui", "filter": ["**/*", "!vendor/**"] }
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "extraResources": [
+        { "from": "node_modules/opencode-windows-x64-baseline/bin", "to": "bin" }
+      ]
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "icon": "build/icon.png",
+      "category": "Development",
+      "extraResources": [
+        { "from": "node_modules/opencode-linux-x64-baseline/bin", "to": "bin" }
+      ]
+    },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "LiryCode-Setup-${version}.${ext}" },
+    "portable": { "artifactName": "LiryCode-Portable-${version}.${ext}" }
+  }
+}

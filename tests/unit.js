@@ -21,7 +21,7 @@ ok('earth has land and ocean', () => {
 
 // 2. rules patch: sections 2,3,5,6,7 rewritten, no T2I instructions left
 const src = fs.readFileSync(path.join(UI, 'settings.js'), 'utf8');
-const base = src.match(/BASE_SYSTEM_INSTRUCTIONS = `([\s\S]*?)`;\n\nO\.updateReadme/)[1].replace(/\\`/g, '`');
+const base = src.match(/BASE_SYSTEM_INSTRUCTIONS = `([\s\S]*?[^\\])`;\n/)[1].replace(/\\`/g, '`');
 let written = '';
 globalThis.window = { OCM: { native: { writeText: (p, t) => { written = t; } }, on() {}, S: {} } };
 globalThis.setTimeout = () => 0; globalThis.setInterval = () => 0;

@@ -25,8 +25,9 @@ O.termInit=root=>{
   O.on('ws',onWs);
   new ResizeObserver(O.debounce(()=>{if(sub==='shell')doFit()},120)).observe(xhost)};
 function setSub(s){sub=s;subBtns.agent.classList.toggle('on',s==='agent');subBtns.shell.classList.toggle('on',s==='shell');
-  aPane.style.display=s==='agent'?'flex':'none';sPane.style.display=s==='shell'?'flex':'none';if(s==='shell'){if(term)term.options&&(term.options.theme=theme());startPty()}}
-O.termShown=()=>{if(sub==='shell')setTimeout(doFit,60)};
+  aPane.style.display=s==='agent'?'flex':'none';sPane.style.display=s==='shell'?'flex':'none';if(s==='shell'){if(term)term.options&&(term.options.theme=theme());Promise.resolve(startPty()).then(()=>setTimeout(focusTerm,80))}}
+O.termShown=()=>{if(sub==='shell')setTimeout(()=>{doFit();focusTerm()},60)};
+function focusTerm(){if(O.desktopApp&&term&&xhost.offsetParent)term.focus()}
 function emptyMark(){if(!logEl.children.length)logEl.append(h('div',{class:'log-empty'},'Здесь появятся команды, которые запускает агент, и ваши собственные.'))}
 function rebuildLog(){logEl.textContent='';logEls.clear();if(!S.sid){emptyMark();return}
   for(const m of O.visibleMsgs(S.sid))for(const p of m.parts)if(p.type==='tool'&&p.tool==='bash')upsertEntry(p,true);emptyMark()}

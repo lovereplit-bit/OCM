@@ -105,6 +105,12 @@ O.openSettings=()=>{
   sys.push(setRow('info',O.tr('About','О приложении'),'',()=>openAbout(),'о приложении'));
   sys.push(setRow('send',O.tr('Community','Сообщество'),'Telegram',()=>O.openUrl('https://t.me/OpenCodeMob'),'telegram сообщество'));
   body.append(group(...sys));
+  if(O.desktopApp){
+    // только телефонное: голос, звуки, разрешения, локальные модели, обновления APK; джейлбрейки на компьютер не переносим
+    const phone=/голос озвучка|звуки уведомления|разрешения файлы|локальные модели|обновления версия|джейлбрейк|профиль аккаунт/;
+    body.querySelectorAll('.lcs-row').forEach(r=>{if(phone.test(r.dataset.kw||''))r.remove()});
+    body.querySelectorAll('.lcs-grp:not(.lcs-head)').forEach(g=>{if(!g.querySelector('.lcs-row'))g.remove()});
+  }
 
   function openProfile(){
     const b=h('div');
@@ -147,8 +153,7 @@ function openAgents(){
   const body=h('div',null,
     T('Инструкции'),
     card(
-      O.listRow('doc','AGENTS.md','Инструкции для активной модели',O.icon('chevR'),()=>editFile(CFG+'/AGENTS.md','AGENTS.md')),
-      O.listRow('edit','README.md','Копия инструкций для агента',O.icon('chevR'),()=>editFile(CFG+'/README.md','README.md'))),
+      O.listRow('doc','AGENTS.md','Правила для Лири: свои допиши под блоком приложения',O.icon('chevR'),()=>editFile(CFG+'/AGENTS.md','AGENTS.md'))),
     T('Добавить файл'),
     card(
       up('Глобальные правила','AGENTS.md, действует во всех проектах','rules'),
@@ -686,6 +691,42 @@ At the very end of EVERY response, you MUST output a separate line with line add
 +N -M
 (If no files were edited, output: +0 -0)`;
 
+// Наш блок помечен, всё вокруг него — текст пользователя и переживает перезапуски.
+const RULES_BEGIN = '<!-- liry:begin -->', RULES_END = '<!-- liry:end -->';
+O.mergeRules = (old, content) => {
+  const block = RULES_BEGIN + '\n' + content + '\n' + RULES_END;
+  const text = String(old || '');
+  const a = text.indexOf(RULES_BEGIN), b = text.indexOf(RULES_END);
+  if (a >= 0 && b > a) return text.slice(0, a) + block + text.slice(b + RULES_END.length);
+  // пустой файл или прежняя версия целиком от приложения
+  if (!text.trim() || /^# Liry Code (Environment|System Directives)/.test(text)) return block + '\n';
+  return text.replace(/\s+$/, '') + '\n\n' + block + '\n';
+};
+
+const desktopInstructions = () => {
+  const d = window.LiryDesktop || {};
+  const os = d.platform === 'win32' ? 'Windows' : d.platform === 'darwin' ? 'macOS' : 'Linux';
+  return `# Liry Code on the computer
+
+You are running inside **Liry Code** for ${os}. You work directly on the user's real computer, not in a sandbox.
+
+## Care with the user's files
+- Work inside the current project folder. Touch anything outside it only when the user asks for it.
+- Before deleting or overwriting files that you did not create, say what will be lost and wait for a yes.
+- ${os === 'Windows' ? 'The shell may be PowerShell or Git Bash: check which one you have before using shell-specific syntax.' : 'Use the tools that are already installed; ask before installing system packages.'}
+
+## In the app
+- Web preview button: \`<button data-action="preview" data-path="index.html">Открыть сайт</button>\`
+- Other buttons: \`<button data-action="new_chat">Новый чат</button>\`, \`<button data-action="files">Открыть Файлы</button>\`, \`<button data-action="term">Терминал</button>\`
+- Attached files arrive as absolute paths in the message. Read them from disk; never ask to upload them again.
+
+## Commands
+- Never let a command hang the session: set timeouts, use non-interactive flags, start servers in the background.
+
+## Diff statistics
+End every response with a separate line \`+N -M\` for lines added and removed (\`+0 -0\` if nothing changed).`;
+};
+
 O.updateReadmeForModel = (modelID) => {
   try {
     const curMid = modelID || (S.model ? S.model.modelID : null);
@@ -700,26 +741,14 @@ O.updateReadmeForModel = (modelID) => {
 
       content = `# Liry Code System Directives & Instructions (Active: ${curMid || 'Universal'})\n\n${jbSections}\n\n---\n\n${BASE_SYSTEM_INSTRUCTIONS}`;
     } else {
-      content = BASE_SYSTEM_INSTRUCTIONS;
+      content = O.desktopApp ? desktopInstructions() : BASE_SYSTEM_INSTRUCTIONS;
     }
 
-    const targets = [
-      CFG + '/AGENTS.md',
-      CFG + '/README.md',
-      '/root/AGENTS.md',
-      '/root/README.md'
-    ];
-    if (S.dir && S.dir !== '/root') {
-      targets.push(S.dir + '/AGENTS.md');
-      targets.push(S.dir + '/README.md');
-    }
-
-    targets.forEach(path => {
-      try {
-        O.native.fs('mkdir', O.dirname(path));
-        O.native.writeText(path, content);
-      } catch (_) {}
-    });
+    // Только конфиг приложения: раньше сюда же попадали README.md и AGENTS.md открытого проекта и затирались.
+    O.native.fs('mkdir', CFG);
+    const path = CFG + '/AGENTS.md';
+    const old = O.native.readText(path);
+    O.native.writeText(path, O.mergeRules(old && old.ok ? old.text : '', content));
   } catch (_) {}
 };
 

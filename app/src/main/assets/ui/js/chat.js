@@ -56,9 +56,9 @@ O.chatInit=root=>{
     const row=(icon,label,sub,fn)=>h('button',{class:'plus-row',onclick:()=>{closePlus();fn()}},
       h('span',{class:'plus-ic'},O.icon(icon)),h('span',{class:'plus-txt'},h('b',null,label),sub?h('i',null,sub):null));
     plusMenu=h('div',{class:'plus-menu',role:'menu'},
-      row('camera',O.tr('Camera','Камера'),'',()=>pickFiles('image/*',true)),
+      O.desktopApp?null:row('camera',O.tr('Camera','Камера'),'',()=>pickFiles('image/*',true)),
       row('image',O.tr('Photos','Фото'),'',()=>pickFiles('image/*')),
-      row('video',O.tr('Videos','Видео'),'',()=>pickFiles('video/*')),
+      O.desktopApp?null:row('video',O.tr('Videos','Видео'),'',()=>pickFiles('video/*')),
       row('doc',O.tr('Files','Файлы'),'',()=>pickFiles('image/*,application/pdf,text/*',false,true)),
       h('div',{class:'plus-sep'}),
       row('bulb',md.school?O.tr('School mode: on','Режим школы: включён'):O.tr('School mode','Режим школы'),null,()=>O.setChatMode('school',!md.school)),
@@ -1074,7 +1074,7 @@ const BUILTINS=[
  {n:'terminal',d:'Терминал',i:'terminal',run:()=>O.setTab('term')},
  {n:'settings',d:'Настройки приложения',i:'sliders',run:()=>O.openSettings()},
  {n:'help',d:'Что я умею',i:'info',run:()=>O.openHelp()},
- {n:'exit',d:'Свернуть приложение (сервер продолжает работать)',i:'out',run:()=>OC.minimize()}];
+ ...(window.LiryNative?[]:[{n:'exit',d:'Свернуть приложение (сервер продолжает работать)',i:'out',run:()=>OC.minimize()}])];
 async function sess(){if(S.sid)return S.sid;const s=await O.newSession();return s.id}
 async function doInit(){if(!S.model)return O.openConnect();try{const sid=await sess();api('POST','/session/'+sid+'/init',{messageID:O.mid(),providerID:S.model.providerID,modelID:S.model.modelID},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}}
 async function doUndo(){const l=O.visibleMsgs(S.sid||'').filter(m=>m.info.role==='user'&&!m.info.img);if(!l.length)return O.toast('Нечего отменять');revertTo(l[l.length-1])}
@@ -1103,11 +1103,11 @@ function onInput(){autosize();updateSend();const v=ta.value,pos=ta.selectionStar
   hidePop()}
 O.subagents=()=>(S.agents||[]).filter(a=>a.mode==='subagent'||a.mode==='all');
 function insertMention(tok,part,from,to){ta.value=ta.value.slice(0,from)+tok+' '+ta.value.slice(to);const p=from+tok.length+1;ta.setSelectionRange(p,p);mentions.push({tok,part});hidePop();ta.focus();onInput()}
-O.addMention=(path,isDir)=>{const rel=O.rel(path);const tok='@'+rel;const abs=path.startsWith('/')?path:S.dir+'/'+path;
+O.addMention=(path,isDir)=>{const rel=O.rel(path);const tok='@'+rel;const abs=O.isAbs(path)?path:S.dir+'/'+path;
   ta.value=(ta.value?ta.value+' ':'')+tok+' ';mentions.push({tok,part:{type:'file',mime:isDir?'application/x-directory':'text/plain',url:'file://'+abs,filename:O.basename(path),source:{type:'file',path:abs,text:{value:tok,start:0,end:0}}}});O.setTab('chat');ta.focus();onInput()};
-const PATH_HEAD='Attached files (paths on the phone, content not included):';
-const PATH_RE=/\n*Attached files \(paths on the phone[^)]*\):\n((?:- [^\n]+\n?)+)/;
-O.attachPath=(path,name,size)=>{if(!path)return;const abs=String(path).startsWith('/')?String(path):'/'+path;
+const PATH_HEAD=`Attached files (paths on the ${window.LiryNative?'computer':'phone'}, content not included):`;
+const PATH_RE=/\n*Attached files \(paths on the (?:phone|computer)[^)]*\):\n((?:- [^\n]+\n?)+)/;
+O.attachPath=(path,name,size)=>{if(!path)return;const abs=O.isAbs(path)?String(path):'/'+path;
   if(pathAtts.some(a=>a.path===abs))return;
   pathAtts.push({path:abs,name:name||O.basename(abs),size:size||null,seq:attSeq++});
   renderAtts();updateSend();ta.focus()};
@@ -1137,13 +1137,17 @@ const dataSize=u=>Math.round((u.length-u.indexOf(',')-1)*3/4);
 function addAtt(mime,filename,url,size){const a={type:'file',mime,filename,url};
   Object.defineProperty(a,'size',{value:size});Object.defineProperty(a,'seq',{value:attSeq++});atts.push(a);renderAtts()}
 // Размер не ограничен: большое и необычное приложение прикрепляет путём (см. attachMode), крупные фото ужимаются.
-function onFiles(){const files=[...fileIn.files];fileIn.value='';for(const f of files){
+// на компьютере всё, кроме картинок, уходит агенту путём: он читает с диска
+function onFiles(){const files=[...fileIn.files];fileIn.value='';O.desktop?O.desktop.addFiles(files):addFiles(files)}
+// общий путь для выбора, перетаскивания и вставки из буфера
+function addFiles(files){for(const f of files){
   const mi=S.model&&O.modelInfo(S.model.providerID,S.model.modelID),mime=f.type||'application/octet-stream';
   if(!mime.startsWith('text/')&&mi&&mi.attachment===false){O.toast('Эта модель не принимает вложения');continue}
   const raw=()=>{const r=new FileReader();r.onload=()=>addAtt(mime,f.name,r.result,f.size);r.onerror=()=>O.toast('Не удалось прочитать '+f.name);r.readAsDataURL(f)};
   if(/^image\/(?!gif|svg)/.test(mime)&&f.size>4e6&&O.compressImage)
     O.compressImage(f,2560,.86).then(url=>addAtt('image/jpeg',f.name.replace(/\.\w+$/,'')+'.jpg',url,dataSize(url))).catch(raw);
   else raw()}}
+O.addFiles=files=>addFiles(files);
 function renderAtts(){
   const total=atts.length+pathAtts.length;
   attsEl.textContent='';attsEl.classList.toggle('hide',!total);

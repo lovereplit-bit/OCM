@@ -1,0 +1,50 @@
+name: Desktop build
+
+on:
+  push:
+    branches: ['liry-**']
+    paths: ['desktop/**', 'app/src/main/assets/ui/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Библиотеки и значки файлов
+        shell: bash
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "opencode_core=v$(node -p "require('./desktop/package.json').devDependencies['opencode-ai']")" > runtime-info.txt
+          bash scripts/fetch-ui-deps.sh
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Проверка, что внутри есть ядро и интерфейс
+        shell: bash
+        run: |
+          test -f dist/win-unpacked/resources/bin/opencode.exe
+          test -f dist/win-unpacked/resources/ui/index.html
+          dist/win-unpacked/resources/bin/opencode.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Liry-Code-Windows
+          path: |
+            desktop/dist/LiryCode-Setup-*.exe
+            desktop/dist/LiryCode-Portable-*.exe
+          if-no-files-found: error
+          retention-days: 14

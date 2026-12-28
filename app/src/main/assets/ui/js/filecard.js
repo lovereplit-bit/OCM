@@ -10,7 +10,7 @@ const toAbs = raw => {
   try { p = decodeURIComponent(p); } catch (_) {}
   p = p.split(/[?#]/)[0];
   if (!p) return '';
-  if (!p.startsWith('/')) p = ((O.S && O.S.dir) || '/root').replace(/\/+$/, '') + '/' + p.replace(/^\.\//, '');
+  if (!O.isAbs(p)) p = ((O.S && O.S.dir) || '/root').replace(/\/+$/, '') + '/' + p.replace(/^\.\//, '');
   return p;
 };
 const shortDir = p => O.dirname(p).replace(/^\/storage\/emulated\/0/, '/sdcard').replace(/^\/root/, '~');

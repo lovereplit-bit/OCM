@@ -527,7 +527,7 @@ O.resolveMediaUrl=raw=>{
   if(!s)return '';
   if(/^(?:https?:|data:|blob:)/i.test(s))return s;
   let p=s.replace(/^file:\/\//i,'');
-  if(!p.startsWith('/'))p=(S.dir||'/root').replace(/\/+$/,'')+'/'+p.replace(/^\.\//,'');
+  if(!O.isAbs(p))p=(S.dir||'/root').replace(/\/+$/,'')+'/'+p.replace(/^\.\//,'');
   return 'https://appassets.androidplatform.net/_media/?path='+encodeURIComponent(p);
 };
 })();

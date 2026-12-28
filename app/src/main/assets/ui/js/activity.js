@@ -50,7 +50,7 @@
     return card;
   };
   O.inlinePreview=(btn,path)=>{
-    const target=path.startsWith('/')?path:O.S.dir+'/'+(path||'index.html');
+    const target=O.isAbs(path)?path:O.S.dir+'/'+(path||'index.html');
     const url=O.native.preparePreview(target);
     if(!url)return O.openPreview(path);
     // скрипты включены, чтобы страницей и игрой можно было пользоваться прямо в чате (без доступа к нашему origin)

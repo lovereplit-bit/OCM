@@ -83,6 +83,7 @@ O.openSessions=()=>{
   ['sessions','status','open'].forEach(n=>bus.live(s.root,n,draw));
   bus.live(s.root,'profile',()=>{drawAva();const p2=O.profile&&O.profile();if(p2)nameEl.textContent=p2.name||'Liry'});
 };
+O.sessActions=x=>sessActions(x);
 function sessActions(x){O.actions(O.sessionTitle(x),[
   {label:O.tr('Rename','Переименовать'),icon:'edit',fn:async()=>{const v=await O.ask(O.tr('Rename session','Переименование сессии'),null,O.sessionTitle(x));if(v)try{await api('PATCH','/session/'+x.id,{title:v})}catch(e){O.toast(e.message)}}},
   {label:x.share?O.tr('Stop sharing','Отключить шаринг'):O.tr('Share','Поделиться'),icon:'share',fn:async()=>{try{if(x.share){await api('DELETE','/session/'+x.id+'/share')}else{const r=await api('POST','/session/'+x.id+'/share',{});if(r.share){O.native.copy(r.share.url);O.native.share(r.share.url)}}}catch(e){O.toast(e.message)}}},

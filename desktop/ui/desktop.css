@@ -1,0 +1,128 @@
+/* Окно на компьютере. Цвета и шрифты — те же, что на телефоне; меняется только раскладка. */
+html.desktop{--dk-side:264px;--dk-right:356px;--dk-soft:color-mix(in srgb,var(--fg,#111114) 4.5%,var(--bg,#fff));--dk-line:color-mix(in srgb,var(--fg,#111114) 9%,transparent)}
+html.desktop,html.desktop body{overflow:hidden}
+html.desktop:root[data-theme] #app.dk{display:grid !important;grid-template-columns:var(--dk-side) 0 minmax(0,1fr) 0 var(--dk-right);grid-template-rows:minmax(0,1fr);height:100vh;width:100vw;padding:0 !important;background:var(--bg) !important;border-radius:0 !important;transform:none !important;flex-direction:row}
+html.desktop:root #app.dk.no-side{grid-template-columns:0 0 minmax(0,1fr) 0 var(--dk-right)}
+html.desktop:root #app.dk.no-right{grid-template-columns:var(--dk-side) 0 minmax(0,1fr) 0 0}
+html.desktop:root #app.dk.no-side.no-right{grid-template-columns:0 0 minmax(0,1fr) 0 0}
+#app.dk.no-side>.dk-side,#app.dk.no-side>.dk-grip-side,#app.dk.no-right>.dk-right,#app.dk.no-right>.dk-grip-right{visibility:hidden;overflow:hidden;min-width:0;padding:0;border:0}
+.dk-drag{height:40px;flex:none;-webkit-app-region:drag}
+.dk-grip{position:relative;z-index:8;width:0}
+.dk-grip::after{content:'';position:absolute;top:40px;bottom:0;left:-3px;width:7px;cursor:col-resize}
+.dk-grip:hover::after,body.dk-sizing .dk-grip::after{background:linear-gradient(90deg,transparent 2px,var(--dk-line) 2px 5px,transparent 5px)}
+body.dk-sizing{cursor:col-resize;user-select:none}
+
+/* ---- история ---- */
+.dk-side{display:flex;flex-direction:column;min-width:0;min-height:0;padding:0 12px 12px;gap:6px;background:var(--dk-soft);border-right:1px solid var(--dk-line)}
+.dk-side>.dk-drag{margin:0 -12px}
+html.mac .dk-side>.dk-drag{height:48px}
+.dk-search{height:36px;flex:none;border:1px solid var(--dk-line);border-radius:12px;background:var(--bg);color:var(--fg);padding:0 12px;font:500 14px var(--lc-font);outline:none}
+.dk-search:focus{border-color:color-mix(in srgb,var(--fg) 30%,transparent)}
+.dk-new{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;height:40px;margin:2px 0 4px;border:0;border-radius:999px;background:var(--fg);color:var(--bg);font:600 14.5px var(--lc-font);cursor:pointer}
+.dk-new:hover{opacity:.86}
+.dk-nav{flex:none;display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border:0;border-radius:11px;background:none;color:var(--fg);font:500 14px var(--lc-font);cursor:pointer;text-align:left}
+.dk-nav .ic,.dk-nav .ic svg{width:17px;height:17px;opacity:.75}
+.dk-nav:hover,.dk-row:hover{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.dk-nav.on,.dk-row.on{background:var(--bg);box-shadow:0 2px 10px color-mix(in srgb,#000 8%,transparent)}
+.dk-list{flex:1;min-height:0;overflow-y:auto;margin:4px -4px 0;padding:0 4px}
+.dk-day{padding:12px 10px 4px;font:600 11.5px var(--lc-font);color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.dk-row{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:0 6px 0 10px;border:0;border-radius:11px;background:none;color:var(--fg);font:500 13.5px var(--lc-font);cursor:pointer;text-align:left}
+.dk-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-dot{width:7px;height:7px;border-radius:50%;background:var(--fg);flex:none}
+.dk-row .spin{width:12px;height:12px;flex:none}
+.dk-more{display:none;width:24px;height:24px;border-radius:7px;align-items:center;justify-content:center;flex:none}
+.dk-more .ic,.dk-more .ic svg{width:15px;height:15px}
+.dk-row:hover .dk-more{display:flex}
+.dk-more:hover{background:color-mix(in srgb,var(--fg) 10%,transparent)}
+.dk-none{padding:14px 10px;color:var(--mut);font:500 13px var(--lc-font)}
+.dk-foot{flex:none;display:flex;align-items:center;gap:6px}
+.dk-proj{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--dk-line);border-radius:16px;background:var(--bg);color:var(--fg);cursor:pointer;text-align:left}
+.dk-proj img{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:#fff}
+.dk-pt{display:flex;flex-direction:column;min-width:0;font:500 12px var(--lc-font);color:var(--mut)}
+.dk-pt b{font:600 14px var(--lc-font);color:var(--fg)}
+.dk-pt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-ib{width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;background:none;color:var(--fg);cursor:pointer;-webkit-app-region:no-drag}
+.dk-ib:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.dk-ib .ic,.dk-ib .ic svg{width:18px;height:18px}
+
+/* ---- чат по центру ---- */
+.dk-main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+html.desktop:root[data-theme] .dk-main>#top.liry-top{height:118px;padding:12px 14px 0 !important;-webkit-app-region:drag;pointer-events:auto}
+html.desktop:root[data-theme] .dk-main>#top.liry-top::before{pointer-events:none}
+#top .liry,#top .dk-tl,#top .dk-tr{-webkit-app-region:no-drag}
+.dk-tr{display:flex;gap:4px}
+html.desktop #app.dk.no-right .dk-tr{margin-right:136px}
+html.mac #app.dk.no-right .dk-tr{margin-right:0}
+html.mac #app.dk.no-side .dk-tl{margin-left:70px}
+html.desktop:root[data-theme] .dk-main>#main{flex:1;min-height:0;display:flex;position:static;padding:0 !important}
+html.desktop:root .dk-main .pane{display:none !important;position:static !important;transform:none !important;opacity:1 !important}
+html.desktop:root .dk-main .pane.show{display:flex !important;flex:1;flex-direction:column;min-width:0;min-height:0}
+html.desktop:root[data-theme] #msgs{padding:128px max(20px,calc((100% - 760px)/2)) 20px !important}
+html.desktop:root[data-theme] #composer{width:100%;max-width:800px;margin:0 auto;padding:0 20px 16px !important}
+html.desktop:root #pane-news.show{padding:118px max(20px,calc((100% - 640px)/2)) 0 !important;overflow-y:auto}
+html.desktop:root[data-theme] .dk-main>#banner{position:absolute;top:122px;left:50%;transform:translateX(-50%);z-index:7;width:min(520px,90%)}
+html.desktop:root #banner.hide{display:none}
+html.desktop .mic-btn{display:none !important}
+
+/* ---- правая колонка ---- */
+.dk-right{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--dk-soft);border-left:1px solid var(--dk-line)}
+.dk-tabs{display:flex;gap:2px;flex:none;margin:0 10px 8px;padding:3px;border-radius:14px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.dk-tabs button{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;height:30px;min-width:38px;padding:0 9px;border:0;border-radius:11px;background:none;color:var(--mut);font:600 12.5px var(--lc-font);cursor:pointer;white-space:nowrap;overflow:hidden}
+.dk-tabs button span:not(.ic){display:none}
+.dk-tabs button.on{flex:1;background:var(--bg);color:var(--fg);box-shadow:0 2px 8px color-mix(in srgb,#000 9%,transparent)}
+.dk-tabs button.on span:not(.ic){display:inline}
+.dk-tabs .ic,.dk-tabs .ic svg{width:15px;height:15px}
+.dk-rp{display:none;flex:1;min-height:0;flex-direction:column}
+.dk-rp.on{display:flex}
+.dk-rp-work{padding:0 12px 12px;gap:10px}
+html.desktop:root .dk-work{flex:1;min-height:0;overflow-y:auto;padding:4px 2px}
+.dk-right.flash .dk-rp-work{animation:dkflash .7s var(--lc-ease)}
+@keyframes dkflash{30%{background:color-mix(in srgb,var(--fg) 7%,transparent)}}
+.dk-term{flex:none;margin:0;max-height:34%;overflow:auto;padding:12px 14px;border-radius:16px;background:#111114;color:#d9d9e0;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.dk-term.run{box-shadow:0 0 0 1px color-mix(in srgb,var(--fg) 30%,transparent)}
+.dk-term[hidden]{display:none}
+html.desktop .dk-rp-work>.al-stop{flex:none;height:40px}
+html.desktop:root .dk-rp .pane,html.desktop:root .dk-rp .side-pane{display:flex !important;position:static !important;flex:1;flex-direction:column;min-height:0;width:auto !important;border:0 !important;transform:none !important;opacity:1 !important;background:transparent !important;padding-top:0 !important}
+
+/* ---- окна поверх: вместо выезжающих шторок — диалоги по центру ---- */
+html.desktop:root[data-theme] .sheet-root,html.desktop:root[data-theme] .sheet-wrap{align-items:center !important;justify-content:center !important}
+
+/* ---- палитра команд ---- */
+.dk-pal{position:fixed;inset:0;z-index:2000;display:flex;justify-content:center;align-items:flex-start;padding-top:12vh;background:rgba(10,10,14,.22)}
+.dk-pal>div{width:min(560px,92vw);border-radius:22px;background:var(--bg);border:1px solid var(--dk-line);box-shadow:0 24px 70px rgba(0,0,0,.28);overflow:hidden;animation:dkin .16s var(--lc-ease)}
+@keyframes dkin{from{opacity:0;transform:translateY(-8px) scale(.985)}}
+.dk-pal input{width:100%;box-sizing:border-box;height:54px;border:0;border-bottom:1px solid var(--dk-line);background:none;color:var(--fg);padding:0 18px;font:500 16px var(--lc-font);outline:none}
+.dk-pl{max-height:420px;overflow:auto;padding:6px}
+.dk-pl button{display:flex;align-items:center;gap:12px;width:100%;height:38px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--fg);font:500 14px var(--lc-font);cursor:pointer;text-align:left}
+.dk-pl button span:not(.ic){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-pl button .ic,.dk-pl button .ic svg{width:17px;height:17px;opacity:.7}
+.dk-pl button.on{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.dk-pl kbd{font:500 11.5px var(--lc-mono);color:var(--mut)}
+
+/* ---- перетаскивание ---- */
+.dk-drop{position:fixed;inset:10px;z-index:1900;display:none;align-items:center;justify-content:center;border:2px dashed color-mix(in srgb,var(--fg) 40%,transparent);border-radius:24px;background:color-mix(in srgb,var(--bg) 86%,transparent);pointer-events:none;font:600 18px var(--lc-font);color:var(--fg)}
+#app.dk.dropping>.dk-drop{display:flex}
+
+/* мышь: тонкие полосы прокрутки и отклик на наведение */
+html.desktop ::-webkit-scrollbar{width:10px;height:10px}
+html.desktop ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--fg) 16%,transparent);border:3px solid transparent;border-radius:999px;background-clip:padding-box}
+html.desktop ::-webkit-scrollbar-track{background:transparent}
+html.desktop button{cursor:pointer}
+html.desktop .al-head:hover,html.desktop .lcs-row:hover{background:color-mix(in srgb,var(--fg) 4%,transparent)}
+
+/* окна настроек, моделей, меню — диалоги по центру, а не телефонные шторки */
+html.desktop .sh-root{display:flex !important;align-items:center;justify-content:center}
+html.desktop:root[data-theme] .sh-root>.sheet:not(.drawer){position:relative !important;inset:auto !important;width:min(580px,92vw) !important;max-width:none !important;height:auto !important;max-height:min(760px,86vh) !important;margin:0 !important;border-radius:26px !important;box-shadow:0 24px 80px rgba(0,0,0,.28) !important;transform:translateY(10px) scale(.98) !important;opacity:0;transition:transform .2s var(--lc-ease),opacity .16s linear !important;overflow:hidden;display:flex;flex-direction:column}
+html.desktop:root[data-theme] .sh-root.on>.sheet:not(.drawer){transform:none !important;opacity:1}
+html.desktop:root[data-theme] .sh-root>.sheet:is(.full,.page){height:min(760px,86vh) !important}
+html.desktop:root[data-theme] .sheet:not(.drawer)>.sh-b{flex:1;min-height:0;overflow-y:auto;padding-top:14px !important;max-height:none !important}
+html.desktop:root[data-theme] .sheet:not(.drawer)>.sh-h{padding-top:14px !important}
+html.desktop .sheet :is(.sh-drag-handle,.sh-grab){display:none !important}
+html.desktop:root[data-theme] .dk-rp #pane-files,html.desktop:root[data-theme] .dk-rp .side-pane{padding:0 !important}
+html.desktop .dk-right .dk-term{border:1px solid color-mix(in srgb,#fff 12%,transparent)}
+html.desktop:root[data-theme] .sh-root.on>.sheet:not(.drawer){animation:dkin .18s var(--lc-ease) !important}
+/* телефонные клавиши терминала на компьютере не нужны; рамка фокуса — только при управлении с клавиатуры */
+html.desktop #keys{display:none !important}
+html.desktop button:focus:not(:focus-visible){outline:none}
+html.desktop button:focus-visible{outline:2px solid color-mix(in srgb,var(--fg) 45%,transparent);outline-offset:-2px}
+html.desktop:root[data-theme] .dk-main>#top.liry-top::before{bottom:-16px;background:linear-gradient(180deg,var(--bg) 0,var(--bg) 86%,transparent 100%)}

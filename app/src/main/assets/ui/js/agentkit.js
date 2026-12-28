@@ -382,9 +382,8 @@ let done = false;
 function run() {
   if (done) return;
   done = true;
-  writeSkills();
-  writeCli();
-  stubT2i();
+  // навыки написаны под Linux внутри телефона; на компьютер их не ставим
+  if (!O.desktopApp) { writeSkills(); writeCli(); stubT2i(); }
   try { if (O.updateReadmeForModel) O.updateReadmeForModel(); } catch (_) {}
 }
 // The runtime must be up so that the home exists.

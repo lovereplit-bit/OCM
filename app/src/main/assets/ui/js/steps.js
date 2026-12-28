@@ -90,19 +90,12 @@ function close(){
   if(!sheet)return;const s=sheet;sheet=null;clearInterval(s.timer);
   s.wrap.classList.add('out');setTimeout(()=>s.wrap.remove(),320);
 }
-function open(){
-  if(sheet){close();return}
-  const body=h('div',{class:'lc-dbody'}),list=h('div'),empty=h('div',{class:'al-empty'});
+// Список шагов: в телефонной шторке и в правой колонке на компьютере он один и тот же.
+function panel(body,onLeave,onBusy){
+  const list=h('div'),empty=h('div',{class:'al-empty'});
   const again=h('div',{class:'al-retry',hidden:true});
+  const stop=h('button',{class:'lc-btn al-stop',onclick:()=>{O.api('POST','/session/'+S.sid+'/abort',{}).catch(e=>O.toast(e.message));onLeave()}},tr('Stop','Остановить'));
   body.append(again,list,empty);
-  const stop=h('button',{class:'lc-btn al-stop',onclick:()=>{O.api('POST','/session/'+S.sid+'/abort',{}).catch(e=>O.toast(e.message));close()}},tr('Stop','Остановить'));
-  const x=h('button',{class:'lc-dx','aria-label':tr('Close','Закрыть'),onclick:close},O.icon('x'));
-  const box=h('div',{class:'lc-sheet lc-drop al',role:'dialog'},
-    h('div',{class:'lc-grab'}),
-    h('div',{class:'al-top'},h('b',null,tr('What Liry is doing','Что делает Лири')),x),
-    body,stop);
-  const wrap=h('div',{class:'lc-drop-root'},h('div',{class:'lc-scrim',onclick:close}),box);
-  const liry=face();box.querySelector('.al-top').prepend(liry.node);
   const rows=new Map(),openRows=new Set();
 
   function row(p){
@@ -133,18 +126,33 @@ function open(){
     if(retry&&again._k!==key){again._k=key;again.textContent='';
       const why=O.humanError(st.message);
       again.append(h('b',null,why.title),h('span',null,why.detail),h('small',null,tr('Attempt ','Попытка ')+st.attempt),
-        h('button',{class:'lc-btn',onclick:async()=>{try{await O.api('POST','/session/'+S.sid+'/abort',{})}catch(e){}close();O.openModels()}},tr('Another model','Другая модель')))}
+        h('button',{class:'lc-btn',onclick:async()=>{try{await O.api('POST','/session/'+S.sid+'/abort',{})}catch(e){}onLeave();O.openModels()}},tr('Another model','Другая модель')))}
     empty.hidden=!!all.length||retry;
     const none=busy?tr('Waiting for the first step…','Жду первый шаг…'):tr('Nothing yet','Пока ничего');
     if(empty.textContent!==none)empty.textContent=none;
     stop.hidden=!busy;
-    liry.set(busy);
+    onBusy(busy);
     if(atEnd&&busy&&!openRows.size)body.scrollTop=body.scrollHeight;
   }
-  sheet={wrap,render,timer:0};
+  return{render,stop};
+}
+O.stepsPanel=panel;
+function open(){
+  if(sheet){close();return}
+  const body=h('div',{class:'lc-dbody'});
+  const liry=face();
+  const p=panel(body,close,busy=>liry.set(busy));
+  const x=h('button',{class:'lc-dx','aria-label':tr('Close','Закрыть'),onclick:close},O.icon('x'));
+  const box=h('div',{class:'lc-sheet lc-drop al',role:'dialog'},
+    h('div',{class:'lc-grab'}),
+    h('div',{class:'al-top'},h('b',null,tr('What Liry is doing','Что делает Лири')),x),
+    body,p.stop);
+  const wrap=h('div',{class:'lc-drop-root'},h('div',{class:'lc-scrim',onclick:close}),box);
+  box.querySelector('.al-top').prepend(liry.node);
+  sheet={wrap,render:p.render,timer:0};
   document.body.appendChild(wrap);
-  render();
-  sheet.timer=setInterval(render,1000);
+  p.render();
+  sheet.timer=setInterval(p.render,1000);
   if(O.playSfx)O.playSfx('open');
 }
 O.liryOpenDetails=open;
