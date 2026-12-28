@@ -93,7 +93,8 @@ function close(){
 function open(){
   if(sheet){close();return}
   const body=h('div',{class:'lc-dbody'}),list=h('div'),empty=h('div',{class:'al-empty'});
-  body.append(list,empty);
+  const again=h('div',{class:'al-retry',hidden:true});
+  body.append(again,list,empty);
   const stop=h('button',{class:'lc-btn al-stop',onclick:()=>{O.api('POST','/session/'+S.sid+'/abort',{}).catch(e=>O.toast(e.message));close()}},tr('Stop','Остановить'));
   const x=h('button',{class:'lc-dx','aria-label':tr('Close','Закрыть'),onclick:close},O.icon('x'));
   const box=h('div',{class:'lc-sheet lc-drop al',role:'dialog'},
@@ -127,7 +128,13 @@ function open(){
       r.node.classList.toggle('open',isOpen);r.head.setAttribute('aria-expanded',String(isOpen));r.det.hidden=!isOpen;
       if(isOpen)fillBody(r.det,p);else{r.det.textContent='';r.det._sig=null}
     });
-    empty.hidden=!!all.length;
+    const st=S.status[S.sid],retry=!!st&&st.type==='retry',key=retry?st.attempt+'|'+(st.message||''):'';
+    again.hidden=!retry;
+    if(retry&&again._k!==key){again._k=key;again.textContent='';
+      const why=O.humanError(st.message);
+      again.append(h('b',null,why.title),h('span',null,why.detail),h('small',null,tr('Attempt ','Попытка ')+st.attempt),
+        h('button',{class:'lc-btn',onclick:async()=>{try{await O.api('POST','/session/'+S.sid+'/abort',{})}catch(e){}close();O.openModels()}},tr('Another model','Другая модель')))}
+    empty.hidden=!!all.length||retry;
     const none=busy?tr('Waiting for the first step…','Жду первый шаг…'):tr('Nothing yet','Пока ничего');
     if(empty.textContent!==none)empty.textContent=none;
     stop.hidden=!busy;

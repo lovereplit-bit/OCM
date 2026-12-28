@@ -1,5 +1,5 @@
 // Новогоднее оформление: снег на фоне, который постепенно наметает на кнопки, круг Лири, поле ввода и карточки.
-// Снег сам по себе не осыпается: только если повернуть телефон, нажать на него или (очень нескоро) подует ветер.
+// Снег сам по себе не осыпается: только если повернуть телефон, нажать на него, провести пальцем или (очень нескоро) подует ветер.
 (function(root){
 /* Чистая логика наклона (tests/unit.js): снег осыпается только при сильном наклоне,
    который держится непрерывно дольше 1,5 секунды. Краткий наклон и тряска не считаются. */
@@ -171,21 +171,44 @@ function frame(t){
     cx.globalAlpha=1;
   }
 }
-// нажали на снег — он осыпается именно в этом месте
-function tap(e){
-  if(!cv||(e.target.closest&&e.target.closest('.sh-root,.lc-drop-root,.mm,.plus-menu,#pop')))return;
-  const x=e.clientX,y=e.clientY;
+// нажали на снег или ведут по нему пальцем — он осыпается именно там, где палец
+const SKIP='.sh-root,.lc-drop-root,.mm,.plus-menu,#pop,.ocm-lightbox';
+function brush(x,y,R,vx){
+  let hit=false;
   for(const b of boxes){
     const k=Math.round((x-b.x0)/STEP);if(k<-2||k>b.p.n+1)continue;
     const c=Math.max(0,Math.min(b.p.n-1,k)),top=edge(b,b.x0+c*STEP);
-    if(y<top-b.p.h[c]-12||y>top+9||b.p.h[c]<1)continue;
-    const R=8;                                          // ±24 px вокруг пальца
+    if(y<top-b.p.h[c]-12||y>top+10||b.p.h[c]<1)continue;
     for(let i=Math.max(0,c-R);i<=Math.min(b.p.n-1,c+R);i++){
       const cut=b.p.h[i]*Math.min(1,1.35*(1-Math.abs(i-c)/(R+1)));
-      if(cut>1){const px=b.x0+i*STEP;puff(px,edge(b,px)-cut,(i-c)*7,-20);puff(px,edge(b,px)-cut*.4,(i-c)*5,0)}
+      if(cut>1){const px=b.x0+i*STEP;puff(px,edge(b,px)-cut,(i-c)*7+vx,-20);if(Math.random()<.5)puff(px,edge(b,px)-cut*.4,(i-c)*5+vx,0)}
       b.p.h[i]-=cut}
+    hit=true;
   }
+  return hit;
 }
+const fingers=new Map();                             // где палец был в прошлый раз
+const skips=t=>!!(t&&t.closest&&t.closest(SKIP));
+// путь между двумя событиями проходим мелкими шагами, чтобы быстрый взмах не оставлял дыр
+function stroke(id,x,y){
+  const a=fingers.get(id);fingers.set(id,{x,y});
+  if(!a){brush(x,y,8,0);return}
+  const n=Math.min(40,Math.ceil(Math.hypot(x-a.x,y-a.y)/7)),vx=Math.max(-90,Math.min(90,(x-a.x)*5));
+  for(let i=1;i<=n;i++)brush(a.x+(x-a.x)*i/n,a.y+(y-a.y)*i/n,6,vx);
+}
+// палец слушаем через touch-события: pointer-события обрываются, как только начинается прокрутка
+function touch(e){
+  if(!cv||skips(e.target))return;
+  for(const t of e.changedTouches)stroke(t.identifier,t.clientX,t.clientY);
+}
+function lift(e){for(const t of e.changedTouches)fingers.delete(t.identifier)}
+function mouse(e){
+  if(!cv||e.pointerType==='touch'||skips(e.target))return;
+  if(e.type==='pointerdown'){fingers.delete('m');stroke('m',e.clientX,e.clientY)}
+  else if(e.buttons&1)stroke('m',e.clientX,e.clientY);
+  else fingers.delete('m');
+}
+const EVENTS=[['touchstart',touch],['touchmove',touch],['touchend',lift],['touchcancel',lift],['pointerdown',mouse],['pointermove',mouse]];
 // повернули телефон сильно и надолго — снег слетает в ту сторону, куда повернули
 function motion(e){
   const g=e.accelerationIncludingGravity;if(!g||g.x==null||!cv)return;
@@ -200,13 +223,13 @@ function motion(e){
   }
   drift=Math.max(0,drift-.03);age=0;
 }
-function stop(){cancelAnimationFrame(raf);raf=0;if(cv){cv.remove();cv=null;cx=null}loose=[];window.removeEventListener('devicemotion',motion);window.removeEventListener('pointerdown',tap,true)}
+function stop(){cancelAnimationFrame(raf);raf=0;if(cv){cv.remove();cv=null;cx=null}loose=[];window.removeEventListener('devicemotion',motion);EVENTS.forEach(([n,f])=>window.removeEventListener(n,f,true));fingers.clear()}
 function start(){
   if(cv)return;
   cv=document.createElement('canvas');cv.id='winter';cv.setAttribute('aria-hidden','true');document.body.append(cv);
   cx=cv.getContext('2d');size();last=0;tilt={since:null,dir:0};
   window.addEventListener('devicemotion',motion,{passive:true});
-  window.addEventListener('pointerdown',tap,{capture:true,passive:true});
+  EVENTS.forEach(([n,f])=>window.addEventListener(n,f,{capture:true,passive:true}));
   raf=requestAnimationFrame(frame);
 }
 function sync(){if(wanted()&&!document.hidden&&!matchMedia('(prefers-reduced-data: reduce)').matches)start();else stop()}

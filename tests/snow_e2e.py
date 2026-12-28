@@ -100,7 +100,7 @@ try:
     pg.screenshot(path=SHOTS+'/%s_user_photo.png'%PHASE)
     pg.click('.msg.user .ig-user-card img'); pg.wait_for_timeout(500)
     chk('user photo tap opens preview', pg.locator('.ocm-lightbox').count()==1)
-    pg.evaluate("document.querySelector('.ocm-lightbox .ibtn')?.click()"); pg.wait_for_timeout(400)
+    pg.evaluate("document.querySelector('.ocm-lightbox .ocm-lb-x')?.click()"); pg.wait_for_timeout(400)
     # two photos: character then pose, order kept
     pg.set_input_files('#composer input[type=file]',[{'name':'hero.png','mimeType':'image/png','buffer':png1},{'name':'pose.png','mimeType':'image/png','buffer':png2}])
     pg.wait_for_timeout(500); pg.fill('#composer .cbox textarea','героиня в этой позе'); pg.click('#send'); pg.wait_for_timeout(900)
@@ -153,7 +153,17 @@ try:
     # photo preview
     pg.evaluate("src=>OCM.openImageLightbox(src,'Изображение','hero.png')",'data:image/png;base64,'+base64.b64encode(make_png(360,480,(90,90,98))).decode())
     pg.wait_for_timeout(600); pg.screenshot(path=SHOTS+'/%s_preview.png'%PHASE)
-    chk('preview has close/download/share', pg.locator('.ocm-lightbox .ibtn').count()>=3)
+    chk('preview has close/download/share', pg.locator('.ocm-lb-x').count()==1 and pg.locator('.ocm-lb-act').count()==2)
+    pg.click('.ocm-lb-x'); pg.wait_for_timeout(500)
+    pg.evaluate("OCM.winter.fill(1)"); pg.wait_for_timeout(300)
+    box=pg.locator('#composer .cbox').bounding_box(); before=pg.evaluate("OCM.winter.state().level")
+    cdp=ctx.new_cdp_session(pg)
+    T=lambda t,pts:cdp.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[{'x':x,'y':y} for x,y in pts]})
+    # ведём справа налево: взмах вправо безголовый Chrome принимает за «назад» по истории
+    T('touchStart',[(box['x']+box['width']-10,box['y']-6)])
+    for k in range(1,6): T('touchMove',[(box['x']+box['width']-10-k*(box['width']-20)/5,box['y']-6)])
+    T('touchEnd',[]); pg.wait_for_timeout(300)
+    chk('swiping a finger along the snow sheds it', pg.evaluate("OCM.winter.state().level")<before-.04)
     ctx.close(); b.close()
 finally:
     srv.terminate()

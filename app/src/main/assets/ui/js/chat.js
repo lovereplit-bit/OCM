@@ -1170,7 +1170,9 @@ function renderAtts(){
   updateSend()}
 
 // «Лири печатает»: маленькое сообщение с тремя прыгающими точками, пропадает, когда начинается текст
-const typingBubble=()=>h('span',{class:'typing',role:'status','aria-label':O.tr('Liry is typing','Лири печатает')},h('i'),h('i'),h('i'));
+// тихая строчка вместо пузыря: бегущий блик по слову, по нажатию открывается «Что делает Лири»
+const typingBubble=()=>h('button',{type:'button',class:'typing','aria-label':O.tr('Liry is working. Show details','Лири работает. Показать подробности'),
+  onclick:()=>O.liryOpenDetails&&O.liryOpenDetails()},h('span',{class:'ty-dots','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',{class:'ty-word',role:'status'},O.tr('Working','Работает')));
 let pending=null,pendingEl=null;
 function hidePending(){if(pendingEl){pendingEl.remove();pendingEl=null}}
 function showPending(){hidePending();pendingEl=h('div',{class:'status-line pending-line'},typingBubble());msgsEl.append(pendingEl);scrollEnd(true)}

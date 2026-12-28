@@ -31,3 +31,9 @@
 .stp-body .diff{max-height:260px;overflow:auto;border-radius:14px}
 .stp-md{max-height:300px;overflow:auto;padding:10px 14px;border-radius:14px;background:var(--lc-ch);font-size:13.5px;line-height:1.55;color:var(--lc-m);overscroll-behavior:contain}
 .stp-md > :first-child{margin-top:0}.stp-md > :last-child{margin-bottom:0}
+
+.al-retry{display:flex;flex-direction:column;gap:6px;padding:14px 16px;margin:0 0 10px;border-radius:22px;background:var(--fx-bubble,var(--lc-user))}
+.al-retry[hidden]{display:none}
+.al-retry span{color:var(--lc-m);font-size:13.5px;line-height:1.45}
+.al-retry small{color:var(--lc-m);font-size:12px}
+.al-retry .lc-btn{margin-top:4px}

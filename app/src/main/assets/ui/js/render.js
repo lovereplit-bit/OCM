@@ -50,7 +50,9 @@ O.openImageLightbox=(src,caption,filename,prompt)=>{
     else if(a.length)from={px:a[0].x,py:a[0].y,x,y,down:false};
     else from=null};
   stage.addEventListener('pointerdown',e=>{if(pts.size>1)return;try{stage.setPointerCapture(e.pointerId)}catch(_){}
-    if(!pts.size)moved=false;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});grab()});
+    if(!pts.size)moved=false;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});grab();
+    // второй тап не отпустили: одним пальцем тянем масштаб вниз/вверх вокруг этой точки
+    if(pts.size===1&&Date.now()-tapT<320){clearTimeout(tapAt);tapT=0;from.zoom=true;from.s=s}else if(pts.size>1){clearTimeout(tapAt);tapT=0}});
   stage.addEventListener('pointermove',e=>{
     if(!pts.has(e.pointerId)||!from)return;
     pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -63,6 +65,7 @@ O.openImageLightbox=(src,caption,filename,prompt)=>{
     const dx=e.clientX-from.px,dy=e.clientY-from.py;
     if(!moved&&Math.hypot(dx,dy)<8)return;
     moved=true;
+    if(from.zoom){zoomTo(from.s*Math.exp(dy/140),from.px,from.py);return}
     if(s>1.02){x=from.x+dx;y=from.y+dy;clamp();paint()}
     else if(from.down||dy>Math.abs(dx)){from.down=true;const d=Math.max(0,dy);lb.style.opacity=String(Math.max(.35,1-d/420));paint(false,d)}
   });
@@ -72,9 +75,8 @@ O.openImageLightbox=(src,caption,filename,prompt)=>{
     if(pts.size){grab();return}
     if(from&&from.down){if(e.type==='pointerup'&&e.clientY-from.py>110){close();return}reset()}
     else if(!moved&&e.type==='pointerup'){
-      const now=Date.now();
-      if(now-tapT<320){clearTimeout(tapAt);tapT=0;s>1.02?reset():zoomTo(2.6,e.clientX,e.clientY,true)}
-      else{tapT=now;tapAt=setTimeout(()=>lb.classList.toggle('bare'),320)}   // одиночный тап прячет кнопки
+      if(from&&from.zoom)s>1.02?reset():zoomTo(2.6,e.clientX,e.clientY,true);
+      else{tapT=Date.now();tapAt=setTimeout(()=>lb.classList.toggle('bare'),320)}   // одиночный тап прячет кнопки
     }else if(s<1.02)reset();
     from=null};
   stage.addEventListener('pointerup',up);
