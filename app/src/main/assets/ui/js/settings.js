@@ -170,7 +170,10 @@ function openAgents(){
         // a skill can be a folder with SKILL.md: open that file, no delete (built-in skills are rewritten at start)
         if(x.dir){
           const f=CFG+'/'+d+'/'+x.name+'/SKILL.md';
-          return O.listRow('doc',x.name,'Папка навыка',O.icon('chevR'),()=>editFile(f,x.name));
+          // встроенные навыки приложение пишет заново при запуске, удалять можно только свои
+          if((O.builtinSkills||[]).includes(x.name))return O.listRow('doc',x.name,'Встроенный навык',O.icon('chevR'),()=>editFile(f,x.name));
+          const rm=h('button',{class:'ibtn s',onclick:async e=>{e.stopPropagation();if(await O.confirm('Удалить навык '+x.name+'?','','Удалить',true)){O.native.fs('delete',CFG+'/'+d+'/'+x.name);draw();O.loadMeta()}}},O.icon('trash'));
+          return O.listRow('doc',x.name,'Навык',rm,()=>editFile(f,x.name));
         }
         const del=h('button',{class:'ibtn s',onclick:async e=>{e.stopPropagation();if(await O.confirm('Удалить '+x.name+'?','','Удалить',true)){O.native.fs('delete',CFG+'/'+d+'/'+x.name);draw();O.loadMeta()}}},O.icon('trash'));
         return O.listRow('doc',x.name,'',del,()=>editFile(CFG+'/'+d+'/'+x.name,x.name));

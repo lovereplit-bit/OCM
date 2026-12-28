@@ -434,7 +434,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setFlags(
             android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
@@ -465,7 +464,6 @@ class MainActivity : ComponentActivity() {
         }
         val root = FrameLayout(this).apply {
             setBackgroundColor(bg0)
-            keepScreenOn = true
         }
         rootView = root
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, ins ->
@@ -533,6 +531,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     return loader.shouldInterceptRequest(r.url)
+                }
+                override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean {
+                    // Система выгрузила движок страницы (обычно из-за памяти): пересоздаём экран вместо вылета.
+                    (v.parent as? android.view.ViewGroup)?.removeView(v)
+                    recreate()
+                    return true
                 }
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     if (!r.isForMainFrame) return false
@@ -827,11 +831,34 @@ class MainActivity : ComponentActivity() {
                 }
                 dest.parentFile?.mkdirs()
                 contentResolver.openInputStream(uri)!!.use { i -> dest.outputStream().use { i.copyTo(it) } }
-                emit("picked", JSONObject().put("ok", true).put("file", dest.name).put("kind", kind))
+                val shown = if (kind == "skill") installSkill(dest, raw) else dest.name
+                emit("picked", JSONObject().put("ok", true).put("file", shown).put("kind", kind))
             } catch (e: Exception) {
                 emit("picked", JSONObject().put("ok", false).put("error", e.message ?: "failed"))
             }
         }
+    }
+
+    // opencode находит навык только как skills/<имя>/SKILL.md с name и description в шапке:
+    // одиночный .md, положенный рядом, он молча не видел.
+    private fun installSkill(file: File, raw: String): String {
+        val text = file.readText().removePrefix("\uFEFF")
+        val head = if (text.startsWith("---")) text.indexOf("\n---", 3) else -1
+        val front = if (head > 0) text.substring(3, head) else ""
+        val body = if (head > 0) text.substring(head + 4).trimStart('\n', '\r') else text
+        fun field(k: String) = Regex("(?m)^$k:[ \\t]*(.+)$").find(front)?.groupValues?.get(1)?.trim()?.trim('"', '\'')
+        val base = raw.substringBeforeLast('.').let { if (it.equals("SKILL", true)) field("name") ?: "skill" else it }
+        val slug = base.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+            .ifEmpty { "skill-" + (System.currentTimeMillis() % 100000) }
+        val about = field("description")
+            ?: body.lineSequence().map { it.trim().trimStart('#', ' ') }.firstOrNull { it.isNotEmpty() }
+            ?: base
+        val extra = front.lines().filter { it.isNotBlank() && !it.startsWith("name:") && !it.startsWith("description:") }
+        val header = (listOf("name: $slug", "description: " + JSONObject.quote(about.take(300))) + extra).joinToString("\n")
+        val dir = File(file.parentFile, slug).apply { mkdirs() }
+        File(dir, "SKILL.md").writeText("---\n$header\n---\n\n$body")
+        if (file.isFile) file.delete()
+        return slug
     }
 
     // ---------- attach a file by real path (no base64 upload) ----------
@@ -1133,16 +1160,24 @@ class MainActivity : ComponentActivity() {
 
         if (baseDir.exists() && baseDir.isDirectory) {
 
-            // Copy web files
-            baseDir.walkTopDown().maxDepth(4).forEach { f ->
+            // Copy web files. Скрытые папки и node_modules не нужны, а общий объём ограничен,
+            // иначе предпросмотр файла из домашней папки копирует всё подряд и приложение зависает.
+            var copied = 0L
+            var count = 0
+            baseDir.walkTopDown()
+                .onEnter { d -> d == baseDir || (!d.name.startsWith(".") && d.name != "node_modules") }
+                .maxDepth(4).forEach { f ->
                 val rel = f.relativeTo(baseDir).path
                 if (rel.isNotEmpty()) {
                     val dest = File(previewDir, rel)
                     if (f.isDirectory) {
                         dest.mkdirs()
-                    } else if (f.isFile && f.length() < 12_000_000) {
+                    } else if (f.isFile && f.length() < 12_000_000 &&
+                        (f == actualTarget || (count < 1500 && copied + f.length() < 80_000_000))) {
                         dest.parentFile?.mkdirs()
                         f.copyTo(dest, true)
+                        copied += f.length()
+                        count++
                     }
                 }
             }
@@ -1157,10 +1192,11 @@ class MainActivity : ComponentActivity() {
             previewDir.listFiles()?.forEach { f ->
                 val isH = f.name.endsWith(".html") || f.name.endsWith(".htm")
                 val isImg = listOf("png", "jpg", "jpeg", "webp", "gif", "svg").any { f.name.endsWith(it, true) }
+                val label = android.text.TextUtils.htmlEncode(f.name)
                 fileListHtml.append("""
                     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #27272a;">
-                        <span style="font-family:monospace;color:#e4e4e7;">${f.name}</span>
-                        ${if (isH) "<a href=\"${f.name}\" style=\"color:#a1a1aa;text-decoration:none;font-weight:600;\">Открыть</a>" else if (isImg) "<a href=\"${f.name}\" style=\"color:#a1a1aa;text-decoration:none;\">Изображение</a>" else "<span style=\"color:#71717a;\">${f.length() / 1024} KB</span>"}
+                        <span style="font-family:monospace;color:#e4e4e7;">$label</span>
+                        ${if (isH) "<a href=\"$label\" style=\"color:#a1a1aa;text-decoration:none;font-weight:600;\">Открыть</a>" else if (isImg) "<a href=\"$label\" style=\"color:#a1a1aa;text-decoration:none;\">Изображение</a>" else "<span style=\"color:#71717a;\">${f.length() / 1024} KB</span>"}
                     </div>
                 """.trimIndent())
             }
@@ -1463,6 +1499,13 @@ class MainActivity : ComponentActivity() {
         // While the voice chat is open, Notifier drops event notifications and chimes entirely
         // (testSound included: JS also uses it as the quota chime, not only as a settings preview).
         @JavascriptInterface fun setVoiceChatActive(active: Boolean) { Notifier.setVoiceChatActive(this@MainActivity, active) }
+        // Экран не гаснет, только пока Лири занята или открыт голосовой чат.
+        @JavascriptInterface fun keepAwake(on: Boolean) {
+            ui.post {
+                val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                if (on) window.addFlags(flag) else window.clearFlags(flag)
+            }
+        }
         @JavascriptInterface fun testSound(kind: String) { Notifier.beep(kind) }
         @JavascriptInterface fun notify(kind: String, title: String, text: String) {
             runOnUiThread {

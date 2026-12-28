@@ -45,4 +45,12 @@ function poll(){
 }
 O.t2i={poll,pick};
 setInterval(poll,1500);
+// экран не гаснет, только пока есть работа: ответ, картинка или голосовой чат
+let awake=null;
+function wake(){
+  const on=Object.values(O.S.status||{}).some(s=>s&&s.type!=='idle')
+    ||!!O.voiceOpen||!!document.querySelector('.ig-card.ig-prep,.ig-card.ig-gen');
+  if(on!==awake){awake=on;O.native.keepAwake&&O.native.keepAwake(on)}
+}
+setInterval(wake,2000);
 })();

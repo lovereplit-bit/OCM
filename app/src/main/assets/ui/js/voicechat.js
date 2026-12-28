@@ -116,6 +116,7 @@ const engine = () => (useWeb ? web : native);
 
 // Native side suppresses notifications/sounds while the voice screen is up.
 function setNativeVoiceActive(v) {
+  O.voiceOpen = !!v;
   try { if (O.native && O.native.setVoiceChatActive) O.native.setVoiceChatActive(v) } catch (_) {}
 }
 

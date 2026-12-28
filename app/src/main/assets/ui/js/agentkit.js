@@ -377,6 +377,7 @@ function stubT2i() {
   }
 }
 
+O.builtinSkills = [...Object.keys(SKILLS), 'open-android-app', 'web-preview', 'command-timeout'];
 let done = false;
 function run() {
   if (done) return;

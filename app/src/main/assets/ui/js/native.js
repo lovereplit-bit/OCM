@@ -64,6 +64,7 @@ O.native={
   notify:(kind,title,text)=>{try{if(window.OC&&OC.notify)OC.notify(kind,title,text)}catch(_){}},
   // While the voice chat is open the native side drops done/action/quota notifications and chimes.
   setVoiceChatActive:active=>{try{if(window.OC&&OC.setVoiceChatActive)OC.setVoiceChatActive(Boolean(active))}catch(_){}},
+  keepAwake:on=>{try{if(window.OC&&OC.keepAwake)OC.keepAwake(Boolean(on))}catch(_){}},
   state:()=>j(OC.state())||{},
   isOnline:()=>{try{return window.OC&&OC.isOnline?Boolean(OC.isOnline()):navigator.onLine!==false}catch{return navigator.onLine!==false}},
   pickPath:()=>{try{if(window.OC&&OC.pickPath)OC.pickPath()}catch{}},

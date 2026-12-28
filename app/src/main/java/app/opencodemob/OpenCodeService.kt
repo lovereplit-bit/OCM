@@ -107,6 +107,7 @@ class OpenCodeService : Service() {
     }
 
     private val hidden = HashSet<String>()
+    private val helpers = HashSet<String>()   // дочерние сессии: их конец — ещё не конец задачи
     private val quotaRe = Regex("(?i)quota|usage.?limit|rate.?limit|limit\\s+reached|insufficient|exceeded|credit|\\b429\\b")
 
     private fun onEvent(json: String) {
@@ -122,8 +123,9 @@ class OpenCodeService : Service() {
         val info = props?.optJSONObject("info")
         if (info != null && info.optString("title").startsWith("OCM:")) hidden.add(info.optString("id"))
         if (props != null && props.optString("sessionID") in hidden) return
+        if (info != null && info.optString("parentID").isNotEmpty()) helpers.add(info.optString("id"))
         when {
-            type == "session.idle" -> {
+            type == "session.idle" && props?.optString("sessionID") !in helpers -> {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastIdle > 3000) { lastIdle = now; Notifier.event(this, Notifier.DONE, "Задача завершена", "Лири завершила работу.") }
             }
