@@ -36,4 +36,4 @@
 .al-retry[hidden]{display:none}
 .al-retry span{color:var(--lc-m);font-size:13.5px;line-height:1.45}
 .al-retry small{color:var(--lc-m);font-size:12px}
-.al-retry .lc-btn{margin-top:4px}
+.al-retry .lc-btn{flex:0 0 auto;height:44px;margin-top:6px;font-size:15px}
