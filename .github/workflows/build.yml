@@ -9,12 +9,19 @@ permissions:
   contents: write
 
 env:
-  VERSION_NAME: "2.5.2"
+  VERSION_NAME: "2.5.3"
   SHERPA_VERSION: "1.12.14"
-  RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
 jobs:
+  desktop:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/desktop.yml
+    secrets:
+      HUB_URL: ${{ secrets.HUB_URL }}
+
   build:
+    env:
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -36,7 +43,10 @@ jobs:
       - name: Hub tests
         run: node --test cloudflare/hub/test/pool.test.mjs cloudflare/hub/test/worker.test.mjs
       - name: UI unit checks
-        run: node tests/unit.js
+        run: |
+          node tests/unit.js
+          python3 tests/check-bridge.py
+          for script in app/src/main/assets/ui/js/*.js desktop/{src,ui}/*.js; do node --check "$script"; done
 
       - name: Android SDK (licenses + components)
         run: |
@@ -118,7 +128,11 @@ jobs:
           {
             echo "Liry Code $VERSION_NAME"
             echo
-            echo "Новый интерфейс, анимированная Лири, лента, голосовой чат и выбор моделей."
+            echo "Исправлено переключение чатов во время работы Лири и создание проектов."
+            echo "Windows x64 — установщик Setup или Portable без установки."
+            echo "Android 10+ ARM64 — файл APK."
+            echo
+            echo "На ПК добавлены быстрый поиск файлов (Ctrl+P), сохранение (Ctrl+S) и снег в настройках оформления."
           } > notes.md
 
       - name: Report failure details
@@ -135,29 +149,15 @@ jobs:
           path: gradle-build.log
           if-no-files-found: ignore
 
-      - name: Publish release (public releases repo)
-        if: github.ref == 'refs/heads/main' && env.RELEASES_TOKEN != ''
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-        run: |
-          TAG="build-${{ github.run_number }}"
-          if gh release view "$TAG" --repo lovereplit-bit/liry-code-releases > /dev/null 2>&1; then
-            gh release upload "$TAG" Liry-Code-*.apk --repo lovereplit-bit/liry-code-releases --clobber
-          else
-            gh release create "$TAG" Liry-Code-*.apk --repo lovereplit-bit/liry-code-releases \
-              --title "Liry Code ${{ env.VERSION_NAME }} (build ${{ github.run_number }})" \
-              --notes-file notes.md --latest
-          fi
-
-      - name: Publish release
+      - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Liry Code ${{ env.VERSION_NAME }} (build ${{ github.run_number }})
-          body_path: notes.md
-          files: Liry-Code-*.apk
-          make_latest: true
+          name: Liry-Code-Android
+          path: |
+            Liry-Code-*.apk
+            notes.md
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Publish pre-release (public releases repo)
         if: github.ref != 'refs/heads/main' && env.RELEASES_TOKEN != ''
@@ -183,3 +183,31 @@ jobs:
           files: Liry-Code-*.apk
           prerelease: true
           make_latest: false
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [build, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Liry-Code-*
+          merge-multiple: true
+      - name: Publish Android and Windows
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: lovereplit-bit/liry-code-releases
+        run: |
+          set -euo pipefail
+          tag="build-$GITHUB_RUN_NUMBER"
+          files=(Liry-Code-*.apk LiryCode-Setup-*.exe LiryCode-Portable-*.exe)
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" SHA256SUMS.txt --clobber
+          else
+            gh release create "$tag" "${files[@]}" SHA256SUMS.txt \
+              --title "Liry Code $VERSION_NAME (build $GITHUB_RUN_NUMBER)" --notes-file notes.md --latest
+          fi

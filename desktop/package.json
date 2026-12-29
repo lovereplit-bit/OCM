@@ -1,7 +1,7 @@
 {
   "name": "liry-code-desktop",
   "productName": "Liry Code",
-  "version": "0.1.0",
+  "version": "2.5.3",
   "description": "Liry Code for desktop: the same agent as on the phone, in a window made for a computer.",
   "author": "Liry Code",
   "license": "MIT",
@@ -9,6 +9,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
+    "test": "electron test/smoke.js",
     "dist": "electron-builder --publish never"
   },
   "dependencies": {
