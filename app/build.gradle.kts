@@ -5,7 +5,7 @@ plugins {
 
 val appVersionName = (findProperty("appVersionName") as String?) ?: "2.4.0"
 val appVersionCode = ((findProperty("appVersionCode") as String?) ?: "240").toInt()
-val ksPass = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() } ?: "opencodemob"
+val ksPass = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }
 
 android {
     namespace = "app.opencodemob"
