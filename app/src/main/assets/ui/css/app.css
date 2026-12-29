@@ -272,9 +272,6 @@ a:hover {
 .dot.warn { background: var(--warn)}
 .fi { width: 18px; height: 18px; flex: none; object-fit: contain; }
 
-/* ==========================================================================
-   BOOT / ONBOARDING / LINUX INSTALL / PROFILE SCREEN
-   ========================================================================== */
 #boot {
   position: fixed;
   inset: 0;
@@ -332,9 +329,6 @@ a:hover {
   transition: width .2s;
 }
 
-/* ==========================================================================
-   APP SHELL & TOP HUD (Screenshot 1: Minimalist, Hamburger left, Ghost right)
-   ========================================================================== */
 #app {
   position: fixed;
   inset: 0;
@@ -455,9 +449,6 @@ a:hover {
 }
 .pane.show { display: flex !important; }
 
-/* ==========================================================================
-   EMPTY STATE WATERMARK (Screenshot 1: Pixel-art opencode wordmark)
-   ========================================================================== */
 #msgs {
   flex: 1;
   overflow-y: auto;
@@ -500,9 +491,6 @@ a:hover {
   opacity: 1;
 }
 
-/* ==========================================================================
-   FLOATING COMPOSER CARD (Screenshot 1)
-   ========================================================================== */
 #composer {
   padding: 0 16px 6px;
   position: relative;
@@ -636,7 +624,6 @@ a:hover {
   vertical-align: middle;
 }
 
-/* Free / Paid / Custom model badges */
 .badge-model {
   display: inline-flex;
   align-items: center;
@@ -721,9 +708,6 @@ a:hover {
   pointer-events: none;
 }
 
-/* ==========================================================================
-   BOTTOM PILL BAR (Screenshot 1: Centered Chat and Memory on pills)
-   ========================================================================== */
 #bottom-bar {
   display: flex;
   align-items: center;
@@ -760,9 +744,6 @@ a:hover {
   height: 16px;
 }
 
-/* ==========================================================================
-   SELECT MODEL BOTTOM SHEET
-   ========================================================================== */
 .sh-drag-handle {
   width: 36px;
   height: 4px;
@@ -801,7 +782,6 @@ a:hover {
   pointer-events: none;
 }
 
-/* Grouped Rounded Cards */
 .group-card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -919,9 +899,6 @@ a:hover {
   gap: 4px;
 }
 
-/* ==========================================================================
-   SETTINGS HUD (Modern Grouped iOS Cards)
-   ========================================================================== */
 .settings-section-title {
   font-size: 12.5px;
   font-weight: 600;
@@ -1004,9 +981,6 @@ a:hover {
   -webkit-box-orient: vertical;
 }
 
-/* ==========================================================================
-   LEGACY / GENERAL LIST ROWS & CARDS
-   ========================================================================== */
 .li {
   display: flex;
   align-items: center;
@@ -1040,9 +1014,6 @@ a:hover {
   font-size: 12.5px;
 }
 
-/* ==========================================================================
-   HUD DOCK & QUESTIONS/PERMISSIONS (Scrollable, Modern iOS Card, Sticky Actions)
-   ========================================================================== */
 #dock {
   flex: 0 1 auto;
   max-height: min(78vh, 600px);
@@ -1104,7 +1075,6 @@ a:hover {
   color: var(--fg);
 }
 
-/* Scrollable Questions Body */
 .hud-dock-body {
   flex: 1 1 auto;
   overflow-y: auto;
@@ -1124,7 +1094,6 @@ a:hover {
   border-radius: 4px;
 }
 
-/* Question Section */
 .dock-q-section {
   display: flex;
   flex-direction: column;
@@ -1157,7 +1126,6 @@ a:hover {
   line-height: 1.4;
 }
 
-/* Modern Selectable Option Cards */
 .dock-opts-list {
   display: flex;
   flex-direction: column;
@@ -1244,7 +1212,6 @@ a:hover {
   line-height: 1.35;
 }
 
-/* Custom Answer Input */
 .dock-custom-inp {
   margin-top: 6px;
   background: var(--code);
@@ -1261,7 +1228,6 @@ a:hover {
   border-color: var(--acc);
 }
 
-/* Sticky Action Footer (Always Visible!) */
 .hud-dock-footer {
   display: flex;
   align-items: center;
@@ -1356,9 +1322,6 @@ a:hover {
   font-weight: 600;
 }
 
-/* ==========================================================================
-   SESSIONS DRAWER (Opened via Hamburger)
-   ========================================================================== */
 .drawer-header {
   display: flex;
   align-items: center;
@@ -1530,9 +1493,6 @@ a:hover {
   50% { transform: scale(1.25); opacity: 0.7; }
 }
 
-/* ==========================================================================
-   SHEETS & MODAL CONTAINERS
-   ========================================================================== */
 .sh-root {
   position: fixed;
   inset: 0;
@@ -1607,9 +1567,6 @@ a:hover {
   min-height: 0;
 }
 
-/* ==========================================================================
-   MESSAGES & STREAMING CHAT
-   ========================================================================== */
 .msg { margin: 0 0 18px; }
 .msg.user .m-body {
   background: var(--card);
@@ -1818,7 +1775,6 @@ a:hover {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
-/* Switches & Rows */
 .sw {
   position: relative;
   width: 44px;
@@ -1909,7 +1865,6 @@ a:hover {
   color: #ffffff;
 }
 
-/* File Tree & Editor */
 #tree { flex: 1; overflow: auto; padding: 6px 0; }
 .tn {
   display: flex;
@@ -1961,7 +1916,6 @@ a:hover {
   tab-size: 2;
 }
 
-/* Terminal & Panes */
 .pane-h {
   display: flex;
   align-items: center;
@@ -2013,7 +1967,6 @@ a:hover {
   border-top: 1px solid var(--line);
 }
 
-/* Diff View */
 .diff {
   font-family: "JetBrains Mono", monospace;
   font-size: 12.5px;
@@ -2029,7 +1982,6 @@ a:hover {
 .diff .h { color: var(--acc2); background: var(--bg3); }
 .diff .c { color: var(--mut); }
 
-/* Highlight.js Tokens */
 .hljs-comment, .hljs-quote { color: var(--mut); font-style: italic; }
 .hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in { color: var(--acc2); }
 .hljs-string, .hljs-regexp, .hljs-addition { color: var(--ok); }
@@ -2039,17 +1991,11 @@ a:hover {
 .hljs-deletion { color: var(--err); }
 .hljs-meta { color: var(--mut); }
 
-/* Wide screen adjustments */
 #app[data-mode=wide] .pane { display: none; }
 #app[data-mode=wide] #pane-files { display: flex !important; flex: none; width: 240px; border-right: 1px solid var(--line); }
 #app[data-mode=wide] #pane-chat { display: flex !important; }
 #app[data-mode=wide] #pane-side { display: flex !important; flex: none; width: min(44%, 480px); border-left: 1px solid var(--line); }
 
-/* ==========================================================================
-   Token Counter, Chat Diff Badge, In-App Web Preview, Widgets, Files Tree
-   ========================================================================== */
-
-/* ---- Top Bar Tokens Badge & Left Box ---- */
 .top-left-box {
   display: flex;
   align-items: center;
@@ -2058,7 +2004,7 @@ a:hover {
   z-index: 10;
 }
 .top-tokens-btn {
-  display: none; /* hidden on main hub by default; shown only when chat is active */
+  display: none;
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
@@ -2088,7 +2034,6 @@ a:hover {
   letter-spacing: 0.2px;
 }
 
-/* ---- Chat AI Message Diff Badge & Diff Line ---- */
 .msg-diff-line {
   display: inline-flex;
   align-items: center;
@@ -2151,7 +2096,6 @@ a:hover {
   flex: none;
 }
 
-/* ---- Web Project Preview Modal & Frame ---- */
 .web-preview-container {
   display: flex;
   flex-direction: column;
@@ -2240,7 +2184,6 @@ a:hover {
   margin: 8px auto;
 }
 
-/* ---- Interactive Widgets & HUD Cards ---- */
 .widgets-modal-wrap {
   display: flex;
   flex-direction: column;
@@ -2393,7 +2336,6 @@ a:hover {
 
 
 
-/* ---- Modern Files Tree & Search ---- */
 .files-search-wrap {
   display: flex;
   align-items: center;
@@ -2417,7 +2359,6 @@ a:hover {
   color: #52525b;
 }
 
-/* ---- Custom Directory Path Input & Preset Pills ---- */
 .files-path-bar {
   display: flex;
   align-items: center;
@@ -2498,7 +2439,6 @@ a:hover {
   transform: scale(1.1);
 }
 
-/* ---- Inline Action Buttons & Preview Chips in Chat ---- */
 .inline-preview-chip {
   display: inline-flex;
   align-items: center;
@@ -2547,7 +2487,6 @@ a:hover {
   overflow: hidden !important;
 }
 
-/* Community Jailbreaks Reaction / Vote Capsule */
 .jb-vote-capsule {
   display: inline-flex;
   align-items: center;
@@ -2621,12 +2560,10 @@ a:hover {
   flex: 0 0 auto;
 }
 
-/* ---- Custom API model row ---- */
 .model-row-custom {
   border-left: 3px solid var(--acc-border);
 }
 
-/* ---- Quota hero icon ---- */
 .quota-hero-icon {
   width: 48px;
   height: 48px;
@@ -2639,7 +2576,6 @@ a:hover {
   margin-bottom: 8px;
 }
 
-/* ---- Accent Swatch Picker ---- */
 .accent-swatches {
   display: flex;
   flex-wrap: wrap;
@@ -2671,7 +2607,6 @@ a:hover {
   text-transform: capitalize;
 }
 
-/* ---- T2I Photo Attachment Card & Fullscreen Grayscale Lightbox ---- */
 .ocm-media-card {
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -2764,7 +2699,7 @@ a:hover {
 .ocm-lb-ttl{flex:1;text-align:center;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ocm-lb-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin:0 10px;border-radius:28px;overflow:hidden;touch-action:none}
 .ocm-lb-img{max-width:100%;max-height:100%;object-fit:contain;border-radius:22px;user-select:none;-webkit-user-drag:none;pointer-events:none}
-.ocm-lightbox.zoomed .ocm-lb-img{border-radius:0}   /* приближенное фото скругляет само окно */
+.ocm-lightbox.zoomed .ocm-lb-img{border-radius:0}
 .ocm-lb-bottom{display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px;position:relative;z-index:1;transition:opacity .2s ease}
 .ocm-lb-prompt{display:flex;align-items:center;gap:10px;text-align:left;border:0;border-radius:18px;background:var(--lc-user);color:var(--lc-m);padding:11px 14px;font:inherit;font-size:12.5px;line-height:1.4}
 .ocm-lb-prompt span{flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -2784,11 +2719,6 @@ a:hover {
   color: var(--btn-pri-fg);
 }
 
-/* ==========================================================================
-   UI POLISH — flat, consistent surfaces (no glows, no heavy shadows)
-   ========================================================================== */
-
-/* Boot ASCII globe */
 .boot-globe {
   width: 248px;
   height: 248px;
@@ -2803,7 +2733,6 @@ a:hover {
 }
 @keyframes globeIn { to { opacity: 1; } }
 
-/* Softer, flatter surfaces */
 .cbox {
   border-radius: 18px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
@@ -2816,14 +2745,12 @@ a:hover {
 .settings-row-icon { border-radius: 8px; }
 .settings-section-title { margin: 16px 6px 6px; }
 
-/* Status dots: no bloom */
 .top-menu-btn.has-busy::after,
 .top-menu-btn.has-unread::after,
 .sess-dot.current,
 .sess-dot.unread { box-shadow: none; animation: none; }
 .dock-opt-row.on { box-shadow: none; }
 
-/* Sessions: flat list instead of floating cards */
 .sess-row {
   background: transparent;
   border: 0;
@@ -2837,7 +2764,6 @@ a:hover {
 .sess-row:last-child { border-bottom: 0; }
 .sess-pill { font-weight: 500; }
 
-/* Files header: one quiet surface */
 .files-search-wrap,
 .files-path-bar {
   background: var(--bg2);
@@ -2861,7 +2787,6 @@ a:hover {
 .files-preset-chip.on { background: var(--bg3); border-color: var(--line2); color: var(--fg); }
 .file-row-modern:hover { background: var(--card-hover); }
 
-/* Terminal: readable command log */
 #agentlog { padding: 10px 14px 16px; font-size: 12px; line-height: 1.55; }
 #agentlog .cmd {
   color: var(--fg);
@@ -2892,7 +2817,6 @@ a:hover {
 #keys button { padding: 5px 10px; border-radius: 7px; background: transparent; }
 #keys button.on { background: var(--fg); color: var(--bg); }
 
-/* Attachments */
 .atts { gap: 6px; padding: 0 2px 8px; }
 .chip {
   max-width: 100%;
@@ -2903,7 +2827,6 @@ a:hover {
 }
 .path-chip span { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; }
 
-/* Stuck-agent banner */
 .stuck-banner {
   display: flex;
   align-items: center;
@@ -2919,7 +2842,6 @@ a:hover {
 .stuck-banner .grow b { display: block; font-size: 13px; }
 .stuck-banner .grow span { display: block; margin-top: 1px; }
 
-/* Diff sheet */
 .diff-file-head {
   display: flex;
   align-items: center;
@@ -2930,7 +2852,6 @@ a:hover {
 .diff-file-head b { font-size: 13px; font-weight: 600; }
 .diff-file-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Settings search */
 .settings-search {
   display: flex;
   align-items: center;

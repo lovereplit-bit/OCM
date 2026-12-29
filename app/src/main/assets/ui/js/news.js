@@ -1,13 +1,9 @@
-// Лента новостей: карточки постов. Читают все, публикует, правит и удаляет только администратор.
-// Посты лежат на сервере Liry (cloudflare/hub); без адреса сервера лента работает локально на телефоне.
 (function(){
 const O=window.OCM,h=O.h;
 let listEl=null,headEl=null,plusBtn=null,emptyShown=false;
 
-// Админ — только тот, чей ключ принял сервер. Старый флаг без ключа больше не считается.
 O.isAdmin=()=>!!O.store.get('admin',false)&&!!O.store.get('adminKeyOk',false);
 
-// Профиль пользователя: ник и аватар задаёт админка, по умолчанию — гость.
 O.profile=()=>{
   const p=O.store.get('profile',null)||{};
   const st=(O.native&&O.native.state)?O.native.state():{};
@@ -18,12 +14,10 @@ O.profile=()=>{
   };
 };
 
-// Ник, который человек назвал при входе: им Лири обращается и он виден в интерфейсе.
 O.cleanNick=v=>String(v||'').replace(/[^\p{L}\p{N} _.\-]/gu,'').replace(/\s+/g,' ').trim().slice(0,24);
 O.nick=()=>O.cleanNick((O.store.get('profile',null)||{}).name);
 O.setNick=v=>{const n=O.cleanNick(v);if(!n)return'';const p=O.store.get('profile',null)||{};p.name=n;O.store.set('profile',p);O.store.set('nickAsked',true);O.bus&&O.bus.emit('profile');return n};
 
-// Сжатие картинки с телефона до разумных размеров (dataURI jpeg).
 O.compressImage=(file,maxSide,quality)=>new Promise((res,rej)=>{
   try{
     const fr=new FileReader();
@@ -47,13 +41,8 @@ O.compressImage=(file,maxSide,quality)=>new Promise((res,rej)=>{
 
 const NEWS_KEY='news';
 const MAX_POSTS=50;
-const MAX_BYTES=3.6*1024*1024; // держимся под лимитом localStorage
-// Адрес воркера Cloudflare. Прописывается один раз после развёртывания (см. cloudflare/README), админ может переопределить в настройках.
+const MAX_BYTES=3.6*1024*1024;
 const DEFAULT_URL=window.LIRY_HUB||'';
-// Адрес хаба вводят руками: без схемы fetch уходит относительным путём в само приложение (404),
-// а хвост /v1 (адрес провайдера) или /news даёт PUT /v1/news/<id> — хаб отвечает 404.
-// Нормализуем при чтении, чтобы чинился и уже сохранённый адрес; cfg() — общий источник
-// для ленты и gateway («Общий API» берёт тот же news_cfg.url).
 const normUrl=u=>{u=String(u||'').trim().replace(/\/+$/,'');if(u&&!/^https?:\/\//i.test(u))u='https://'+u;return u.replace(/\/(v1\/news|news|v1)$/i,'')};
 const cfg=()=>{const c=Object.assign({url:'',token:''},O.store.get('news_cfg',{}));c.url=normUrl(c.url);return c};
 const base=()=>cfg().url||normUrl(DEFAULT_URL);
@@ -65,7 +54,6 @@ function save(list){
   while(out.length&&JSON.stringify(out).length>MAX_BYTES)out.pop();
   O.store.set(NEWS_KEY,out);
 }
-// ---- облако ----
 let lastPull=0,pulling=false;
 async function pull(){
   const b=base();if(!b||pulling)return;
@@ -78,7 +66,7 @@ async function pull(){
 function pullSoon(force){if(force||Date.now()-lastPull>45000)pull()}
 async function remote(method,id,body){
   const b=base(),c=cfg();
-  if(!b)return true;                                  // без облака — только локально
+  if(!b)return true;
   if(!c.token){O.toast(O.tr('Add the admin token in Settings → Admin','Добавьте токен администратора в Настройки → Админ'),2600);return false}
   try{
     const r=await fetch(b+'/news/'+encodeURIComponent(id),{method,headers:Object.assign({'Authorization':'Bearer '+c.token},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});
@@ -106,7 +94,6 @@ function postCard(p){
     h('b',null,(p.author&&p.author.name)||'Liry'),
     h('span',{class:'news-when'},'· '+when(p.ts)+(p.edited?O.tr(' · edited',' · изм.'):'')));
   if(O.isAdmin()){
-    // Только администратор видит «⋯» с правкой и удалением.
     const more=h('button',{class:'news-more','aria-label':O.tr('Actions','Действия')},O.icon('dots'));
     more.onclick=e=>{e.stopPropagation();toggleMenu(card,more,p)};
     meta.append(more);
@@ -150,7 +137,6 @@ function render(){
   listEl.append(fr);
 }
 
-// Форма поста: новый пост или правка существующего (admin only)
 function openComposer(edit){
   if(!O.isAdmin())return;
   let img=edit?edit.img||'':null;
@@ -195,7 +181,6 @@ O.newsInit=pane=>{
   listEl=h('div',{class:'news-list'});
   pane.append(headEl,listEl);
   render();pullSoon(true);
-  // Плюсик и «⋯» видны только администратору; обновляем при открытии вкладки.
   const sync=()=>{plusBtn.style.display=O.isAdmin()?'inline-grid':'none'};
   sync();
   const mo=new MutationObserver(()=>{sync();if(pane.classList.contains('show')){render();pullSoon()}});

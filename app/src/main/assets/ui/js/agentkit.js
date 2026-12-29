@@ -1,5 +1,3 @@
-// Agent kit: image rules, the liry-image command, and a set of skills written into the Linux home on every start.
-// The app text of AGENTS.md is produced by settings.js, so it is corrected on its way to disk.
 (function () {
 const O = window.OCM;
 const MARK = 'OCM-AGENTKIT-5';
@@ -280,7 +278,6 @@ function writeSkills() {
   }
 }
 
-// Команда для текстовых моделей: заявка уходит приложению (js/t2i.js), картинка возвращается файлом.
 const CLI = `#!/usr/bin/env python3
 # ocm-liry-image
 import base64, json, os, sys, time, uuid, urllib.request
@@ -356,7 +353,6 @@ def main():
 
 main()
 `;
-// Старая команда t2i сама ходила в API: теперь она только отсылает к новой.
 const STUB = `#!/usr/bin/env python3
 # ocm-t2i-stub
 import sys
@@ -382,11 +378,9 @@ let done = false;
 function run() {
   if (done) return;
   done = true;
-  // навыки написаны под Linux внутри телефона; на компьютер их не ставим
   if (!O.desktopApp) { writeSkills(); writeCli(); stubT2i(); }
   try { if (O.updateReadmeForModel) O.updateReadmeForModel(); } catch (_) {}
 }
-// The runtime must be up so that the home exists.
 if (O.on) O.on('ready', run);
 setTimeout(() => { if (O.S && O.S.up) run(); }, 4000);
 const iv = setInterval(() => { if (O.S && O.S.up) { clearInterval(iv); run(); } }, 2000);

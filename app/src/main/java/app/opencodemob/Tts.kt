@@ -43,42 +43,16 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Irina runs locally by default. Edge is opt-in. The system engine is used
- * only when explicitly selected, never as an implicit language/voice change.
- *
- * Latency is the whole point of Piper, so text arrives sentence by sentence while the model
- * is still writing the answer. Two threads form a pipeline: one synthesizes sentence N+1
- * while the other plays sentence N. The voice (about 60 MB) is downloaded once, on first
- * use of the voice chat, verified on disk, and probe-synthesized after loading: a voice
- * that loads but produces silence is treated as broken, not as ready.
- *
- * While the voice speaks, a light voice-activity detector listens through the echo-cancelled
- * microphone path, so the user can simply start talking to interrupt (barge-in). The
- * thresholds are deliberately conservative: the voice's own echo from the loudspeaker must
- * not cut the answer off, which also looked exactly like "the AI never speaks".
- *
- * Events sent to the UI:
- *   tts_status {state: downloading|loading|ready|error, pct?, message?, engine: edge|piper|system, voice?}
- *   tts_state  {state: speaking|idle}      idle = nothing queued and nothing playing
- *   tts_chunk  {id}                        a queued sentence has just started playing
- *   tts_level  {level: 0..1}               loudness of what is playing, drives the orb
- *   tts_barge  {}                          the user started talking over the voice; playback is already stopped
- */
 object Tts {
     private const val TAG = "OCM-TTS"
 
-    // Offline fallback voices in order of preference (female first, to match Светлана);
-    // the first one that can be downloaded wins. An already-downloaded voice stays in use.
     private val VOICES = listOf("vits-piper-ru_RU-irina-medium")
     private fun url(m: String) = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$m.tar.bz2"
 
     private class Job(val gen: Int, val id: Int, val text: String, val speed: Float, val counter: AtomicInteger)
-    // Pcm keeps the source text so a playback failure can still speak the sentence via the fallback.
     private class Pcm(val gen: Int, val id: Int, val text: String, val speed: Float, val samples: ShortArray, val rate: Int, val counter: AtomicInteger, val fromEdge: Boolean = false)
 
     @Volatile private var tts: OfflineTts? = null
-    /** Piper failed (prepare/generate/play): route everything to the system voice until delete()/restart. */
     @Volatile private var piperUnavailable = false
     @Volatile private var busy = false
     @Volatile private var gen = 0
@@ -91,7 +65,7 @@ object Tts {
     private var started = false
     private var track: AudioTrack? = null
     private var trackRate = 0
-    private var trackWrittenFrames = 0L // frames ever written to the current track (drain check)
+    private var trackWrittenFrames = 0L
     @Volatile private var speaking = false
     @Volatile private var playBusy = false
     @Volatile private var outLevel = 0.0
@@ -104,8 +78,6 @@ object Tts {
         if (engine != null) o.put("engine", engine)
         emit("tts_status", o)
     }
-    // Edge (Светлана) availability: after a failure it is skipped for a cooldown so
-    // every following sentence does not wait out a network timeout before falling back.
     @Volatile private var edgeDownUntil = 0L
     @Volatile private var selected = "irina"
     @Volatile private var systemFemale = false
@@ -141,7 +113,6 @@ object Tts {
         return if (v.isEmpty()) null else File(root(c), v)
     }
 
-    /** What is missing/broken in a voice directory; empty list means the voice looks usable. */
     private fun voiceProblems(d: File): List<String> {
         val problems = mutableListOf<String>()
         if (!d.isDirectory) return listOf("нет папки ${d.name}")
@@ -176,13 +147,6 @@ object Tts {
         .put("piperFailed", piperUnavailable)
         .put("edgeDown", !edgeAvailable())
 
-    /**
-     * Светлана (Edge) needs no preparation, so the voice chat is ready at once;
-     * the offline Piper fallback is downloaded/loaded quietly in the background
-     * (no downloading/loading status while Edge is up — the UI must not show a
-     * 60 MB progress bar for a voice that is only insurance). Piper status is
-     * announced only if Edge is actually down when Piper becomes ready/fails.
-     */
     fun prepare(c: Context, emitter: (String, JSONObject) -> Unit) {
         emitFn = emitter
         appCtx = c.applicationContext
@@ -193,13 +157,10 @@ object Tts {
             }
             return
         }
-        // Прогрев: тихо синтезируем короткое слово, чтобы DNS/TLS/токен были
-        // готовы до первой настоящей фразы — первый ответ звучит быстрее.
         if (edgeAvailable()) Thread({
             try { EdgeTts.synthesize("Да", 1.0f, 6_000); Log.i(TAG, "warmup: Edge ping ok") }
             catch (e: Throwable) {
                 Log.w(TAG, "warmup: Edge ping failed (${e.message ?: e})")
-                // No network right now: do not make the first real sentence wait out a timeout.
                 edgeDownUntil = maxOf(edgeDownUntil, System.currentTimeMillis() + 8_000)
             }
         }, "tts-warmup").start()
@@ -214,8 +175,6 @@ object Tts {
         busy = true
         Thread({
             try {
-                // Миграция: старая установка могла скачать мужской голос
-                // (dmitri/ruslan). Стираем и качаем женский — тембр не «прыгает».
                 val vname = try { voiceFile(c).takeIf { it.exists() }?.readText()?.trim() ?: "" } catch (_: Throwable) { "" }
                 if (vname.contains("dmitri") || vname.contains("ruslan")) {
                     Log.i(TAG, "prepare: male voice '$vname' found, replacing with the female one")
@@ -281,7 +240,7 @@ object Tts {
                     while (true) {
                         val e = tar.nextTarEntry ?: break
                         val dest = File(root, e.name)
-                        if (!dest.canonicalPath.startsWith(rootCanon)) continue // path traversal guard
+                        if (!dest.canonicalPath.startsWith(rootCanon)) continue
                         if (e.isDirectory) { dest.mkdirs(); continue }
                         dest.parentFile?.mkdirs()
                         dest.outputStream().use { tar.copyTo(it) }
@@ -290,10 +249,6 @@ object Tts {
                 part.delete()
                 val dir = normalizeVoiceDir(root, name)
                     ?: error("в архиве нет папки $name с файлами голоса")
-                // Verify the extraction before accepting the voice (voice.txt is written only
-                // after this passes; on failure the whole folder is deleted below). Previously
-                // a broken extraction was marked good, loaded "successfully" and then
-                // synthesized silence forever.
                 File(dir, ".ok").writeText("ok")
                 val problems = voiceProblems(dir)
                 if (problems.isNotEmpty()) error("после распаковки не хватает: ${problems.joinToString(", ")}")
@@ -311,11 +266,6 @@ object Tts {
         error(lastErr)
     }
 
-    /**
-     * The sherpa archives contain a top folder named like the model, but do not bet the whole
-     * feature on that layout: accept a differently named single folder with tokens.txt, or
-     * voice files extracted straight into the tts root, and normalize both to root/<name>.
-     */
     private fun normalizeVoiceDir(root: File, name: String): File? {
         val dir = File(root, name)
         if (dir.isDirectory) return dir
@@ -340,7 +290,6 @@ object Tts {
 
     private fun load(c: Context) {
         val d = voiceDir(c) ?: error("Голос не скачан")
-        // Largest .onnx wins: a stray small graph must not shadow the actual voice model.
         val onnx = d.listFiles { f -> f.name.endsWith(".onnx") }?.maxByOrNull { it.length() }
             ?: error("Файл модели голоса не найден")
         Log.i(TAG, "load: ${d.name}, model=${onnx.name} (${onnx.length()} bytes)")
@@ -353,9 +302,6 @@ object Tts {
         val model = OfflineTtsModelConfig(vits = vits, numThreads = threads, debug = false, provider = "cpu")
         val cfg = OfflineTtsConfig(model = model, maxNumSentences = 1)
         val engine = OfflineTts(config = cfg)
-        // Probe: the native constructor can succeed on a broken voice and generate() then
-        // returns empty/silent samples. That must be a prepare failure (=> system fallback),
-        // not a "ready" voice that never makes a sound.
         try {
             val t0 = System.currentTimeMillis()
             val a = engine.generate(text = "Привет, я готов говорить.", sid = 0, speed = 1.0f)
@@ -381,12 +327,8 @@ object Tts {
             while (true) {
                 val j = genQ.take()
                 if (j.gen != gen) { finish(j.counter); continue }
-                // Keep the whole answer on one engine while the system voice still
-                // has queued sentences: switching mid-queue would overlap/reorder.
                 if (selected == "system" || synchronized(sysLock) { sysJobs.isNotEmpty() }) { fallbackSpeak(j); continue }
 
-                // 1) Светлана (Edge). On any failure the sentence has not played yet,
-                //    so it falls through to Piper/system below with no repeat.
                 if (edgeAvailable()) {
                     try {
                         val t0 = System.currentTimeMillis()
@@ -402,16 +344,12 @@ object Tts {
                     } catch (e: Throwable) {
                         if (j.gen != gen) { finish(j.counter); continue }
                         edgeFailed(e)
-                        // fall through: same sentence via Piper/system
                     }
                 }
 
-                // 2) Offline Piper.
                 if (piperUnavailable) { waitPlayDrained(j.gen); fallbackSpeak(j); continue }
                 var engine = tts
                 if (engine == null && busy) {
-                    // Piper (female) is still loading: give it a few seconds rather than switching
-                    // to the system voice, which on many phones is a different, male-sounding voice.
                     var waited = 0
                     while (tts == null && busy && waited < 25_000 && j.gen == gen) { Thread.sleep(150); waited += 150 }
                     if (j.gen != gen) { finish(j.counter); continue }
@@ -419,7 +357,6 @@ object Tts {
                     if (engine == null && piperUnavailable) { waitPlayDrained(j.gen); fallbackSpeak(j); continue }
                 }
                 if (engine == null) {
-                    // Piper never prepared: system voice for this sentence instead of silence.
                     Log.w(TAG, "generate: Piper not ready yet, sentence -> system voice")
                     waitPlayDrained(j.gen)
                     fallbackSpeak(j)
@@ -449,12 +386,7 @@ object Tts {
             while (true) {
                 val p = playQ.take()
                 if (p.gen != gen) { finish(p.counter); continue }
-                // Piper failed while this was being synthesized: keep the whole answer on the
-                // system voice instead of overlapping the two engines. Edge PCM is exempt:
-                // it is already synthesized and plays fine regardless of Piper.
                 if (piperUnavailable && !p.fromEdge) { fallbackSpeak(Job(p.gen, p.id, p.text, p.speed, p.counter)); continue }
-                // A fallback sentence may still be speaking on the system voice; do not
-                // talk over it (engine switch mid-answer).
                 while (p.gen == gen && sysActive > 0) Thread.sleep(30)
                 if (p.gen != gen) { finish(p.counter); continue }
                 playBusy = true
@@ -465,8 +397,6 @@ object Tts {
                 when {
                     played -> finish(p.counter)
                     p.gen != gen -> finish(p.counter)
-                    // Nothing (audible) came out: say the same sentence with the system voice.
-                    // An Edge playback failure also puts Edge on cooldown.
                     else -> {
                         if (p.fromEdge) edgeFailed(Exception("не удалось воспроизвести звук Светланы"))
                         failPiper("не удалось воспроизвести звук", Job(p.gen, p.id, p.text, p.speed, p.counter))
@@ -476,19 +406,12 @@ object Tts {
         }, "tts-play").apply { isDaemon = true }.start()
     }
 
-    /** Edge just failed: skip it for a cooldown and announce the honest fallback engine. */
     private fun edgeFailed(e: Throwable) {
         edgeDownUntil = System.currentTimeMillis() + 10_000
         Log.e(TAG, "Edge (Светлана) failed (${e.message ?: e}); cooldown 10s, falling back", e)
         if (tts != null) statusReadyPiper("Светлана недоступна (нет сети?), работает офлайн-голос")
-        // With no Piper, fallbackSpeak announces the system voice itself.
     }
 
-    /**
-     * Before handing a sentence to the system voice, let already-queued Edge/Piper
-     * audio finish, so the two engines never talk over each other at a switch.
-     * Bounded: a stuck play thread must not hang the pipeline forever.
-     */
     private fun waitPlayDrained(forGen: Int, ignoreQueued: Boolean = false) {
         val deadline = System.currentTimeMillis() + 30_000
         while (forGen == gen && System.currentTimeMillis() < deadline &&
@@ -497,19 +420,9 @@ object Tts {
         }
     }
 
-    /**
-     * Piper just proved unusable mid-answer. Mark it unavailable so later sentences go
-     * straight to the system voice, speak [job] there, and move already-synthesized queued
-     * sentences after it in order instead of letting two engines talk over each other.
-     * The job's counter is finished by the system utterance, not here.
-     */
     private fun failPiper(reason: String, job: Job) {
         Log.e(TAG, "Piper failed ($reason); switching to system voice")
         piperUnavailable = true
-        // Edge PCM already queued is playable as-is; only Piper PCM is rerouted.
-        // Keep FIFO order: drain the queue, send Piper sentences to the system
-        // voice in order, and put Edge sentences back (the play thread waits out
-        // the system voice before playing them, so nothing overlaps).
         val queued = mutableListOf<Pcm>()
         while (true) { queued.add(playQ.poll() ?: break) }
         val edgeQueued = queued.filter { it.fromEdge && it.gen == gen }
@@ -524,7 +437,6 @@ object Tts {
         }
     }
 
-    /** One job fewer in flight; when the current batch is fully played the UI learns we are idle. */
     private fun finish(c: AtomicInteger) {
         val left = c.decrementAndGet()
         if (left <= 0 && c === counter) {
@@ -535,8 +447,6 @@ object Tts {
         }
     }
 
-    // ---- audio focus -----------------------------------------------------------------------------
-
     private var focusReq: AudioFocusRequest? = null
     @Volatile private var focusHeld = false
 
@@ -545,8 +455,6 @@ object Tts {
         val c = appCtx ?: return
         try {
             val am = c.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-            // Re-requesting after a transient loss: abandon the old request first so focus
-            // requests do not stack up with stale listeners.
             focusReq?.let { try { am.abandonAudioFocusRequest(it) } catch (_: Throwable) {} }
             focusReq = null
             val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -588,8 +496,6 @@ object Tts {
         } catch (_: Throwable) {}
     }
 
-    // ---- Piper playback ----------------------------------------------------------------------------
-
     private fun ensureTrack(rate: Int): AudioTrack {
         val cur = track
         if (cur != null && trackRate == rate && cur.state == AudioTrack.STATE_INITIALIZED) return cur
@@ -610,11 +516,9 @@ object Tts {
                 AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
             )
-            .setBufferSizeInBytes(maxOf(min, rate / 2)) // about 0.25 s: keeps "stop" instant
+            .setBufferSizeInBytes(maxOf(min, rate / 2))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
-        // A track that failed to initialize used to be cached and reused forever: every
-        // write() errored and the voice stayed silent until the process died.
         if (t.state != AudioTrack.STATE_INITIALIZED) {
             val state = t.state
             try { t.release() } catch (_: Throwable) {}
@@ -626,19 +530,18 @@ object Tts {
         return t
     }
 
-    /** Returns false only when nothing audible was written, so the caller can fall back. */
     private fun play(p: Pcm): Boolean {
-        if (p.gen != gen) return true // stopped before playback even started
+        if (p.gen != gen) return true
         val t = ensureTrack(p.rate)
         requestFocus()
         t.play()
         if (t.playState != AudioTrack.PLAYSTATE_PLAYING) Log.w(TAG, "play: playState=${t.playState} after play()")
         if (!speaking) { speaking = true; emit("tts_state", JSONObject().put("state", "speaking")); startBarge() }
-        val step = p.rate / 14 // ~70 ms per slice, also the cadence of level events
+        val step = p.rate / 14
         var i = 0
         var chunkSent = false
         while (i < p.samples.size) {
-            if (p.gen != gen) return true // stopped on purpose; not a failure
+            if (p.gen != gen) return true
             val n = minOf(step, p.samples.size - i)
             var sum = 0.0
             for (k in i until i + n) { val v = p.samples[k].toDouble(); sum += v * v }
@@ -650,19 +553,12 @@ object Tts {
                 Log.e(TAG, "play: write returned $w at $i/${p.samples.size} (state=${t.state}, playState=${t.playState})")
                 outLevel = 0.0
                 emit("tts_level", JSONObject().put("level", 0.0))
-                // Partially heard sentence: repeating it whole would be worse than moving on.
                 return i > 0
             }
             i += w
             trackWrittenFrames += w
-            // Announce the chunk only once audio is actually flowing, so a sentence that
-            // falls back to the system voice is not reported as started twice.
             if (!chunkSent) { chunkSent = true; emit("tts_chunk", JSONObject().put("id", p.id)) }
         }
-        // Let the tail drain so "idle" really means silence. playbackHeadPosition is cumulative
-        // for the track's lifetime, so compare it with the cumulative frames written, not with
-        // this sentence alone (that bug declared idle while later sentences still played, and
-        // the recognizer then started over the TTS tail).
         val target = trackWrittenFrames
         var guardMs = 0
         val capMs = (p.samples.size * 1000L / p.rate).toInt() + 1500
@@ -673,8 +569,6 @@ object Tts {
         emit("tts_level", JSONObject().put("level", 0.0))
         return true
     }
-
-    // ---- Edge MP3 decoding ---------------------------------------------------------------------
 
     private class Decoded(val samples: ShortArray, val rate: Int)
 
@@ -689,7 +583,6 @@ object Tts {
         override fun close() {}
     }
 
-    /** Decodes a whole sentence of MP3 (24 kHz mono from Edge) to PCM16 mono. Throws on garbage. */
     private fun decodeMp3(mp3: ByteArray): Decoded {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -770,8 +663,6 @@ object Tts {
         }
     }
 
-    // ---- system voice fallback (android.speech.tts.TextToSpeech) -----------------------------------
-
     private val sysLock = Any()
     private var sysTts: TextToSpeech? = null
     @Volatile private var systemReady = false
@@ -779,8 +670,8 @@ object Tts {
     private var sysInitializing = false
     private var sysInitGen = 0
     private val sysInitCallbacks = mutableListOf<(Boolean, String?) -> Unit>()
-    private val sysJobs = mutableMapOf<String, Job>() // utteranceId -> job, claimed exactly once
-    private val sysStarted = mutableSetOf<String>() // utteranceIds that reached onStart
+    private val sysJobs = mutableMapOf<String, Job>()
+    private val sysStarted = mutableSetOf<String>()
     @Volatile private var sysActive = 0
     private var sysLevelThread: Thread? = null
 
@@ -796,7 +687,6 @@ object Tts {
             myGen = ++sysInitGen
         }
         Log.i(TAG, "system voice: initializing")
-        // Create on the main thread: some OEM engines misbehave when constructed elsewhere.
         Handler(Looper.getMainLooper()).post {
             var engine: TextToSpeech? = null
             engine = TextToSpeech(c) { initStatus ->
@@ -816,12 +706,8 @@ object Tts {
                     finishSystemInit(myGen, e, null)
                 }
             }
-            // If init already finished (synchronous callback), do not resurrect a dead engine.
             synchronized(sysLock) { if (sysInitGen == myGen && sysInitializing) sysTts = engine }
         }
-        // If the engine never calls back, fail instead of leaving sentences hanging forever.
-        // Claim the init atomically under the lock so a callback racing the timeout cannot
-        // leave a shut-down engine marked ready (or vice versa).
         Handler(Looper.getMainLooper()).postDelayed({
             val claim = synchronized(sysLock) {
                 if (!sysInitializing || sysInitGen != myGen) null
@@ -842,7 +728,7 @@ object Tts {
     private fun finishSystemInit(myGen: Int, engine: TextToSpeech?, err: String?) {
         val callbacks: List<(Boolean, String?) -> Unit>
         synchronized(sysLock) {
-            if (sysInitGen != myGen || !sysInitializing) return // stale init (timed out / superseded)
+            if (sysInitGen != myGen || !sysInitializing) return
             sysInitializing = false
             if (engine != null) { sysTts = engine; systemReady = true } else { sysTts = null; systemReady = false }
             callbacks = sysInitCallbacks.toList()
@@ -852,7 +738,6 @@ object Tts {
         callbacks.forEach { try { it(engine != null, err) } catch (_: Throwable) {} }
     }
 
-    /** Sets ru-RU and a female voice when one is recognizable (to match Светлана). Returns an error text or null. */
     private fun configureSystemVoice(e: TextToSpeech): String? {
         e.setAudioAttributes(
             AudioAttributes.Builder()
@@ -873,22 +758,18 @@ object Tts {
             var s = 0
             if (femaleMarkers.any { it in n }) s += 10
             else if (maleMarkers.any { it in n }) s -= 10
-            if (!v.isNetworkConnectionRequired) s += 3 // offline voice: no latency, works without network
+            if (!v.isNetworkConnectionRequired) s += 3
             s += v.quality / 100
             return s
         }
         try {
             val ruVoices = e.voices?.filter { it.locale?.language == "ru" } ?: emptyList()
             val best = ruVoices.maxByOrNull { score(it) }
-            // Явно назначаем голос только если он уверенно женский: иначе остаётся
-            // дефолт движка — назначенный «лучший» может оказаться мужским.
             systemFemale = best != null && femaleMarkers.any { it in best.name.lowercase() }
             if (best != null && systemFemale) {
                 val res = e.setVoice(best)
                 Log.i(TAG, "system voice: picked '${best.name}' (score=${score(best)}, of ${ruVoices.size} ru voices, setVoice=$res)")
             } else {
-                // The engine default is often a male voice and its name says nothing. A raised
-                // pitch keeps the timbre close to Светлана so the answer does not change speaker.
                 e.setPitch(1.22f)
                 Log.w(TAG, "system voice: no confidently female ru voice, default voice with raised pitch")
             }
@@ -920,7 +801,6 @@ object Tts {
     }
 
     private fun systemUtteranceFinished(utteranceId: String?, err: String?) {
-        // Claim the job atomically: onDone/onError/stop() must finish its counter exactly once.
         val claimed = synchronized(sysLock) {
             val j = sysJobs.remove(utteranceId)
             val wasStarted = utteranceId != null && sysStarted.remove(utteranceId)
@@ -936,15 +816,12 @@ object Tts {
         finish(job.counter)
     }
 
-    /** Synthetic loudness for the orb while the system voice speaks (no PCM access there). */
     private fun startSystemLevelTicker() {
         synchronized(sysLock) {
             if (sysLevelThread?.isAlive == true) return
             sysLevelThread = Thread({
                 val t0 = System.currentTimeMillis()
                 while (sysActive > 0) {
-                    // outLevel feeds the barge-in threshold: keep it at a realistic speech RMS,
-                    // not at the orb's display level, or real interruption becomes impossible.
                     outLevel = 0.12
                     val lvl = 0.3 + 0.35 * abs(sin((System.currentTimeMillis() - t0) / 140.0))
                     emit("tts_level", JSONObject().put("level", lvl))
@@ -956,14 +833,8 @@ object Tts {
         }
     }
 
-    /** Speak one already-counted job with the system voice; finishes its counter on completion. */
     private fun fallbackSpeak(job: Job) {
         if (job.gen != gen) { finish(job.counter); return }
-        // Ирина ещё не скачана или сломалась: лучше временно сказать системным голосом, чем молчать.
-        // Скачивание повторится при следующем открытии голосового режима.
-        // Пользователь ждёт женский голос: пока Ирина недоступна, говорит Светлана, а не
-        // системный движок (на многих телефонах он мужской).
-        // While the system voice has queued sentences this one must follow them on the same engine.
         if (selected != "system" && synchronized(sysLock) { sysJobs.isEmpty() }) {
             try {
                 val pcm = decodeMp3(EdgeTts.synthesize(job.text, job.speed))
@@ -1007,7 +878,6 @@ object Tts {
             try {
                 e.setSpeechRate(job.speed)
                 val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }
-                // QUEUE_ADD preserves sentence order across the whole answer.
                 val res = e.speak(job.text, TextToSpeech.QUEUE_ADD, params, uid)
                 Log.i(TAG, "fallback: queued id=${job.id} chars=${job.text.length} speed=${job.speed} result=$res")
                 if (res == TextToSpeech.ERROR) {
@@ -1022,8 +892,6 @@ object Tts {
             }
         }
     }
-
-    // ---- barge-in: notice the user talking over the voice --------------------------------------
 
     @Volatile private var bargeOn = false
     @Volatile private var bargeGen = 0
@@ -1041,8 +909,6 @@ object Tts {
             try {
                 val rate = 16000
                 val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-                // VOICE_COMMUNICATION routes the microphone through the platform echo canceller,
-                // so the voice coming out of the speaker is largely removed from what we hear.
                 rec = AudioRecord(
                     MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, rate)
@@ -1054,9 +920,9 @@ object Tts {
                 if (AcousticEchoCanceler.isAvailable()) aec = AcousticEchoCanceler.create(rec.audioSessionId)?.also { it.enabled = true }
                 if (NoiseSuppressor.isAvailable()) ns = NoiseSuppressor.create(rec.audioSessionId)?.also { it.enabled = true }
                 rec.startRecording()
-                val buf = ShortArray(rate / 20) // 50 ms
+                val buf = ShortArray(rate / 20)
                 val t0 = System.currentTimeMillis()
-                var base = 0.0   // slow average of what the mic hears while we speak: residual echo plus room
+                var base = 0.0
                 var hot = 0
                 while (bargeOn && bargeGen == myGen) {
                     val n = rec.read(buf, 0, buf.size)
@@ -1064,17 +930,11 @@ object Tts {
                     var sum = 0.0
                     for (k in 0 until n) { val v = buf[k].toDouble(); sum += v * v }
                     val lvl = sqrt(sum / n) / 32768.0
-                    // Longer calibration: let the echo canceller settle and learn how loud our own
-                    // voice is in this room before judging anything as the user interrupting.
                     if (System.currentTimeMillis() - t0 < 900) { base = maxOf(base, lvl); continue }
                     base += (lvl - base) * 0.02
-                    // Deliberately conservative: on a loudspeaker the residual echo of our own
-                    // voice easily passed the old threshold (0.05 / base*2.4+0.02 / out*0.55,
-                    // 300 ms) and cut the answer off almost immediately. Real speech close to
-                    // the mic is still clearly louder than echo residue sustained for ~500 ms.
                     val thr = maxOf(0.09, base * 3.0 + 0.04, outLevel * 0.9)
                     if (lvl > thr) hot++ else hot = maxOf(0, hot - 1)
-                    if (hot >= 10) { // about 500 ms of sustained speech
+                    if (hot >= 10) {
                         Log.i(TAG, "barge: user interrupted (lvl=$lvl thr=$thr base=$base out=$outLevel)")
                         bargeOn = false
                         stop()
@@ -1096,14 +956,6 @@ object Tts {
 
     @Synchronized private fun stopBarge() { bargeOn = false; bargeGen++ }
 
-    // ---- public API -----------------------------------------------------------------------------
-
-    /**
-     * Queues a piece of text. Returns an id that tts_chunk will report when playback starts,
-     * or -1 for empty text. Never refuses: Светлана (Edge) needs no local preparation, and
-     * if she or Piper is unavailable the sentence is spoken by the next fallback engine
-     * instead of being silently dropped (the old -1 here was a direct cause of total silence).
-     */
     fun speak(c: Context, text: String, speed: Double): Int {
         appCtx = c.applicationContext
         val t = text.trim()
@@ -1113,21 +965,17 @@ object Tts {
         cnt.incrementAndGet()
         val job = Job(gen, id, t, speed.toFloat().coerceIn(0.6f, 1.8f), cnt)
         startThreads()
-        // Every sentence goes through one queue, in order. Handing a later sentence straight to
-        // another engine let the end of the answer overtake the sentences still waiting here.
         genQ.put(job)
         return id
     }
 
     fun stop() {
         gen++
-        EdgeTts.cancel() // abort in-flight synthesis; the pipeline drops the sentence by gen
+        EdgeTts.cancel()
         counter = AtomicInteger(0)
         genQ.clear()
         playQ.clear()
         stopBarge()
-        // System voice: stop it and claim every queued job so late callbacks cannot
-        // finish counters twice. Their counters belong to the discarded batch anyway.
         val sysPending: List<Job>
         synchronized(sysLock) {
             sysPending = sysJobs.values.toList()
@@ -1137,8 +985,6 @@ object Tts {
         sysActive = 0
         try { sysTts?.stop() } catch (_: Throwable) {}
         sysPending.forEach { it.counter.decrementAndGet() }
-        // Release the track instead of pause/flush: the next sentence builds a fresh one with
-        // fresh frame counters, and no stale buffered audio can leak into the next answer.
         try { track?.pause(); track?.flush(); track?.release() } catch (_: Throwable) {}
         track = null
         trackRate = 0
@@ -1154,7 +1000,7 @@ object Tts {
         stop()
         val engine = tts
         tts = null
-        piperUnavailable = false // next prepare() may download and try Piper again
+        piperUnavailable = false
         systemAnnounced = false
         announcedEngine = null
         try { engine?.release() } catch (_: Throwable) {}

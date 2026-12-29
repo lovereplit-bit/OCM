@@ -1,10 +1,8 @@
-// Pure checks, no browser: node tests/unit.js
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const UI = path.join(__dirname, '..', 'app/src/main/assets/ui/js');
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
 
-// 1. boot frames: right size, no junk, earth only uses white symbols and spaces
 globalThis.OCM = {};
 require(path.join(UI, 'earthdata.js'));
 const B = require(path.join(UI, 'bootfx.js'));
@@ -19,7 +17,6 @@ ok('earth has land and ocean', () => {
   assert(/@/.test(t) && /\./.test(t));
 });
 
-// 2. rules patch: sections 2,3,5,6,7 rewritten, no T2I instructions left
 const src = fs.readFileSync(path.join(UI, 'settings.js'), 'utf8');
 const base = src.match(/BASE_SYSTEM_INSTRUCTIONS = `([\s\S]*?[^\\])`;\n/)[1].replace(/\\`/g, '`');
 let written = '';
@@ -36,7 +33,6 @@ ok('AGENTS.md is patched once and has no t2i / +N -M rule', () => {
   assert.strictEqual(written, once);
 });
 
-// 3. attached path block round-trip
 const HEAD = 'Attached files (paths on the phone, content not included):';
 const RE = /\n*Attached files \(paths on the phone[^)]*\):\n((?:- [^\n]+\n?)+)/;
 ok('path block parses back to the same paths', () => {
@@ -47,7 +43,6 @@ ok('path block parses back to the same paths', () => {
   assert.strictEqual(msg.slice(0, m.index).trim(), 'look');
 });
 
-// 4. connectors: catalog completeness
 const C = require(path.join(UI, 'connectors.js'));
 ok('catalog has required connectors with logo, endpoint, description', () => {
   for (const id of ['github', 'magnific', 'meshy', 'creative-claw'])
@@ -111,7 +106,6 @@ ok('generated icon sanitizer: normal svg kept, colors forced to currentColor', (
   assert(out.includes('<path fill="currentColor" d="M4 20 12 4l8 16z"/>'), out);
   assert(out.includes('stroke="currentColor"'), out);
   assert(!/#ff0000|blue/.test(out), out);
-  // fenced reply and non-24 square viewBox are normalized
   const fenced = C.sanitizeSvgIcon('```svg\n<svg viewBox="0 0 48 48"><rect x="8" y="8" width="32" height="32" rx="6" fill="currentColor"/></svg>\n```');
   assert(fenced.includes('scale(0.5000)'), fenced);
   assert.strictEqual(C.sanitizeSvgIcon('no svg here'), '');
@@ -126,7 +120,6 @@ ok('generated icon sanitizer: hostile svg is stripped', () => {
   assert(out, 'expected a surviving safe shape');
   assert(!/script|foreignObject|image|use|javascript|evil|onclick|onload|style=|<text|Hi/.test(out), out);
   assert(out.includes('M6 18 12 6l6 12z'), out);
-  // oversized / node-flooded output is rejected
   assert.strictEqual(C.sanitizeSvgIcon('<svg viewBox="0 0 24 24">' + '<circle cx="12" cy="12" r="3"/>'.repeat(200) + '</svg>'), '');
   assert.strictEqual(C.sanitizeSvgIcon('<svg viewBox="0 0 24 24"><path d="' + 'M1 1'.repeat(3000) + '"/></svg>'), '');
 });
@@ -141,13 +134,11 @@ ok('icon prompt and message text extraction', () => {
     { info: { role: 'user' }, parts: [{ type: 'text', text: 'q' }] },
     { info: { role: 'assistant' }, parts: [{ type: 'text', text: 'a' }] }
   ]), 'a');
-  // logoSvg survives custom validation only when safe
   const v = C.validateCustom({ name: 'Волна', url: 'https://mcp.example.com/mcp', logoSvg: '<svg viewBox="0 0 24 24"><path d="M4 18c3-8 13-8 16 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>' }, []);
   assert(v.ok && v.value.logoSvg.includes('<path'), JSON.stringify(v));
   assert(!C.validateCustom({ name: 'Волна', url: 'https://mcp.example.com/mcp', logoSvg: '<script>alert(1)</script>' }, []).ok);
 });
 
-// 5. Liry avatar: activity classification and state priority
 const L = require(path.join(UI, 'liry.js'));
 ok('liry classifyTool: search/code/terminal/files/connector/helpers', () => {
   assert.strictEqual(L.classifyTool('websearch').activity, 'search');
@@ -172,8 +163,6 @@ ok('liry pickState: voice > error > activity > thinking > done > idle', () => {
   assert.strictEqual(search.state, 'search');
   assert.deepStrictEqual(search.media, { kind: 'video', name: 'liry/06-idle-phone.mp4' });
   assert.strictEqual(L.pickState({ busy: true, busyHere: true }).state, 'thinking');
-  // thinking has its own still (voice + header before the first tool);
-  // working video stays for tool-less activity elsewhere / retry
   assert.deepStrictEqual(L.pickState({ voice: 'thinking' }).media, { kind: 'video', name: 'liry/03-erased-question.mp4' });
   assert.deepStrictEqual(L.pickState({ busy: true, busyHere: true }).media, { kind: 'video', name: 'liry/03-erased-question.mp4' });
   assert.strictEqual(L.pickState({ busy: true, busyHere: false }).state, 'working');
@@ -195,7 +184,6 @@ ok('liry activityFromMessages: latest running tool wins', () => {
   assert.strictEqual(L.activityFromMessages([{ info: { role: 'user' }, parts: [] }]), null);
 });
 
-// 6. voice chat text chunking for TTS
 globalThis.window = { OCM: { tr: (en, ru) => ru, store: { get: () => 'ru' }, on() {} } };
 eval(fs.readFileSync(path.join(UI, 'voicechat.js'), 'utf8'));
 ok('voiceText: speechText strips markdown, takeChunk cuts sentences', () => {
@@ -229,7 +217,6 @@ ok('voiceText: chunking edges (empty, long unpunctuated, abbreviations)', () => 
   const abbr = 'Это т.е. проверка связи. Дальше идёт вторая часть';
   const a1 = vt.takeChunk(abbr, 0, false, true);
   assert.strictEqual(a1.text, 'Это т.е. проверка связи.');
-  // first chunk may be short so speech starts fast; later ones merge
   assert.strictEqual(vt.takeChunk('Да. Хорошо, продолжаю дальше', 0, false, true).text, 'Да.');
   const merged = vt.takeChunk('Да. Хорошо, продолжаю дальше', 0, false, false);
   assert(!merged || merged.text.length > 3);
@@ -241,7 +228,6 @@ ok('voiceText: speechText drops code, urls, emoji, tables', () => {
   assert(out.includes('ссылка') && out.includes('Готово'), out);
 });
 
-// image generation: detection, Zen pool, variant, progress curve, prompt cleanup
 const G = require(path.join(UI, 'imggen.js'));
 ok('image model is found by config, not by name', () => {
   assert(G.isImageDef({ kind: 'image' }));
@@ -286,7 +272,6 @@ ok('progress grows, stays under 95, eta is 30-55 s', () => {
   assert.strictEqual(G.expectedMs(2048, 2048, 50), 55000);
   assert.deepStrictEqual(G.parseSize(undefined), [512, 768]);
 });
-// snow tilt: strong tilt held over 1.5 s only, brief tilt and shaking do nothing
 const W = require(path.join(UI, 'winter.js'));
 ok('snow sheds only after a strong tilt held for 1.5 seconds', () => {
   let st = { since: null, dir: 0 };
@@ -298,7 +283,6 @@ ok('snow sheds only after a strong tilt held for 1.5 seconds', () => {
   assert(!step({ x: 8.5, y: 4 }, 1200).shed);
   assert(!step({ x: 8.5, y: 4 }, 2600).shed, '1.4 s is not enough');
   assert(step({ x: 8.5, y: 4 }, 2700).shed, '1.5 s sheds');
-  // flip counts too, direction change restarts, hysteresis keeps the clock
   st = { since: null, dir: 0 };
   assert(!step({ x: 0, y: -8 }, 0).shed);
   assert(!step({ x: 0, y: -6 }, 1000).shed, 'slightly eased, clock kept');

@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Vendors everything the bundled UI needs, so the app works with no network:
-#   markdown, sanitizer, syntax highlighting, terminal emulator (npm, pinned versions)
-#   file-type icons (SVG) taken from the upstream opencode repo at the same 1.x tag as the core
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UI="$ROOT/app/src/main/assets/ui"

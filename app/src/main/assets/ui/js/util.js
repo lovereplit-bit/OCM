@@ -1,6 +1,5 @@
 (function(){
 const O=window.OCM=window.OCM||{};
-// Error journal: script errors, rejected promises and failed server calls, with file:line and the request path.
 O.errLog=[];
 O.logErr=(kind,msg,at,stack)=>{O.errLog.push({t:Date.now(),kind,msg:String(msg).slice(0,300),at:at||'',stack:String(stack||'').split('\n').slice(0,6).join('\n')});if(O.errLog.length>60)O.errLog.shift()};
 addEventListener('error',e=>O.logErr('error',e.message,(e.filename||'').replace(/^.*\/ui\//,'')+':'+e.lineno+':'+e.colno,e.error&&e.error.stack));
@@ -49,13 +48,11 @@ O.stripJsonc=t=>{let o='',i=0,s=false;while(i<t.length){const c=t[i],n=t[i+1];
   return o.replace(/,(\s*[}\]])/g,'$1')};
 O.parseJsonc=t=>JSON.parse(O.stripJsonc(t));
 
-// toast
 let tt,th;O.toast=(m,ms)=>{let e=O.$('#toast');if(!e){e=h('div',{id:'toast',role:'status'});document.body.append(e)}
   e.textContent=m;e.style.display='block';clearTimeout(tt);clearTimeout(th);
   requestAnimationFrame(()=>requestAnimationFrame(()=>e.classList.add('on')));
   tt=setTimeout(()=>{e.classList.remove('on');th=setTimeout(()=>{if(!e.classList.contains('on'))e.style.display='none'},220)},ms||2600)};
 
-// sheets
 const stack=[];O.sheets=stack;
 O.sheet=(title,body,opts)=>{opts=opts||{};
   const api={};
@@ -76,7 +73,6 @@ O.sheet=(title,body,opts)=>{opts=opts||{};
     handle,opts.bare?null:header,h('div',{class:'sh-b'},body));
   api.root=h('div',{class:'sh-root'},h('div',{class:'sh-back',onclick:api.close}),box);
   api.box=box;api.body=box.querySelector('.sh-b');
-  // scrolled content fades into the sheet color under the header instead of being cut by a hard line
   const syncSheetFade=()=>{
     box.classList.toggle('scrolled',api.body.scrollTop>2);
     box.classList.toggle('has-below',(api.body.scrollHeight-api.body.scrollTop-api.body.clientHeight)>6);
@@ -90,7 +86,6 @@ O.confirm=(title,msg,ok,danger)=>new Promise(res=>{let done=false;
   const s=O.sheet(title,h('div',null,h('p',{class:'mut'},msg||''),h('div',{style:{display:'flex',gap:'8px',marginTop:'12px'}},
     h('button',{class:'btn grow',onclick:()=>fin(false)},O.tr('Cancel','Отмена')),h('button',{class:'btn grow '+(danger?'dng':'pri'),onclick:()=>fin(true)},ok||O.tr('OK','ОК')))),{hud:true,onClose:()=>{if(!done){done=true;res(false)}}})});
 
-// лист с набранным текстом не закрывается молча: спрашиваем, пока dirty() говорит, что есть несохранённое
 O.unsaved=dirty=>{let drop=false;return sheet=>{if(drop||!dirty())return true;
   O.confirm(O.tr('Close without saving?','Выйти без сохранения?'),O.tr('Your changes will be lost.','Изменения пропадут.'),O.tr('Close','Выйти'),true).then(ok=>{if(ok){drop=true;sheet.close()}});
   return false}};

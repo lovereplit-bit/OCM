@@ -1,5 +1,3 @@
-// Первый запуск: разрешения → выбор языка + распаковка Linux (параллельно) →
-// профиль → запуск. Всё на стекле, по-русски, без технического мусора.
 (function(){
 const O=window.OCM,h=O.h;let el=null,entered=false,permsRender=null,waitT=null,inst=null;
 const screen=(...k)=>{if(!el){el=h('div',{id:'boot'});document.body.append(el)}
@@ -10,7 +8,6 @@ const screen=(...k)=>{if(!el){el=h('div',{id:'boot'});document.body.append(el)}
 O.bootHide=()=>{if(el){el.remove();el=null}};
 const logo=()=>[h('img',{class:'boot-liry',src:window.OCM_LIRY_ASSETS.poster}),h('b',{style:{fontSize:'22px'}},'Liry Code')];
 
-// Универсальная стеклянная карточка-экран онбординга.
 const card=(...kids)=>h('div',{class:'glass-card'},...kids);
 
 function login(msg){
@@ -21,7 +18,6 @@ function login(msg){
     em=h('input',{type:'email',placeholder:'ваша@почта.ru',autocapitalize:'off',autocorrect:'off',style:{flex:1},onkeydown:e=>{if(e.key==='Enter')goEmail()}}),
     gb=h('button',{class:'btn pri',onclick:goEmail},'Создать'));
   if(st.user){
-    // профиль уже есть на этом телефоне: продолжаем или создаём нового гостя
     screen(logo(),card(
       h('b',{style:{fontSize:'20px',textAlign:'center',display:'block'}},'Профиль на этом телефоне'),
       h('button',{class:'btn pri wide',style:{marginTop:'12px'},onclick:next},'Продолжить как '+(st.name||st.user)),
@@ -45,7 +41,6 @@ function perms(){const render=()=>{const rows=O.permRows();const box=el&&el.quer
     h('p',{class:'mut',style:{textAlign:'center',margin:'0 0 12px'}},'Чтобы работать с проектами и слышать вас, мне нужны разрешения.'),
     h('div',{id:'pl'},...O.permRows()),
     h('button',{class:'btn pri wide',style:{marginTop:'14px'},onclick:()=>{O.store.set('permsSeen',true);permsRender=null;next()}},'Продолжить')))}
-// Экран выбора языка + параллельная распаковка Linux-окружения.
 function langInstall(){
   const cur=O.store.get('lang','ru');
   const status=h('b',null,'…');
@@ -106,7 +101,6 @@ function start(){
     }
   },12000);
 }
-// Ник: спрашиваем один раз при входе, Лири потом обращается по нему.
 let asking=false,readyWait=false;
 function nick(after){
   asking=true;

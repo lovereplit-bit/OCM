@@ -1,6 +1,3 @@
-// Проверка потокового выноса вложений (SlimJson): чистый JVM, Android не нужен.
-//   kotlinc app/src/main/java/app/opencodemob/SlimJson.kt tests/slimjson-unit.kt -include-runtime -d /tmp/slim.jar
-//   java -Xmx48m -cp /tmp/slim.jar T   # в текущей папке появятся временные blobs/ и big.json
 import app.opencodemob.SlimJson
 import java.io.*
 import java.util.Base64
@@ -39,7 +36,6 @@ object T { @JvmStatic fun main(a: Array<String>) {
         "",
     )) check("unchanged: ${keep.take(60)}", slim(keep, dir) == keep)
     check("no temp files left", dir.listFiles()!!.none { it.name.endsWith(".tmp") })
-    // 300 МБ вложений при куче 48 МБ
     val big = File("big.json")
     val chunk = Base64.getEncoder().encodeToString(Random(2).nextBytes(3 * 1024 * 1024))
     big.bufferedWriter().use { w -> w.write("["); for (i in 0 until 75) { if (i > 0) w.write(","); w.write("{\"url\":\"data:image/png;base64,$chunk\",\"i\":$i}") }; w.write("]") }

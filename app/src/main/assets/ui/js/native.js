@@ -9,7 +9,6 @@ window.OCEvent=(n,d)=>{
   (L[n]||[]).forEach(f=>{try{f(d)}catch(e){console.error(n,e)}})
 };
 O.dir='';
-// api(method, path, body, {dir:false|string, timeout, raw})
 O.api=(method,path,body,opt)=>new Promise((res,rej)=>{opt=opt||{};
   const id='r'+(++seq)+'_'+Date.now().toString(36);let p=path;
   if(opt.dir!==false){const d=typeof opt.dir==='string'?opt.dir:O.dir;if(d)p+=(p.includes('?')?'&':'?')+'directory='+encodeURIComponent(d)}
@@ -50,7 +49,6 @@ O.extFetch=(url,opt)=>{opt=opt||{};
     .then(async r=>{clearTimeout(t);const text=await r.text();let data=text;try{data=JSON.parse(text)}catch{};return{ok:r.ok,status:r.status,ct:r.headers.get('content-type')||'',text,data}})
     .catch(e=>{clearTimeout(t);throw e});
 };
-// native helpers (sync, local)
 const j=s=>{try{return JSON.parse(s)}catch{return null}};
 O.native={
   ls:p=>j(OC.ls(p))||{err:'ls failed'},
@@ -62,7 +60,6 @@ O.native={
   openApp:t=>(window.OC&&OC.openApp?OC.openApp(t):false),
   preparePreview:p=>(window.OC&&OC.preparePreview?OC.preparePreview(p):''),
   notify:(kind,title,text)=>{try{if(window.OC&&OC.notify)OC.notify(kind,title,text)}catch(_){}},
-  // While the voice chat is open the native side drops done/action/quota notifications and chimes.
   setVoiceChatActive:active=>{try{if(window.OC&&OC.setVoiceChatActive)OC.setVoiceChatActive(Boolean(active))}catch(_){}},
   keepAwake:on=>{try{if(window.OC&&OC.keepAwake)OC.keepAwake(Boolean(on))}catch(_){}},
   state:()=>j(OC.state())||{},

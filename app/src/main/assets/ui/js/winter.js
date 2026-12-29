@@ -1,15 +1,10 @@
-// Новогоднее оформление: снег на фоне, который постепенно наметает на кнопки, круг Лири, поле ввода и карточки.
-// Снег сам по себе не осыпается: только если повернуть телефон, нажать на него, провести пальцем или (очень нескоро) подует ветер.
 (function(root){
-/* Чистая логика наклона (tests/unit.js): снег осыпается только при сильном наклоне,
-   который держится непрерывно дольше 1,5 секунды. Краткий наклон и тряска не считаются. */
 const TILT={side:7.5,flip:-7,holdMs:1500,keepSide:6,keepFlip:-5.5};
 function tiltStep(st,g,now){
   const x=g&&g.x,y=g&&g.y;
   if(x==null||y==null)return{st:{since:null,dir:0},shed:false,flip:false,side:false};
   const flip=y<=TILT.flip,side=Math.abs(x)>=TILT.side,dir=flip?'flip':side?(x>0?1:-1):0;
   if(!dir){
-    // гистерезис: чуть отпустили, но наклон всё ещё большой — отсчёт не сбрасываем
     const keep=st.since!=null&&(Math.abs(x)>=TILT.keepSide||y<=TILT.keepFlip);
     return{st:keep?st:{since:null,dir:0},shed:false,flip:false,side:false};
   }
@@ -18,14 +13,13 @@ function tiltStep(st,g,now){
 }
 if(typeof module!=='undefined'&&module.exports){module.exports={TILT,tiltStep};return}
 const O=root.OCM,S=O.S;
-const STEP=3;                                       // ширина столбика снега, px
-const FAST=15000,SLOW=285000;                       // половина слоя за 15 с, вторая половина ещё ~5 минут
-const WIND_AFTER=540000;                            // ветер только когда намело до предела и прошло 9 минут
+const STEP=3;
+const FAST=15000,SLOW=285000;
+const WIND_AFTER=540000;
 const season=()=>{const d=new Date(),m=d.getMonth(),n=d.getDate();return window.__winter===true||m===11||(m===0&&n<=14)};
 const wanted=()=>season()&&S.opts.winter!==false;
-// [селектор, предельная высота слоя]
 const TARGETS=[['.top-menu-btn',10],['.top-right-pill',10],['.liry-ring',10],['.liry-pill',6],['#composer .cbox',15],['.hub-card',11]];
-const piles=new Map();                              // сугробы живут, даже пока кнопка скрыта
+const piles=new Map();
 let cv=null,cx=null,W=0,H=0,visH=0,flakes=[],loose=[],boxes=[],wind=0,raf=0,last=0,age=0,tiltAt=0,drift=0,tilt={since:null,dir:0};
 const radCache=new WeakMap();
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -36,7 +30,6 @@ function size(){
   W=window.innerWidth;H=window.innerHeight;visH=viewH();cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);
   flakes=Array.from({length:Math.round(Math.min(64,W*H/5500))},()=>flake(false));
 }
-// верхний край скруглённого прямоугольника в точке x
 const edge=(b,x)=>{const r=b.rad,dx=x<b.l+r?b.l+r-x:x>b.l+b.w-r?x-(b.l+b.w-r):0;return b.t+r-Math.sqrt(Math.max(0,r*r-dx*dx))};
 function measure(){
   visH=viewH();
@@ -44,14 +37,11 @@ function measure(){
   for(const [q,max] of TARGETS){
     document.querySelectorAll(q).forEach((e,i)=>{
       const r=e.getBoundingClientRect();
-      // только видимые верхние края: скрытое клавиатурой/композером и уехавшее за экран не рисуем
       if(r.width<20||r.height<12||r.bottom<0||r.top>=visH||r.right<0||r.left>W)return;
       if(e.checkVisibility&&!e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))return;
-      // верхний край перекрыт композером/шторкой — снега там быть не должно, canvas поверх всего
       const px=(Math.max(r.left,0)+Math.min(r.left+r.width,W))/2,py=r.top+6;
       if(py>=0&&py<visH){const hit=document.elementFromPoint(px,py);
         const cover=hit&&hit.closest&&hit.closest('#composer .cbox,.sheet,.lc-sheet,#pop');
-        // уже закрывающуюся шторку помехой не считаем: снег возвращается сразу, а не когда она исчезнет
         if(cover&&cover!==e&&!cover.contains(e)&&!cover.closest('.lc-drop-root.out,.sh-root:not(.on)'))return}
       let rad=radCache.get(e);
       if(rad==null){rad=parseFloat(getComputedStyle(e).borderTopLeftRadius)||8;radCache.set(e,rad)}
@@ -72,7 +62,6 @@ function measure(){
     if(a.el!==b.el||Math.abs(a.l-b.l)>.5||Math.abs(a.t-b.t)>.5||Math.abs(a.w-b.w)>.5)return true}
   return false;
 }
-// меню, которые вылезают поверх кнопок: где меню накрыло сугроб, снег осыпается, вокруг остаётся
 const OVER='.plus-menu,#pop:not(.hide),.mm-react,.mm-msg,.mm-card';
 let over=[];
 const under=(x,y)=>over.some(q=>x>=q.l&&x<=q.r&&y>=q.t&&y<=q.b);
@@ -98,7 +87,6 @@ function grow(dt){
   }
   drift=Math.min(1,drift+ms/SLOW);
 }
-// снежинка легла на кнопку
 function land(f,prevY){
   for(const b of boxes){
     const k=Math.round((f.x-b.x0)/STEP);if(k<0||k>=b.p.n)continue;
@@ -111,7 +99,6 @@ function land(f,prevY){
   return false;
 }
 function puff(x,y,vx,vy){if(loose.length<260)loose.push({x,y,vx:vx+rnd(-26,26),vy:vy+rnd(-34,8),r:rnd(1.3,3.2),a:1})}
-// сдуть всё (ветер, переворот вверх ногами)
 function blow(vx,vy){
   for(const b of boxes)for(let k=0;k<b.p.n;k+=2){const x=b.x0+k*STEP;if(b.p.h[k]>1)puff(x,edge(b,x)-rnd(0,b.p.h[k]),vx,vy)}
   for(const p of piles.values())p.h.fill(0);
@@ -119,8 +106,8 @@ function blow(vx,vy){
 }
 function frame(t){
   raf=requestAnimationFrame(frame);
-  const moved=measure();                                // каждый кадр: снег едет синхронно с элементами
-  if(t-last<32&&!moved&&!wind&&!loose.length)return;   // в покое 30 кадров в секунду хватает
+  const moved=measure();
+  if(t-last<32&&!moved&&!wind&&!loose.length)return;
   const dt=Math.min(.08,(t-last)/1000||.033);last=t;
   over=overlays();
   if(over.length)sweep();
@@ -130,7 +117,7 @@ function frame(t){
   const gust=wind?Math.sin(Math.PI*(5-wind)/5)*260:0,dark=document.documentElement.dataset.theme!=='light';
   cx.clearRect(0,0,W,H);
   cx.save();
-  if(over.length){                                       // под меню ничего не рисуем
+  if(over.length){
     cx.beginPath();cx.rect(0,0,W,H);
     for(const q of over){if(cx.roundRect)cx.roundRect(q.l,q.t,q.r-q.l,q.b-q.t,q.rad);else cx.rect(q.l,q.t,q.r-q.l,q.b-q.t)}
     cx.clip('evenodd')}
@@ -143,7 +130,7 @@ function frame(t){
     cx.moveTo(f.x+f.r,f.y);cx.arc(f.x,f.y,f.r,0,6.29);
   }
   cx.fill();
-  if(drift>.01){                                         // сугроб у нижнего края
+  if(drift>.01){
     const hh=Math.min(1,drift*6)*4+drift*6;
     cx.beginPath();cx.moveTo(0,visH);for(let x=0;x<=W+12;x+=12)cx.lineTo(x,visH-hh*(1+.4*Math.sin(x*.047)+.25*Math.sin(x*.013+2)));cx.lineTo(W,visH);cx.closePath();
     cx.fillStyle=dark?'rgba(232,239,247,.8)':'rgba(214,226,240,.85)';cx.fill()}
@@ -164,7 +151,7 @@ function frame(t){
     }
   }
   if(pushed)cx.restore();
-  cx.restore();                                          // осыпающиеся комки летят поверх меню
+  cx.restore();
   if(loose.length){
     cx.fillStyle=dark?'#eef3f8':'rgba(150,176,206,.85)';
     loose=loose.filter(p=>{p.vy+=260*dt;p.vx+=gust*dt*1.6;p.x+=p.vx*dt;p.y+=p.vy*dt;p.a-=dt*.55;
@@ -172,7 +159,6 @@ function frame(t){
     cx.globalAlpha=1;
   }
 }
-// нажали на снег или ведут по нему пальцем — он осыпается именно там, где палец
 const SKIP='.sh-root,.lc-drop-root,.mm,.plus-menu,#pop,.ocm-lightbox';
 function brush(x,y,R,vx){
   let hit=false;
@@ -188,16 +174,14 @@ function brush(x,y,R,vx){
   }
   return hit;
 }
-const fingers=new Map();                             // где палец был в прошлый раз
+const fingers=new Map();
 const skips=t=>!!(t&&t.closest&&t.closest(SKIP));
-// путь между двумя событиями проходим мелкими шагами, чтобы быстрый взмах не оставлял дыр
 function stroke(id,x,y){
   const a=fingers.get(id);fingers.set(id,{x,y});
   if(!a){brush(x,y,8,0);return}
   const n=Math.min(40,Math.ceil(Math.hypot(x-a.x,y-a.y)/7)),vx=Math.max(-90,Math.min(90,(x-a.x)*5));
   for(let i=1;i<=n;i++)brush(a.x+(x-a.x)*i/n,a.y+(y-a.y)*i/n,6,vx);
 }
-// палец слушаем через touch-события: pointer-события обрываются, как только начинается прокрутка
 function touch(e){
   if(!cv||skips(e.target))return;
   for(const t of e.changedTouches)stroke(t.identifier,t.clientX,t.clientY);
@@ -210,7 +194,6 @@ function mouse(e){
   else fingers.delete('m');
 }
 const EVENTS=[['touchstart',touch],['touchmove',touch],['touchend',lift],['touchcancel',lift],['pointerdown',mouse],['pointermove',mouse]];
-// повернули телефон сильно и надолго — снег слетает в ту сторону, куда повернули
 function motion(e){
   const g=e.accelerationIncludingGravity;if(!g||g.x==null||!cv)return;
   const r=tiltStep(tilt,g,Date.now());tilt=r.st;

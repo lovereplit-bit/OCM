@@ -1,5 +1,3 @@
-// Картинки по просьбе текстовой модели. Внутри Linux она запускает `liry-image`, команда кладёт заявку
-// в /tmp/liry-t2i, приложение само идёт к картиночной модели (ключи остаются у него) и кладёт ответ рядом.
 (function(){
 const O=window.OCM;
 const DIR='/tmp/liry-t2i';
@@ -45,7 +43,6 @@ function poll(){
 }
 O.t2i={poll,pick};
 setInterval(poll,1500);
-// экран не гаснет, только пока есть работа: ответ, картинка или голосовой чат
 let awake=null;
 function wake(){
   const on=Object.values(O.S.status||{}).some(s=>s&&s.type!=='idle')

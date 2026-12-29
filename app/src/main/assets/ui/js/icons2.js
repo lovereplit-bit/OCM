@@ -1,4 +1,3 @@
-// Extra SVG icons and the file-type badge used by the attachment panel.
 (function () {
 const O = window.OCM;
 const X = {
@@ -37,8 +36,6 @@ const EXT2CAT = {};
 for (const k in CATS) CATS[k].split(' ').forEach(e => { EXT2CAT[e] = k; });
 O.fileCat = name => EXT2CAT[O.ext(name)] || 'misc';
 
-// Detailed monochrome file badge: folded document with a per-type glyph
-// (code brackets, image mountains, waveform, zipper, braces...) in the UI palette.
 const FB_GLYPH = {
   code: '<path d="M12.5 12.5 9 15.5l3.5 3M19.5 12.5l3.5 3-3.5 3M17.4 11l-2.8 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
   img: '<circle cx="12.4" cy="13.4" r="1.7" fill="currentColor"/><path d="M7.5 21.5 12 16l2.6 2.8 2-2.1 4.4 4.8z" fill="currentColor" opacity=".85"/>',

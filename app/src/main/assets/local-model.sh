@@ -1,5 +1,4 @@
 #!/bin/bash
-# Called with an allowlisted model id and an ephemeral loopback API key.
 set -euo pipefail
 umask 077
 mkdir -p /root/.liry/models
@@ -31,8 +30,6 @@ fetch() { # файл, адрес, sha256, что это
     mv "$1.part" "$1"
   fi
 }
-# Если установка пакетов когда-то оборвалась (приложение закрыли), dpkg сначала надо доделать,
-# иначе apt отказывается работать с кодом 100.
 apt_repair() {
   dpkg --force-confold --force-confdef --configure -a || true
   apt-get -y -o Dpkg::Options::=--force-confold -f install || true
@@ -72,7 +69,6 @@ case "$1" in
     echo IMAGE_READY
     exit 0 ;;
   hf|sdhf)
-    # $3 = владелец/репозиторий, $4 = файл .gguf, $5 = sha256 (всё проверено приложением)
     repo="$3"; file="$4"; sum="$5"
     name="${sum:0:12}-$file"
     fetch "$name" "$hf/$repo/resolve/main/$file" "$sum" "Модель"
@@ -89,7 +85,6 @@ fetch llama-b13559.tar.gz https://github.com/ggml-org/llama.cpp/releases/downloa
 echo "STEP|Запускаю модель"
 tar xzf llama-b13559.tar.gz
 export LD_LIBRARY_PATH="$PWD/llama-b13559"
-# Wait for the model itself, not just for the HTTP socket to be bound.
 llama-b13559/llama-server -m "$model" --host 127.0.0.1 --port 18592 --alias "$alias_name" --api-key "$2" -c 16384 -t 3 -np 1 --jinja &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT

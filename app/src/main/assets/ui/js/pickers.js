@@ -2,13 +2,11 @@
 const O=window.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
 const search=(ph,fn)=>h('input',{placeholder:ph,oninput:e=>fn(e.target.value.toLowerCase()),style:{marginBottom:'8px'}});
 
-// ---- sessions drawer ----
 O.openSessions=()=>{
   const list=h('div',{class:'lcd-list'});
   const q=h('input',{class:'lcd-q',type:'text',placeholder:O.tr('Search','Поиск'),autocomplete:'off',oninput:()=>draw()});
   const srch=h('label',{class:'lcd-srch'},O.icon('search'),q);
   const plus=h('button',{class:'lcd-plus','aria-label':O.tr('New chat','Новый чат'),onclick:async()=>{s.close();if(O.setTab)O.setTab('chat');try{await O.newSession()}catch(e){O.toast(e.message)}}},O.icon('plus'));
-  // Профиль внизу меню; скрытый жест админа остаётся на этой карточке.
   const prof=O.profile?O.profile():{name:'Liry',avatar:''};
   const ava=h('span',{class:'lcd-ava'});
   const drawAva=()=>{ava.textContent='';const p2=O.profile?O.profile():null;
@@ -45,7 +43,6 @@ O.openSessions=()=>{
   const foot=h('div',{class:'lcd-foot'},gear,srch,plus);
   const app=O.$('#app');
   s=O.sheet('',h('div',{class:'lcd'},scroll,pc,foot),{drawer:true,bare:true,onClose:()=>app.classList.remove('pushed')});
-  // чат отъезжает вправо, пока меню открыто
   app.classList.add('pushed');
   const watch=new MutationObserver(()=>{if(!s.root.isConnected){app.classList.remove('pushed');watch.disconnect()}});
   watch.observe(s.root.parentNode||document.body,{childList:true});
@@ -90,7 +87,6 @@ function sessActions(x){O.actions(O.sessionTitle(x),[
   {label:O.tr('Fork','Форк'),icon:'branch',fn:async()=>{try{const r=await api('POST','/session/'+x.id+'/fork',{});await O.loadSessions();O.openSession(r.id)}catch(e){O.toast(e.message)}}},
   {label:O.tr('Delete','Удалить'),icon:'trash',danger:true,fn:async()=>{if(await O.confirm(O.tr('Delete session?','Удалить сессию?'),O.sessionTitle(x),O.tr('Delete','Удалить'),true))try{await api('DELETE','/session/'+x.id);S.sessions=S.sessions.filter(y=>y.id!==x.id);if(S.sid===x.id)O.openSession(S.sessions[0]&&S.sessions[0].id||null);bus.emit('sessions')}catch(e){O.toast(e.message)}}}])}
 
-// ---- projects + folder browser ----
 O.openProjects=()=>{
   const recent=O.store.get('recent',[]),seen=new Set(),rows=[];
   const add=(p,sub)=>{if(!p||seen.has(p))return;seen.add(p);rows.push(O.listRow(O.fileIcon(O.basename(p)||'/',true),O.basename(p)||'/',p,p===S.dir?O.icon('check','ok'):null,()=>{s.close();O.setDir(p)}))};
@@ -108,7 +104,6 @@ O.browseDir=(start,cb)=>{let path=start||'/root';
     list.append(h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:async()=>{const n=await O.ask(O.tr('New folder','Новая папка'),O.tr('Name','Название'));if(!n)return;const rr=O.native.fs('mkdir',(path==='/'?'':path)+'/'+n);rr.ok?load():O.toast(rr.err||'Не удалось')}},O.icon('plus'),O.tr('New folder','Новая папка')))}
   load()};
 
-// ---- models / agents (Screenshot 2 exact match) ----
 O.openModels=()=>{
   let onlyFree=O.store.get('onlyFreeModels',false);
   let filterText='';
@@ -178,7 +173,6 @@ O.openModels=()=>{
       return;
     }
 
-    // первые 3 дня liry-photo предлагаем сверху с бейджем uncensored; отсчёт с первого показа
     let promo=null;
     const photo=all.find(isPhoto);
     if(photo){
@@ -250,7 +244,6 @@ O.openAgents=()=>{const ags=O.primaryAgents().filter(a=>a.name!=='liry-local'&&a
   const s=O.sheet(O.tr('Agents & Modes','Режимы и агенты'),h('div',null,card,
     h('div',{class:'model-disclaimer'},O.tr('Add custom agents and rules in Settings → Agents & Rules.','Своих агентов и правила можно настроить в Настройки → Агенты и правила.'))),{hud:true})};
 
-// ---- connect providers (/connect) ----
 const POP=['opencode','anthropic','openai','github-copilot','google','openrouter','xai','deepseek','groq','mistral','together','fireworks','cerebras','nvidia','huggingface'];
 O.openConnect=async()=>{
   const body=h('div',null,h('div',{class:'mut'},'Загрузка...'));const s=O.sheet('Подключить провайдера',body,{full:true});
@@ -277,7 +270,6 @@ O.openConnect=async()=>{
         const key=inp.value.trim();if(!key)return;
         try{
           await api('PUT','/auth/'+p.id,{type:'api',key});
-          // Clean up any historical broken custom override for built-in providers
           try{
             const t=O.native.cfgRead();let obj={};try{if(t.trim())obj=O.parseJsonc(t)}catch{}
             if(obj.provider&&obj.provider[p.id]){
@@ -303,7 +295,6 @@ O.openConnect=async()=>{
     try{const o=JSON.parse(r.text||'{}');delete o[p.id];const w=O.native.writeText('/root/.local/share/opencode/auth.json',JSON.stringify(o,null,2));if(!w.ok)throw new Error(w.err||'ошибка записи');
       try{await api('POST','/instance/dispose',null)}catch{}await O.loadMeta();conn.delete(p.id);draw();O.toast('Отключено')}catch(e){O.toast(e.message)}}};
 
-// ---- status: MCP / LSP / plugins ----
 const mcpState=st=>({connected:'Подключён',needs_auth:'Нужен вход',needs_client_registration:'Нужен client ID',failed:'Ошибка',disabled:'Отключён',pending:'Подключается'})[st]||st;
 O.openStatus=async()=>{
   const body=h('div'),tabs=h('div',{class:'seg',style:{marginBottom:'10px'}});const s=O.sheet('Статус',h('div',null,tabs,body));
@@ -320,7 +311,6 @@ O.openStatus=async()=>{
       body.append(h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:()=>{s.close();O.openPlugins()}},'Настроить плагины'))}]];
   defs.forEach((d,i)=>tabs.append(h('button',{class:i===0?'on':'',onclick:e=>{tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===e.currentTarget));d[1]()}},d[0])));defs[0][1]()};
 
-// ---- custom provider & model probing ----
 const normalizeBaseUrl=(raw,proto)=>{
   let u=String(raw||'').trim();
   if(!u)return '';
@@ -533,7 +523,6 @@ O.openCustomProvider=(parentSheet,editPid)=>{
     }finally{probeBtn.disabled=false}
   }},O.icon('search'),O.tr('Probe Models','Найти модели'));
 
-  // Проверка ответа: каждой модели даётся 10 секунд; кто не ответил — снимается из списка.
   const testReq=(base,modelId,key)=>{
     if(curProto==='@ai-sdk/anthropic')return{ep:base.endsWith('/v1')?(base+'/messages'):(base+'/v1/messages'),payload:{model:modelId,messages:[{role:'user',content:'Reply OK'}],max_tokens:16,stream:false}};
     if(curProto==='@ai-sdk/openai')return{ep:base+'/responses',payload:{model:modelId,input:'Reply OK',max_output_tokens:16}};
@@ -556,12 +545,11 @@ O.openCustomProvider=(parentSheet,editPid)=>{
       try{
         const q=testReq(url,id,key);
         const r=await O.extFetch(q.ep,{method:'POST',headers:hd,body:q.payload,timeout:10000});
-        if(r.status===429)limited++;                       // лимит — не поломка, модель остаётся
+        if(r.status===429)limited++;
         return r;
       }catch(e){return{ok:false,status:0,error:e.message}}
     };
     try{
-      // часть серверов ждёт /v1 в адресе — выясняем на первой модели
       if(!/\/v\d|\/openai|\/api\/paas/i.test(url)){
         const r=await ping(ids[0]);
         if([403,404,405].includes(r.status)){const was=url;url+='/v1';const r2=await ping(ids[0]);if(r2.ok||r2.status===429)urlInp.value=url;else url=was}
@@ -689,7 +677,6 @@ O.openCustomProvider=(parentSheet,editPid)=>{
     saveBtn),{hud:true,full:true});
 };
 
-// ---- appearance / help ----
 O.openThemes=()=>{
   const accents=[['auto','Авто','#92929b'],['#3262db','Индиго','#3262db'],['#8851cc','Ирис','#8851cc'],['#087a69','Хвоя','#087a69'],['#b33f55','Роза','#b33f55']];
   const box=h('div',{class:'lc-look'});

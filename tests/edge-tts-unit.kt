@@ -1,15 +1,3 @@
-// Unit tests for the pure Edge TTS protocol helpers (Sec-MS-GEC signature,
-// SSML building/escaping, speed -> prosody rate). No Android runtime needed:
-// EdgeTts only touches android.util.Log inside synthesize(), not here.
-//
-// Run (from repo root, with a JDK + kotlinc + okhttp/okio jars):
-//   kotlinc -cp <android.jar>:<okhttp.jar>:<okio.jar> \
-//     app/src/main/java/app/opencodemob/EdgeTts.kt tests/edge-tts-unit.kt \
-//     -include-runtime -d /tmp/edge-unit.jar
-//   java -cp /tmp/edge-unit.jar:<android.jar>:<okhttp.jar>:<okio.jar> Edge_tts_unitKt
-//
-// Reference Sec-MS-GEC values were computed independently with the working
-// Node implementation (liry-desktop/voice-service.js, edgeSecMsGec).
 package app.opencodemob
 
 private var failures = 0
@@ -18,7 +6,6 @@ private fun check(name: String, cond: Boolean, detail: String = "") {
 }
 
 fun main() {
-    // Sec-MS-GEC: known-answer vectors from the Node implementation.
     check(
         "secMsGec known vector",
         EdgeTts.secMsGec(1766150000L, 0L) == "FB7FFEDF4473883C31B14C962775F4BAF4012C800B57F5293D48C9DE627A1E0E",
@@ -30,13 +17,11 @@ fun main() {
         EdgeTts.secMsGec(1766150000L, 3600L),
     )
     check("secMsGec is 64 uppercase hex", Regex("^[0-9A-F]{64}$").matches(EdgeTts.secMsGec(1700000000L, 0L)))
-    // Same 5-minute window -> same signature (window is aligned to the Windows epoch).
     val base = 1766150000L
     val windowStart = base - ((base + 11644473600L) % 300L)
     check("secMsGec stable inside window", EdgeTts.secMsGec(windowStart, 0L) == EdgeTts.secMsGec(windowStart + 299, 0L))
     check("secMsGec changes next window", EdgeTts.secMsGec(windowStart, 0L) != EdgeTts.secMsGec(windowStart + 300, 0L))
 
-    // SSML escaping: markup in the answer text must not break out of <prosody>.
     check(
         "xmlEscape",
         EdgeTts.xmlEscape("""a<b> & "c" 'd' </prosody><script>""") ==
@@ -53,7 +38,6 @@ fun main() {
     )
     check("ssml rate +0%", ssml.contains("rate='+0%'"), ssml)
 
-    // Speed multiplier -> prosody rate percent, clamped to the service range.
     check("rate 0.9 -> -10", EdgeTts.ratePercent(0.9f) == -10)
     check("rate 1.0 -> 0", EdgeTts.ratePercent(1.0f) == 0)
     check("rate 1.15 -> 15", EdgeTts.ratePercent(1.15f) == 15)

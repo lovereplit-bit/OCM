@@ -8,16 +8,10 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.Base64
 
-/**
- * Переписывает JSON потоком и выносит крупные вложения (строки data:...;base64) в файлы, подставляя
- * вместо них короткую ссылку. История чата с фото весит десятки и сотни мегабайт: целиком в памяти
- * она не помещается, поэтому здесь расход памяти не зависит от размера ответа.
- */
 object SlimJson {
-    private const val INLINE_LIMIT = 192 * 1024      // символов base64, меньшее остаётся на месте
+    private const val INLINE_LIMIT = 192 * 1024
     private val PREFIX = "data:".toByteArray()
 
-    /** Читает байты из своего буфера и умеет вернуть один назад. */
     private class Reader(private val src: InputStream) {
         private val buf = ByteArray(1 shl 16)
         private var pos = 0
@@ -33,7 +27,6 @@ object SlimJson {
             return buf[pos++].toInt() and 0xff
         }
         fun unread(b: Int) { back = b }
-        /** Отдаёт из буфера сразу весь кусок base64, чтобы не гонять мегабайты по байту. */
         fun run(out: OutputStream): Int {
             if (back >= 0) return 0
             var i = pos
@@ -55,7 +48,6 @@ object SlimJson {
         }
     }
 
-    /** Остаток обычной строки вместе с закрывающей кавычкой. */
     private fun rest(r: Reader, out: OutputStream) {
         while (true) {
             val b = r.read()
@@ -67,14 +59,12 @@ object SlimJson {
     }
 
     private fun string(r: Reader, out: OutputStream, blobs: File, base: String, limit: Int) {
-        // начало строки придерживаем: если это вложение, вся строка заменится ссылкой
         val head = ByteArrayOutputStream()
         for (expected in PREFIX) {
             val b = r.read()
             if (b != expected.toInt()) { if (b >= 0) r.unread(b); out.write(head.toByteArray()); rest(r, out); return }
             head.write(b)
         }
-        // дальше "image/png;base64," — не длиннее сотни с небольшим символов
         while (true) {
             val b = r.read()
             if (b < 0 || b == '"'.code || head.size() > 120) { if (b >= 0) r.unread(b); out.write(head.toByteArray()); rest(r, out); return }
@@ -115,7 +105,6 @@ object SlimJson {
                 spill = o
             }
         }
-        // Всё накопленное вернуть в ответ как было: это оказалась не картинка, а обычный текст.
         fun giveBack() {
             out.write(head)
             val f = raw
@@ -160,7 +149,6 @@ object SlimJson {
         else -> "bin"
     }
 
-    /** Декодирует в файл с именем по содержимому: повторный опрос той же истории ничего не плодит. */
     private fun store(raw: File, blobs: File, mime: String): String? {
         val sha = MessageDigest.getInstance("SHA-1")
         val tmp = File.createTempFile("blob", ".tmp", blobs)
@@ -179,7 +167,6 @@ object SlimJson {
                     while (true) {
                         val n = src.read(chunk)
                         if (n < 0) break
-                        // косые черты из "\/" декодеру не нужны
                         for (i in 0 until n) if (chunk[i] != '\\'.code.toByte()) quads[have++] = chunk[i]
                         val whole = have / 4 * 4
                         if (whole > 0) { decode(whole); System.arraycopy(quads, whole, quads, 0, have - whole); have -= whole }
@@ -193,7 +180,7 @@ object SlimJson {
             dest.setLastModified(System.currentTimeMillis())
             return name
         } catch (_: IllegalArgumentException) {
-            return null      // похоже на base64, но им не является: строку оставляем как есть
+            return null
         } finally {
             tmp.delete()
         }

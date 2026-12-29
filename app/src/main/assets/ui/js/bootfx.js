@@ -1,10 +1,7 @@
-// Text-symbol animations on the first-launch screen while the Linux environment is unpacked.
-// Frame functions are pure (time in, text out), so they can be run in node without a browser.
 (function (root) {
 const O = root.OCM = root.OCM || {};
 const TAU = Math.PI * 2;
 
-// deterministic hash in [0,1)
 function hash(a, b, c) {
   let x = (a * 374761393 + b * 668265263 + (c || 0) * 1274126177) | 0;
   x = (x ^ (x >>> 13)) * 1274126177 | 0;
@@ -12,7 +9,6 @@ function hash(a, b, c) {
   return (x >>> 0) / 4294967296;
 }
 
-// ---------- Earth ----------
 let MASK = null;
 function decodeMask(d) {
   const m = new Uint8Array(d.w * d.h);
@@ -28,7 +24,6 @@ function mask() {
   if (!MASK && O.EARTH) MASK = Object.assign({ data: decodeMask(O.EARTH) }, { w: O.EARTH.w, h: O.EARTH.h });
   return MASK;
 }
-// Land share in [0,1] at lon/lat in radians, bilinear so coasts come out smooth.
 function landAt(M, lon, lat) {
   let u = lon / TAU + 0.5; u -= Math.floor(u);
   const fx = u * M.w - 0.5, fy = (0.5 - lat / Math.PI) * M.h - 0.5;
@@ -38,7 +33,6 @@ function landAt(M, lon, lat) {
   return (g(x0, y0) * (1 - tx) + g(x0 + 1, y0) * tx) * (1 - ty) + (g(x0, y0 + 1) * (1 - tx) + g(x0 + 1, y0 + 1) * tx) * ty;
 }
 
-// Dark to bright. Land uses digits and letters of growing weight, ocean stays sparse.
 const INTERIOR = '-=+*x#%8&@';
 const LX = 0.5, LY = 0.38, LZ = 0.78;
 const LN = Math.hypot(LX, LY, LZ);
@@ -57,7 +51,6 @@ function earthFrame(t, cols, rows, opts) {
       const x = (i + 0.5 - hx) / (hx * rad), y = (hy - (j + 0.5)) / (hy * rad);
       const r2 = x * x + y * y;
       if (r2 > 1) {
-        // halo on the lit side, then stars
         const r = Math.sqrt(r2);
         if (r < 1.045 && (x * LX + y * LY) > -0.15 && hash(i, j, 7) < 0.55) { line += '.'; continue; }
         const s = hash(i, j, 1);
@@ -72,11 +65,9 @@ function earthFrame(t, cols, rows, opts) {
       let land = M ? landAt(M, lon, lat) : 0;
       const dif = Math.max(0, (x * LX + y * LY + z * LZ) / LN);
       const shade = 0.16 + 0.84 * Math.pow(dif, 0.8);
-      // slow cloud layer, a little faster than the ground
       const cl = 0.5 + 0.5 * Math.sin(5.1 * (lon - spin * 0.18) + 3.2 * Math.sin(4.3 * lat + 0.9)) * Math.cos(2.7 * lat + 1.3 * Math.sin(3.1 * lon));
-      const limb = 1 - z;                      // darker near the edge
+      const limb = 1 - z;
       if (land >= 0.5) {
-        // outline cells are heavy, the interior is built from lighter digits
         const dl = 0.05, cs = Math.max(0.35, Math.cos(lat));
         const edge = landAt(M, lon + dl / cs, lat) < 0.5 || landAt(M, lon - dl / cs, lat) < 0.5 ||
           landAt(M, lon, lat + dl) < 0.5 || landAt(M, lon, lat - dl) < 0.5;
@@ -84,7 +75,6 @@ function earthFrame(t, cols, rows, opts) {
         if (edge) line += k > 0.55 ? '@' : k > 0.3 ? '#' : '%';
         else line += INTERIOR[Math.max(0, Math.min(INTERIOR.length - 1, Math.floor(k * INTERIOR.length)))];
       } else {
-        // ocean: a fixed lattice that thickens toward the lit side, so nothing flickers
         const nearCoast = land > 0.1;
         const lat4 = (i + 2 * j) % 4, lat2 = (i + j) % 2;
         const lvl = shade + (r2 > 0.88 ? 0.3 : 0);
@@ -105,7 +95,6 @@ function earthFrame(t, cols, rows, opts) {
   return { text: out.join('\n'), caption: '' };
 }
 
-// ---------- torus ----------
 function torusFrame(t, cols, rows) {
   const A = t * 0.9, B = t * 0.55;
   const buf = new Array(cols * rows).fill(' '), zb = new Array(cols * rows).fill(0);
@@ -133,7 +122,6 @@ function torusFrame(t, cols, rows) {
   return { text: out.join('\n'), caption: '' };
 }
 
-// ---------- digit rain ----------
 function rainFrame(t, cols, rows) {
   const TAIL = '0 1 7 4 2 9 5 3 6 8'.split(' ');
   const out = [];
@@ -155,7 +143,6 @@ function rainFrame(t, cols, rows) {
   return { text: out.join('\n'), caption: '' };
 }
 
-// ---------- double helix ----------
 function helixFrame(t, cols, rows) {
   const g = [];
   for (let j = 0; j < rows; j++) g.push(new Array(cols).fill(' '));
@@ -189,7 +176,6 @@ function sceneAt(t) {
   for (const s of SCENES) { if (u < s.len) return { scene: s, local: u, abs: t }; u -= s.len; }
   return { scene: SCENES[0], local: 0, abs: t };
 }
-// Fade-in: cells appear in random order during the first 0.35 s of a scene.
 function reveal(text, local, seed) {
   if (local >= 0.35) return text;
   const p = local / 0.35;
@@ -207,10 +193,8 @@ O.bootfx = API;
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 if (typeof document === 'undefined') return;
 
-// ---------- mounting ----------
 const reduce = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
 
-// Returns an element to put into the screen; it starts animating when attached and stops by itself when detached.
 O.bootfx.create = function (maxWidth) {
   const pre = document.createElement('pre'); pre.className = 'bootfx'; pre.setAttribute('aria-hidden', 'true');
   const cap = document.createElement('div'); cap.className = 'bootfx-cap';
@@ -250,7 +234,6 @@ O.bootfx.create = function (maxWidth) {
   };
   wrap._stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
   document.addEventListener('visibilitychange', () => { if (started && !document.hidden && !raf && wrap.isConnected && !reduce()) raf = requestAnimationFrame(tick); });
-  // start after the element is in the DOM (it needs a width)
   requestAnimationFrame(function wait() { if (wrap.isConnected) start(); else requestAnimationFrame(wait); });
   return wrap;
 };

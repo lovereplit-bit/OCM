@@ -86,7 +86,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Android Home Screen Widgets -->
         <receiver
             android:name=".widget.QuickActionsWidget"
             android:exported="true"

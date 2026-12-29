@@ -2,7 +2,6 @@
   const O=window.OCM, h=O.h;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const motion=()=>O.S.opts.anim!==false && !reduced.matches;
-  // Animate from the currently displayed position even when a swipe is interrupted.
   O.mountTabs=bar=>{
     const lens=h('i',{class:'nav-lens','aria-hidden':true});
     bar.prepend(lens);
@@ -39,7 +38,6 @@
       start=null;
     });
   };
-  // Клавиатура открыта: нижние вкладки прячем, чтобы чату оставалось место.
   let tall=0;
   const kb=()=>{tall=Math.max(tall,window.innerHeight);const a=document.activeElement;
     document.documentElement.classList.toggle('kb-open',window.innerHeight<tall*.75&&!!a&&/^(TEXTAREA|INPUT)$/.test(a.tagName))};

@@ -80,7 +80,6 @@ O.chatInit=root=>{
   const wrap=h('div',{class:'chat-msgs-wrap',style:{position:'relative',flex:1,minHeight:0,display:'flex',flexDirection:'column'}},msgsEl,jumpEl,floatEl);wrapEl=wrap;
   root.append(wrap,revEl,todoEl,statusEl,dockEl,comp);
   bus.on('open',()=>{renderAll();if(pending)showPending()});
-  // отправить готовый ответ из кнопки-предложения, не трогая набранный черновик
   O.sendQuick=text=>{if(busy()||pending){O.toast(O.tr('Wait, Liry is still answering','Подождите, Лири ещё отвечает'));return false}
     keepingDraft(()=>{ta.value=text;onSend({quick:true})});return true};
   O.chatBar&&setTimeout(O.chatBar,0);
@@ -106,7 +105,6 @@ O.chatInit=root=>{
   let lastAct=Date.now(),stuckEl=null;
   const clearStuck=()=>{if(stuckEl){stuckEl.remove();stuckEl=null}};
   ['msg','part','status','perm','todo','session','sessions','meta'].forEach(n=>bus.on(n,()=>{lastAct=Date.now();clearStuck()}));
-  // After 500 s without any event the run is interrupted and the agent is told to check its last command.
   const nudgeAgent=async sid=>{
     try{await api('POST','/session/'+sid+'/abort',{})}catch(e){}
     await new Promise(r=>setTimeout(r,1500));
@@ -118,7 +116,6 @@ O.chatInit=root=>{
   };
   setInterval(()=>{
     if(!busy()){lastAct=Date.now();clearStuck();return}
-    // ждём человека (разрешение или вопрос) — это не зависание
     if([...S.perms,...S.questions].some(x=>x.sessionID===S.sid||(O.child(x.sessionID)||{}).parentID===S.sid)){lastAct=Date.now();return}
     if(stuckEl||Date.now()-lastAct<500000)return;
     const sid=S.sid;
@@ -146,12 +143,10 @@ O.chatInit=root=>{
   updateChips();renderAll();
 };
 O.notifyLimit=(title,text)=>{
-  if(O.voiceChatActive)return;   // no quota sound/notification over the voice screen (the error stays in chat)
+  if(O.voiceChatActive)return;
   try{if(window.OC&&OC.testSound)OC.testSound('quota')}catch(_){}
   try{if(O.native&&O.native.notify)O.native.notify('quota',title||O.tr('Limit Reached','Лимит исчерпан'),text||O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'))}catch(_){}
 };
-// Автопрокрутка не спорит с пальцем: любое движение вверх сразу отключает её,
-// включается снова только когда человек сам вернулся вниз (или нажал стрелку).
 let lastTop=0,touching=false,touchY=0;
 const gapBottom=()=>msgsEl.scrollHeight-msgsEl.scrollTop-msgsEl.clientHeight;
 function onMsgsScroll(){
@@ -169,11 +164,10 @@ const revisionKey=()=>{const s=cur();return s&&s.revert?s.revert.messageID:''};
 
 let shownSid=null;
 function renderAll(){
-  // перерисовка того же чата (переподключение, синхронизация) не должна уносить читающего вниз
   const keep=shownSid===S.sid&&!stick&&msgsEl.childElementCount?msgsEl.scrollTop:null;shownSid=S.sid;
   msgsEl.innerHTML='';msgEls.clear();partEls.clear();revKey=revisionKey();
   let list=S.sid?O.visibleMsgs(S.sid):[];
-  if(!list.length&&pending)list=[pending];          // чат ещё создаётся — сообщение уже на экране
+  if(!list.length&&pending)list=[pending];
   if(!list.length)showEmpty();else{if(chatRoot)chatRoot.classList.remove('is-empty','chat-launching');const fr=document.createDocumentFragment();list.forEach(m=>{const e=buildMsg(m);fr.append(e)});msgsEl.append(fr)}
   if(keep!=null){msgsEl.scrollTop=keep;lastTop=keep}else scrollEnd(true);
   renderDock();renderStatus();renderRevert();renderTodos();updateSend();updateChips()}
@@ -190,7 +184,6 @@ function showEmpty(){
     h('div',{class:'hub-hello'},h('div',{class:'hub-title'},hello+name),h('div',{class:'hub-sub'},O.tr('What shall we build?','Что сделаем?'))),
     h('div',{class:'hub-grid'},cards)));
   rotateIdeas(cards)}
-// идеи проектов на главном: раз в 15 секунд карточки мигают и предлагают другое
 const IDEAS=[
   ['plus','Новый проект','С идеи','Создай новый проект: '],
   ['bug','Найти ошибки','Проверить и починить','Проверь проект, найди ошибки и исправь их'],
@@ -228,12 +221,11 @@ function ensureMsg(m){
   if(!el){const e=msgsEl.querySelector('.empty');if(e)e.remove();if(chatRoot)chatRoot.classList.remove('is-empty');el=buildMsg(m);el.classList.add('msg-new');
     let before=null;for(const c of msgsEl.children){if(c.dataset.id&&c.dataset.id>m.info.id){before=c;break}}
     msgsEl.insertBefore(el,before);
-    const prev=el.previousElementSibling; // новый вопрос: строка прошлого ответа больше не «живая»
+    const prev=el.previousElementSibling;
     if(m.info.role==='user'&&prev&&prev.classList.contains('assistant')){const pm=O.visibleMsgs(S.sid).find(x=>x.info.id===prev.dataset.id);if(pm)updateStatusLine(prev,pm)}}
   else{syncParts(el,m);metaUpdate(el,m)}}
 function buildMsg(m){
   const el=h('div',{class:'msg '+m.info.role,'data-id':m.info.id},h('div',{class:'m-body'}),h('div',{class:'m-meta'}));
-  // нажатие или долгое нажатие на сообщение открывает меню с реакциями
   const skip='a,button,summary,input,textarea,pre,img,video,.codeblock,.st-line,.ocm-media-card,.m-meta,.lc-viz,.lc-choices,.att-grid,.ig-card,.ig-prompt';
   const tap=e=>{if(e.target.closest(skip)||(getSelection&&String(getSelection()).length))return;e.preventDefault();msgActions(m)};
   el.addEventListener('click',tap);el.addEventListener('contextmenu',tap);
@@ -250,7 +242,6 @@ function syncParts(el,m){
     if(pe.parentNode!==body||want!==pe)body.insertBefore(pe,want);
     fillPart(pe,p,m,fresh);prev=pe}
   for(const c of [...body.children]){if(!c.dataset.pid)continue;if(!keep.has(c.dataset.pid)){partEls.delete(c.dataset.pid);c.remove()}}
-  // команда из терминала оставляет служебное «сообщение пользователя» без текста: пустое облачко не показываем
   if(m.info.role==='user')el.classList.toggle('msg-empty',!keep.size);
   updateStatusLine(el,m);O.reactPaint&&O.reactPaint(el,m)}
 function fillPart(el,p,m,fresh){
@@ -297,7 +288,6 @@ function countOps(ops){
   }
   return{a,d};
 }
-// Правки по файлам из самих вызовов инструментов: в папке без git ядро свою сводку не считает.
 O.toolDiffs=msgs=>{
   const by=new Map();
   for(const m of msgs)for(const p of m.parts||[]){
@@ -393,7 +383,6 @@ O.showMessageDiff=async m=>{
   O.sheet(O.tr('Changes in this message','Изменения в этом сообщении'),body,{full:true});
 };
 
-// Слова в хвосте ответа проявляются по очереди. Старше ~0,3 с слова остаются обычным текстом, DOM не раздувается.
 O.revealTail=(root,prev)=>{
   const tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>(n.parentElement&&n.parentElement.closest('pre,code,.codeblock,button,svg,.ocm-media-card'))||!n.nodeValue.trim()?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
   const nodes=[];let total=0;
@@ -431,7 +420,6 @@ function splitStickers(el){
 function render(el){
   const p=el._p;if(el._t===p.text)return;el._t=p.text;
   let cleanText=p.text||'';
-  // Strip trailing "+N -M" line from text so it is not duplicated above the badge!
   cleanText=cleanText.replace(/(?:\r?\n)+\s*[+]\d+\s+[-]\d+\s*$/g,'');
   if(O.renderAssistantText&&O.renderAssistantText(el,cleanText,el._p&&el._p.id))return;
   O.mdInto(el,cleanText);
@@ -444,7 +432,7 @@ function sched(id,fn){if(timers.has(id))return;timers.set(id,setTimeout(()=>{tim
 function metaUpdate(el,m){
   const meta=el.lastChild;const i=m.info;meta.textContent='';
   const at=i.time&&(i.role==='user'?i.time.created:i.time.completed);
-  if(at&&i.role!=='user')el.firstChild.dataset.time=new Date(at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});   // на своих сообщениях — только текст
+  if(at&&i.role!=='user')el.firstChild.dataset.time=new Date(at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
   if(i.role==='assistant'&&!i.img){
     const t=[];if(i.modelID)t.push(i.modelID);
     if(i.time&&i.time.completed&&i.time.created)t.push(((i.time.completed-i.time.created)/1000).toFixed(1)+'s');
@@ -467,12 +455,9 @@ function metaUpdate(el,m){
       el.firstChild.append(h('div',{class:'errbox'},em));el.classList.remove('msg-empty')}
     else if(i.error)meta.append(h('span',{class:'warn'},'прервано'))}
   meta.append(h('span',{class:'grow'}),h('button',{class:'ibtn s',onclick:()=>msgActions(m)},O.icon('dots')))}
-// ---- серая строка статуса под ответом: что делает агент сейчас и что сделал ----
 const VIEW_TOOLS=/^(read|view|view_image|look_at|open)$/i;
 const DONE_LABEL={search:'Поиск завершён',terminal:'Команда выполнена',code:'Правки внесены',files:'Файлы просмотрены',helpers:'Помощники закончили',connector:'Сервис ответил',plan:'План обновлён',skill:'Навык загружен',question:'Вопрос задан',working:'Готово'};
 const TEST_RE=/\b(pytest|jest|vitest|mocha|phpunit|unittest|(npm|yarn|pnpm|bun)\s+(run\s+)?test|go\s+test|cargo\s+test|gradlew?\s+\S*test|mvn\s+\S*test|rspec|tox)\b/i;
-// Один ответ агента приходит несколькими сообщениями (шаг за шагом) — это один «ход».
-// Строка статуса у хода одна, под последним сообщением.
 function turnOf(m){
   const list=O.visibleMsgs(S.sid),i=list.findIndex(x=>x.info.id===m.info.id);
   if(i<0)return{msgs:[m],last:true,newest:false};
@@ -519,7 +504,6 @@ function statusInfo(turn){
   else detail=tools.length>1?(tools.length+' '+O.tr('actions','действий')):'';
   if(photos&&label!=='Просмотрела фото')detail=(detail?detail+' · ':'')+'просмотрела фото';
   return{live:false,label,detail,kind,diff:changed?diff:null}}
-// Текст строки меняется только в «тёмной» точке мигания: фаза общая для всех строк.
 const BLINK=1500;
 function paintStatus(st){
   const info=st._info;if(!info)return;
@@ -531,15 +515,13 @@ function paintStatus(st){
   st._shown=info.label+'|'+info.detail}
 function updateStatusLine(el,m){
   if(!m||m.info.role!=='assistant')return;
-  if(m.info.img){markEmpty(msgEls.get(m.info.id)||el);return}   // у картинки свой прогресс, строки статуса нет
+  if(m.info.img){markEmpty(msgEls.get(m.info.id)||el);return}
   const turn=turnOf(m),lastM=turn.msgs[turn.msgs.length-1];
   if(!turn.last){const lastEl=msgEls.get(lastM.info.id);if(lastEl&&lastEl!==el)updateStatusLine(lastEl,lastM);else markEmpty(el);return}
   const body=el.firstChild;let st=body.querySelector(':scope>.st-line');
-  // забираем строку у прошлых шагов этого же ответа
   for(const x of turn.msgs){if(x===lastM)continue;const e=msgEls.get(x.info.id),old=e&&e.firstChild.querySelector(':scope>.st-line');
     if(old){if(st)old.remove();else{st=old;body.append(st)}}}
   let info=statusInfo(turn);
-  // пока текста ещё нет, «думаю» показывают прыгающие точки — вторая строка не нужна
   if(info&&info.think&&!lastM.parts.some(p=>p.type==='text'&&String(p.text||'').trim()))info=null;
   if(!info){if(st){clearTimeout(st._tm);st.remove()}}
   else{
@@ -550,11 +532,9 @@ function updateStatusLine(el,m){
     const blink=info.live&&st.classList.contains('live')&&S.opts.anim!==false&&st._shown!=null;
     if(!blink){clearTimeout(st._tm);st._tm=null;paintStatus(st)}
     else if(st._shown!==info.label+'|'+info.detail&&!st._tm)st._tm=setTimeout(()=>{st._tm=null;paintStatus(st)},BLINK-(performance.now()%BLINK));
-    // st-line всегда последний в теле сообщения
     if(body.lastChild!==st){body.append(st)}
     st.style.setProperty('--blink-at',-(performance.now()%BLINK)+'ms')}
   turn.msgs.forEach(x=>{const e=msgEls.get(x.info.id);if(e)markEmpty(e)})}
-// Шаг без видимого содержимого не должен занимать место в ленте.
 function markEmpty(el){
   const vis=[...el.firstChild.children].some(c=>!c.classList.contains('tool-hidden'));
   el.classList.toggle('msg-empty',!vis)}
@@ -562,7 +542,6 @@ function refreshStatusLine(){
   const list=S.sid?O.visibleMsgs(S.sid):[],m=list[list.length-1];
   if(m&&m.info.role==='assistant'){const el=msgEls.get(m.info.id);if(el)updateStatusLine(el,m)}}
 function msgText(m){return m.parts.filter(p=>p.type==='text'&&!p.synthetic).map(p=>p.text).join('\n')}
-// Put a sent user message back into the composer; attached paths return as chips, not as text.
 function reuseUserText(m){
   const raw=msgText(m),mm=PATH_RE.exec(raw);
   const body=mm?raw.slice(0,mm.index).trim():raw;
@@ -570,7 +549,6 @@ function reuseUserText(m){
   m.parts.forEach(p=>{if(p.type==='file')reuseFile(p)});
   ta.value=body;onInput();ta.focus();
 }
-// Крупные вложения из истории лежат файлами (см. SlimJson): для повторной отправки читаем их обратно.
 async function reuseFile(p){
   let url=p.url||'';
   if(/\/_blob\//.test(url)){
@@ -618,7 +596,6 @@ function exportSessionMd(){
 async function revertTo(m){try{await api('POST','/session/'+S.sid+'/revert',{messageID:m.info.id});if(m.info.role==='user')reuseUserText(m)}catch(e){O.toast(e.message)}}
 async function forkAt(m){try{const s=await api('POST','/session/'+S.sid+'/fork',{messageID:m.info.id});await O.loadSessions();await O.openSession(s.id)}catch(e){O.toast(e.message)}}
 
-// ---- tools ----
 function toolMeta(p){const st=p.state||{},i=st.input||{},r=O.rel;
   switch(p.tool){
   case'bash':return{ic:'terminal',t:i.description||'Команда',s:String(i.command||'').split('\n')[0]};
@@ -682,7 +659,6 @@ function extractToolMedia(p){
 }
 function fillTool(el,p){
   el._p=p;
-  // команды и действия в ленте не показываются: они живут в окне «Что делает Лири»; здесь только картинки из них
   const media=extractToolMedia(p);
   if(!media.length){el.className='part tool-hidden';el.textContent='';el._media=null;return}
   el.className='part';
@@ -695,7 +671,6 @@ function fillTool(el,p){
 O.toolBody=toolBody;
 async function openChild(sid){try{if(!O.child(sid)){const s=await api('GET','/session/'+sid);(S.childSessions=S.childSessions||{})[sid]=s}}catch{}trail.push(S.sid);await O.openSession(sid);bus.emit('session')}
 
-// ---- banners / dock ----
 function renderRevert(){const s=cur();revEl.textContent='';
   if(trail.length&&S.sid&&O.child(S.sid)){revEl.classList.remove('hide');revEl.append(h('div',{class:'card revert-banner',style:{display:'flex',alignItems:'center',gap:'10px'}},h('span',{class:'grow'},'Сессия субагента'),h('button',{class:'btn sm',onclick:()=>{const p=trail.pop();O.openSession(p)}},'Назад')));return}
   if(s&&s.revert){revEl.classList.remove('hide');revEl.append(h('div',{class:'card revert-banner',style:{display:'flex',alignItems:'center',gap:'10px'}},h('span',{class:'revert-icon'},O.icon('undo')),h('span',{class:'grow',style:{color:'var(--fg)'}},'Изменения отменены'),h('button',{class:'btn sm',onclick:doRedo},O.icon('redo'),'Вернуть')))}
@@ -719,7 +694,7 @@ function renderStatus(){const s=S.status[S.sid];
   const lm=S.sid&&O.visibleMsgs(S.sid).slice(-1)[0];
   const said=lm&&lm.info.role==='assistant'&&lm.parts.some(p=>p.type==='text'&&String(p.text||'').trim());
   const retry=!!s&&s.type==='retry';
-  chatRoot&&chatRoot.classList.toggle('is-retry',retry);   // пока повторяем, строку «Думаю» не дублируем
+  chatRoot&&chatRoot.classList.toggle('is-retry',retry);
   statusEl.classList.toggle('is-card',retry);
   const typing=!!s&&s.type!=='idle'&&!retry&&!said;
   typingFloat(typing);
@@ -738,7 +713,6 @@ function renderDock(){dockEl.textContent='';
   const curPerms=S.perms.filter(p=>p.sessionID===S.sid);
   const curQuestions=S.questions.filter(q=>q.sessionID===S.sid);
   curPerms.forEach(p=>dockEl.append(permCard(p)));
-  // окно вопроса переиспользуется, чтобы выбранные ответы не слетали при обновлениях
   for(const id of askCache.keys())if(!S.questions.some(q=>q.id===id))askCache.delete(id);
   curQuestions.forEach(q=>{if(!askCache.has(q.id))askCache.set(q.id,questionCard(q));dockEl.append(askCache.get(q.id))});
   const other=S.perms.filter(p=>p.sessionID!==S.sid)[0]||S.questions.filter(q=>q.sessionID!==S.sid)[0];
@@ -786,7 +760,6 @@ function questionCard(q){const qs=q.questions||[];const sel=qs.map(()=>new Set()
     }catch(e){O.toast(e.message)}
   };
   const rej=async()=>{try{await api('POST','/question/'+q.id+'/reject',{});S.questions=S.questions.filter(x=>x.id!==q.id);renderDock()}catch(e){O.toast(e.message)}};
-  // по одному вопросу на экране: точки сверху, «Дальше», в конце «Ответить»
   let at=0;
   const answered=k=>sel[k].size>0||!!custom[k].trim();
   const pages=qs.map((x,i)=>{
@@ -833,7 +806,6 @@ function questionCard(q){const qs=q.questions||[];const sel=qs.map(()=>new Set()
       next));
 }
 
-// ---- composer ----
 let quotaModalOpen=false;
 O.showQuotaAccountModal=msg=>{
   if(quotaModalOpen)return;
@@ -872,7 +844,6 @@ O.openVoiceModal=function(opts){
   const hasNativeVoice=Boolean(window.OC&&window.OC.startVoiceInput&&!opts.demo);
 
   const renderBarsFromLevel=lvl=>{
-    // Symmetric rolling energy meter: real sound moves the bars; silence stays flat calm
     const mid=Math.floor(BAR_COUNT/2);
     for(let i=0;i<mid-1;i++){
       history[i]=history[i+1];
@@ -942,7 +913,6 @@ O.openVoiceModal=function(opts){
     timerEl.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
   },250);
 
-  // Bind Android headless SpeechRecognizer events (once)
   if(!O._voiceEventsBound&&O.on){
     O._voiceEventsBound=true;
     O.on('voice_rms',d=>{if(O._onVoiceRms)O._onVoiceRms(d)});
@@ -953,7 +923,6 @@ O.openVoiceModal=function(opts){
   O._onVoiceRms=d=>{
     if(!voiceOv||closing)return;
     const raw=d&&typeof d.level==='number'?d.level:0;
-    // Slight noise gate so room silence stays flat at 0
     targetRms=raw<0.08?0:Math.min(1,(raw-0.08)/0.85);
   };
   O._onVoicePartial=d=>{
@@ -978,12 +947,10 @@ O.openVoiceModal=function(opts){
   };
 
   if(hasNativeVoice){
-    // Pure Android headless SpeechRecognizer — NO popup dialog, NO getUserMedia mic conflict!
     let frameTick=0;
     const loop=()=>{
       if(!voiceOv||closing)return;
       smoothRms=smoothRms*0.62+targetRms*0.38;
-      // Decay softly between RMS callbacks
       targetRms*=0.90;
       frameTick++;
       if(frameTick%2===0)renderBarsFromLevel(smoothRms);
@@ -994,7 +961,6 @@ O.openVoiceModal=function(opts){
       transEl.textContent=O.tr('Voice input unavailable','Голосовой ввод недоступен');
     }
   }else{
-    // Web/Desktop: real AudioContext mic AnalyserNode (zero fake bouncing when quiet!)
     if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&!opts.demo){
       navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{
         if(!voiceOv||closing){s.getTracks().forEach(t=>t.stop());return}
@@ -1166,10 +1132,7 @@ O.insertText=t=>{ta.value=t;onInput();ta.focus()};
 const dataSize=u=>Math.round((u.length-u.indexOf(',')-1)*3/4);
 function addAtt(mime,filename,url,size){const a={type:'file',mime,filename,url};
   Object.defineProperty(a,'size',{value:size});Object.defineProperty(a,'seq',{value:attSeq++});atts.push(a);renderAtts()}
-// Размер не ограничен: большое и необычное приложение прикрепляет путём (см. attachMode), крупные фото ужимаются.
-// на компьютере всё, кроме картинок, уходит агенту путём: он читает с диска
 function onFiles(){const files=[...fileIn.files];fileIn.value='';O.desktop?O.desktop.addFiles(files):addFiles(files)}
-// общий путь для выбора, перетаскивания и вставки из буфера
 function addFiles(files){for(const f of files){
   const mi=S.model&&O.modelInfo(S.model.providerID,S.model.modelID),mime=f.type||'application/octet-stream';
   if(!mime.startsWith('text/')&&mi&&mi.attachment===false){O.toast('Эта модель не принимает вложения');continue}
@@ -1203,11 +1166,8 @@ function renderAtts(){
     scroll);
   updateSend()}
 
-// «Лири печатает»: маленькое сообщение с тремя прыгающими точками, пропадает, когда начинается текст
-// тихая строчка вместо пузыря: бегущий блик по слову, по нажатию открывается «Что делает Лири»
 const typingBubble=()=>h('button',{type:'button',class:'typing','aria-label':O.tr('Liry is working. Show details','Лири работает. Показать подробности'),
   onclick:()=>O.liryOpenDetails&&O.liryOpenDetails()},h('span',{class:'ty-dots','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',{class:'ty-word',role:'status'},O.tr('Working','Работает')));
-// «Работает» висит поверх ленты в своём маленьком облачке: отдельной строкой она отрезала бы чёрным весь низ экрана.
 function typingFloat(on){
   if(floatEl.classList.contains('hide')!==on)return;
   const was=stick;
@@ -1218,7 +1178,6 @@ function typingFloat(on){
 let pending=null,pendingEl=null;
 function hidePending(){if(pendingEl){pendingEl.remove();pendingEl=null}}
 function showPending(){hidePending();pendingEl=h('div',{class:'status-line pending-line'},typingBubble());msgsEl.append(pendingEl);scrollEnd(true)}
-// черновик, вложения и упоминания переживают отправку «со стороны»: всё, что onSend берёт из поля, он берёт до первого await
 function keepingDraft(run){const draft=ta.value,a=atts,p=pathAtts,m=mentions;atts=[];pathAtts=[];mentions=[];
   try{run()}finally{ta.value=draft;atts=a;pathAtts=p;mentions=m;renderAtts();onInput()}}
 async function onSend(opts){
@@ -1266,7 +1225,7 @@ async function onSend(opts){
     }
   }catch(_){}
   let sendText=pathAtts.length?(text?text+'\n\n':'')+PATH_HEAD+'\n'+pathAtts.map(a=>'- '+a.path).join('\n'):text;
-  if(!voice&&sendText&&O.takeQuote)sendText=O.takeQuote(sendText);   // ответ с цитатой
+  if(!voice&&sendText&&O.takeQuote)sendText=O.takeQuote(sendText);
   const savedPaths=pathAtts.slice(),savedFiles=atts.slice();
   if(sendText)parts.push({type:'text',text:sendText});
   mentions.filter(m=>text.includes(m.tok)).forEach(m=>{const p=JSON.parse(JSON.stringify(m.part));if(p.source&&p.source.text){p.source.text.start=sendText.indexOf(m.tok);p.source.text.end=p.source.text.start+m.tok.length}parts.push(p)});
@@ -1296,7 +1255,6 @@ async function onSend(opts){
     if(!voice&&!quick){ta.value=text;pathAtts=savedPaths;atts=savedFiles;renderAtts();onInput()}
     return false;
   }}
-// Картинка: свой запрос и своя карточка, модель и variant пользователя не трогаются.
 let sending=false;
 async function sendImage(text,photos=[]){
   if(sending)return false;sending=true;
@@ -1306,7 +1264,7 @@ async function sendImage(text,photos=[]){
     const sid=await sess();
     if(!sid)throw new Error(O.tr('Could not create session','Не удалось создать сессию'));
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
-    if(fresh){O.store.set('session.model.'+sid,model);S.model=model;S.variant=variant;bus.emit('meta')}   // новый чат не должен менять выбор
+    if(fresh){O.store.set('session.model.'+sid,model);S.model=model;S.variant=variant;bus.emit('meta')}
     O.imggen.start(sid,text,model,photos);scrollEnd(true);
     if(fresh)api('PATCH','/session/'+sid,{title:text.slice(0,60)}).catch(()=>{});
     return true;
@@ -1314,8 +1272,6 @@ async function sendImage(text,photos=[]){
   finally{sending=false}
 }
 function clear(){wdNudges=0;ta.value='';atts=[];pathAtts=[];mentions=[];renderAtts();autosize();hidePop();updateSend()}
-/* Voice answers are spoken: deep reasoning only adds seconds of silence. In voice mode pick the lightest
-   reasoning variant the model offers (none/minimal/low/...); models without variants are left untouched. */
 function voiceVariant(){
   if(!O.voiceChatActive||!S.model)return null;
   const mi=O.modelInfo(S.model.providerID,S.model.modelID);
@@ -1325,8 +1281,6 @@ function voiceVariant(){
   return null;
 }
 async function sendVoice(text){
-  // The composer may hold a draft and attachments: a spoken phrase must
-  // neither overwrite the draft nor drag the attachments along with it.
   const draft=ta.value,savedAtts=atts,savedPathAtts=pathAtts;
   atts=[];pathAtts=[];ta.value=text;onInput();
   let ok=false;

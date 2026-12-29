@@ -1,6 +1,3 @@
-// Один общий индикатор прокрутки для всего приложения: тонкая стеклянная полоска у правого края
-// того контейнера, который сейчас листают. Появляется при прокрутке, плавно гаснет через секунду.
-// Системные полосы скрыты (CSS), поэтому нигде не торчат «серые палки».
 (() => {
   const O = window.OCM;
   const rail = document.createElement('i');
@@ -16,7 +13,6 @@
     const vh = el.clientHeight, sh = el.scrollHeight;
     if (sh <= vh + 4) { rail.classList.remove('on'); return; }
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-    // отступы контейнера уходят под шапку и панель ввода: ползунок туда не заезжает
     const top = Math.max(r.top + (parseFloat(cs.paddingTop) || 0), 0) + 6;
     const bottom = Math.min(r.bottom - (parseFloat(cs.paddingBottom) || 0), innerHeight) - 6;
     const track = Math.max(40, bottom - top);

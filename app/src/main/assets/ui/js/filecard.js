@@ -1,5 +1,3 @@
-// File card for the chat: the first lines of a text file are visible, a tap opens the full viewer at that line.
-// Images keep using O.renderMediaCard; everything else comes here.
 (function () {
 const O = window.OCM, h = O.h;
 const IMG = /\.(png|jpe?g|webp|gif|bmp|avif|ico)$/i;
@@ -19,7 +17,6 @@ const plural = n => {
   return n + (a === 1 && b !== 11 ? ' строка' : (a >= 2 && a <= 4 && (b < 10 || b >= 20)) ? ' строки' : ' строк');
 };
 
-// Open the full viewer and scroll to a line (1-based).
 O.openFileAt = (abs, line) => {
   O.openFile(abs);
   if (!line || line < 2) return;

@@ -168,7 +168,7 @@ test('UTIM: проверяется как обычный custom, молчаща�
   const um = s.models[P.modelId('custom', utim, 'utim/glm-5.3-flash-free')];
   assert.deepEqual(P.dueProbes(s, T0 + 60 * P.MIN).map(m => m.model).sort(), ['a', 'utim/glm-5.3-flash-free'], 'UTIM попадает в dueProbes как остальные custom');
   assert.ok(P.visible(s, um, T0), 'до проверки модель видна');
-  P.applyProbe(s, um.id, false, T0 + 60 * P.MIN, { note: 'timeout' });   // молчит дольше лимита проверки
+  P.applyProbe(s, um.id, false, T0 + 60 * P.MIN, { note: 'timeout' });
   assert.ok(!P.answering(um), 'answering обычная: fails>=2 прячет');
   assert.ok(!P.visible(s, um, T0 + 60 * P.MIN), 'молчащая UTIM-модель скрыта из списка');
   P.applyProbe(s, um.id, true, T0 + 65 * P.MIN, { ms: 900 });

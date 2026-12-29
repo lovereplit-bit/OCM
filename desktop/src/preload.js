@@ -1,4 +1,3 @@
-// Единственная дверь из страницы в систему. Работает только в главном окне: во фреймы предпросмотра не попадает.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('LiryNative', {
   sync: (name, args) => ipcRenderer.sendSync('liry:sync', name, args || []),

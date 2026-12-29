@@ -1,5 +1,3 @@
-// Окно на компьютере: история слева, чат с Лири по центру, справа «Что делает Лири», файлы, терминал и изменения.
-// Вся логика общая с телефоном — здесь только раскладка и то, что есть лишь у компьютера (клавиатура, мышь).
 (function () {
   const O = window.OCM;
   if (!O || !window.LiryNative) return;
@@ -21,7 +19,6 @@
 
   const ibtn = (icon, label, onclick, cls) => h('button', { class: 'dk-ib ' + (cls || ''), title: label, 'aria-label': label, onclick }, O.icon(icon));
 
-  // ---------- левая колонка: история ----------
   const dayOf = (t) => {
     const d = new Date(t), n = new Date();
     const diff = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
@@ -60,7 +57,6 @@
   }
   const focusInput = () => { const t = document.querySelector('#composer textarea'); if (t) t.focus(); };
 
-  // ---------- проект (рабочая папка) ----------
   const recent = () => O.store.get('dk.recent', []);
   async function openDir(dir) {
     if (!dir) return;
@@ -78,7 +74,6 @@
     O.actions(tr('Project', 'Проект'), items);
   }
 
-  // ---------- правая колонка ----------
   function setRight(open) {
     app.classList.toggle('no-right', !open);
     O.store.set('dk.right', open);
@@ -92,7 +87,6 @@
     renderWork();
   }
 
-  // карточка терминала под шагами, как на макете: что сейчас выполняется
   function renderTerm() {
     let part = null;
     const msgs = S.sid ? O.visibleMsgs(S.sid) : [];
@@ -115,7 +109,6 @@
     renderTerm();
   }
 
-  // ---------- изменяемая ширина ----------
   function grip(which) {
     const key = 'dk.w.' + which, css = '--dk-' + which;
     const g = h('div', { class: 'dk-grip dk-grip-' + which, title: tr('Drag to resize', 'Потяни, чтобы изменить ширину') });
@@ -133,9 +126,7 @@
     return g;
   }
 
-  // ---------- сборка окна ----------
   function build() {
-    // при первом запуске открываем папку проектов, а не корень
     const saved = O.store.get('dir');
     if (!saved || !N.sync('stat', [saved])) O.store.set('dir', DK.projects);
     N.sync('fs', ['mkdir', DK.projects, '']);
@@ -216,7 +207,6 @@
     if (recent()[0] !== S.dir) O.store.set('dk.recent', [S.dir, ...recent().filter((d) => d !== S.dir)].slice(0, 8));
   }
 
-  // app.js говорит, какая «вкладка» выбрана; на компьютере боковые открываются справа, чат остаётся на месте
   let shown = '';
   function show(tab) {
     if (!app) return;
@@ -232,10 +222,8 @@
   }
 
   O.desktop = { build, addFiles: (f) => addDropped(f), show: (t) => { if (t === 'files' || t === 'term' || t === 'changes') shown = ''; show(t); } };
-  // «Что делает Лири» на компьютере — не шторка поверх чата, а вкладка справа
   O.liryOpenDetails = () => { setRight(true); setRightTab('work'); right.classList.remove('flash'); void right.offsetWidth; right.classList.add('flash'); };
 
-  // ---------- палитра команд ----------
   let pal = null;
   function closePalette() { if (pal) { pal.remove(); pal = null; } }
   function palette() {
@@ -280,13 +268,11 @@
     draw(); input.focus();
   }
 
-  // ---------- клавиатура, перетаскивание, вставка ----------
   function addDropped(files) {
     const inline = [];
     for (const f of files) {
       const p = N.pathFor(f), st = p ? N.sync('stat', [p]) : null;
       if (st && st.dir) { openDir(p); return; }
-      // картинки уходят модели самими данными, остальное — путём: агент читает с диска
       if (!p || /^image\/(png|jpe?g|webp)$/.test(f.type)) inline.push(f);
       else O.attachPath(p, f.name, f.size);
     }
@@ -305,21 +291,18 @@
         else if (t.value.trim() || document.querySelector('#composer .att-item')) document.querySelector('#send').click();
         return;
       }
-      // в терминале Escape нужен самой оболочке (vim, отмена ввода)
       if (e.key === 'Escape' && !(t.closest && t.closest('.xterm'))) {
         if (pal) closePalette();
         else if (!O.back() && busySid()) O.api('POST', '/session/' + S.sid + '/abort', {}).catch((err) => O.toast(err.message));
         e.preventDefault(); return;
       }
       if (!key || e.altKey) return;
-      // по коду клавиши: работает и на русской раскладке
       const act = {
         KeyN: newChat, KeyK: palette, KeyO: pickFolder, KeyM: () => O.openModels(), KeyE: () => O.setTab('files'),
         KeyG: () => O.setTab('changes'), Backquote: () => O.setTab('term'), Comma: () => O.openSettings(),
         KeyB: () => document.querySelector('.dk-tl .dk-ib').click(), KeyJ: () => setRight(app.classList.contains('no-right')),
       }[e.code];
       if (!act) return;
-      // в терминале Ctrl+буква — это команды оболочки, не трогаем
       if (t.closest && t.closest('.xterm') && e.code !== 'Backquote') return;
       e.preventDefault(); act();
     }, true);

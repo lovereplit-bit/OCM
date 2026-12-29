@@ -21,13 +21,6 @@ object Notifier {
     const val ACTION = "action"
     const val QUOTA = "quota"
 
-    /**
-     * True while the full-screen voice chat is open (set from JS via OC.setVoiceChatActive).
-     * The user is already looking at the conversation and hearing the answer, so event
-     * notifications and chimes would only talk over the voice: [event] and [beep] drop
-     * everything while this is set, with no queue to replay after the chat closes.
-     * The ongoing foreground-service notification ([runtime]/[updateRuntime]) is not affected.
-     */
     @Volatile var voiceChatActive = false
         private set
 
@@ -35,8 +28,6 @@ object Notifier {
         voiceChatActive = active
         Log.i("OCM-NOTIFY", "voiceChatActive=$active")
         if (active) {
-            // Clear event notifications posted just before the chat opened, so the shade
-            // does not greet the user with stale "done/action/quota" entries afterwards.
             try {
                 val nm = NotificationManagerCompat.from(c)
                 listOf(DONE, ACTION, QUOTA).forEach { nm.cancel(eventId(it)) }
@@ -50,7 +41,6 @@ object Notifier {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("runtime", "Фоновая служба", NotificationManager.IMPORTANCE_LOW))
         listOf(DONE to "Задача завершена", ACTION to "Требуется действие", QUOTA to "Квота исчерпана").forEach { (id, name) ->
-            // Sound is played by Notifier.beep so each event has its own pleasant harmonic chime
             nm.createNotificationChannel(NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) })
         }
     }
@@ -74,8 +64,6 @@ object Notifier {
     }
 
     fun event(c: Context, kind: String, title: String, text: String) {
-        // Single gate for every caller (service watcher, JS bridge): no notification,
-        // no chime, nothing queued while the voice chat is open.
         if (voiceChatActive) { Log.i("OCM-NOTIFY", "dropped $kind event: voice chat active"); return }
         if (!Prefs.flag(c, "snd_$kind")) return
         beep(kind)
@@ -90,9 +78,6 @@ object Notifier {
     }
 
     fun beep(kind: String) {
-        // Gated unconditionally, including OC.testSound: that bridge call is not only the
-        // settings preview (unreachable under the full-screen voice chat anyway), JS also
-        // uses it as the actual quota/event chime, which must stay silent in voice chat.
         if (voiceChatActive) { Log.i("OCM-NOTIFY", "dropped $kind beep: voice chat active"); return }
         Thread {
             try {
@@ -101,10 +86,6 @@ object Notifier {
         }.start()
     }
 
-    /**
-     * Synthesizes soft, melodious acoustic bell and chime tones with gentle attack and warm decay.
-     * Replaces harsh telephony DTMF dial-tones with harmonious chords.
-     */
     private fun playChime(kind: String) {
         val sampleRate = 44100
 
@@ -112,17 +93,16 @@ object Notifier {
 
         val tones = when (kind) {
             DONE -> listOf(
-                // те же мягкие ноты, что и в голосовом режиме: E5 -> A5
                 Tone(659.25, 260, 0),
                 Tone(880.00, 520, 0)
             )
             ACTION -> listOf(
-                Tone(784.00, 110, 30), // G5
-                Tone(1046.50, 280, 0)  // C6 pleasant prompt
+                Tone(784.00, 110, 30),
+                Tone(1046.50, 280, 0)
             )
             QUOTA -> listOf(
-                Tone(587.33, 150, 30), // D5 mellow low
-                Tone(493.88, 320, 0)   // B4 soft descending note
+                Tone(587.33, 150, 30),
+                Tone(493.88, 320, 0)
             )
             else -> listOf(
                 Tone(523.25, 180, 0)
@@ -141,7 +121,6 @@ object Notifier {
 
             for (i in 0 until noteSamples) {
                 val t = i.toDouble() / sampleRate
-                // Тот же тембр, что у звуков интерфейса: синус и тихая октава
                 val wave = sin(2.0 * PI * tone.freq * t) +
                         0.16 * sin(4.0 * PI * tone.freq * t)
 

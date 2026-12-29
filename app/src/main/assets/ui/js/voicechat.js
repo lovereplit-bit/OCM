@@ -1,7 +1,3 @@
-// Voice chat: a full-screen, hands-free conversation with the agent.
-//   you speak -> Android recognizer -> text goes into the normal chat (same session, same model)
-//   -> the answer is spoken sentence by sentence while it is still being written (Piper on-device TTS)
-// The conversation stays in the chat history, so nothing is lost when the screen is closed.
 (function () {
 const O = window.OCM, h = O.h, S = O.S, bus = O.bus;
 
@@ -11,7 +7,6 @@ const VOICE_HINT = {
 };
 const SPEEDS = [0.9, 1.0, 1.15, 1.3];
 
-/* ---------- text -> speech-friendly text ---------- */
 function speechText(md) {
   let t = String(md || '').replace(/\[(?:sticker|стикер)\s*:\s*[a-z]*\]?/gi, ' ');
   t = t.replace(/```[\s\S]*?(```|$)/g, ' ');
@@ -31,8 +26,6 @@ function speechText(md) {
   return t.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{2,}/g, '\n');
 }
 
-/* Cuts the next speakable piece out of `t` starting at `from`.
-   Sentence by sentence keeps the first words coming fast; `first` makes the very first piece even shorter. */
 function takeChunk(t, from, final, first) {
   const rest = t.slice(from);
   if (!rest.trim()) return null;
@@ -42,13 +35,13 @@ function takeChunk(t, from, final, first) {
     const end = m.index + m[0].length;
     const tail = rest.slice(end);
     if (m[0] !== '\n') {
-      if (!tail.length && !final) return null;            // cannot tell yet whether the sentence really ended
+      if (!tail.length && !final) return null;
       const nx = tail.trimStart()[0];
-      if (nx && /[a-zа-яё]/.test(nx)) continue;            // "т.е. что", "e.g. this": not an end
+      if (nx && /[a-zа-яё]/.test(nx)) continue;
     }
     const piece = rest.slice(0, end).trim();
     if (!piece) { from += end; continue; }
-    if (piece.length < (first ? 3 : 14) && !final && tail.trim()) continue; // too short, merge with the next one ("Да." as the very first piece still speaks at once)
+    if (piece.length < (first ? 3 : 14) && !final && tail.trim()) continue;
     return { text: piece, end: from + end };
   }
   const limit = first ? 42 : 140;
@@ -64,16 +57,11 @@ function takeChunk(t, from, final, first) {
   if (final) return { text: rest.trim(), end: t.length };
   return null;
 }
-/* Central button icon per state: the phrase is sent by itself, so there is
-   never a "send" arrow. listening/recognizing = pulsing mic (tap finishes
-   the phrase early / cancels), thinking/speaking = stop, the rest = mic. */
 function mainIcon(state) {
   return state === 'speaking' || state === 'thinking' ? 'stop' : 'mic';
 }
 O.voiceText = { speechText, takeChunk, mainIcon };
 
-/* ---------- speech engines ---------- */
-// Same small interface for both: speak(text) -> id, stop(); events are reported through `on`.
 const on = { start() {}, idle() {}, level() {}, status() {} };
 let ttsIdle = true, ttsState = { state: 'unknown' };
 
@@ -102,19 +90,15 @@ const web = {
       if (!webPending) { clearInterval(webTimer); webTimer = null; on.level(0); on.idle(); }
     };
     u.onend = end;
-    u.onerror = () => { on.start(id); end() };   // count it as started so settle() cannot hang on a refused utterance
+    u.onerror = () => { on.start(id); end() };
     speechSynthesis.speak(u);
     return id;
   },
   stop() { try { speechSynthesis.cancel() } catch (_) {} webPending = 0; clearInterval(webTimer); webTimer = null; on.level(0) }
 };
-// Native is the engine (it falls back to the system TTS itself and reports
-// tts_status.engine). speechSynthesis does not exist in the Android WebView,
-// so `web` is only a last resort for running the UI in a desktop browser.
 let useWeb = false;
 const engine = () => (useWeb ? web : native);
 
-// Native side suppresses notifications/sounds while the voice screen is up.
 function setNativeVoiceActive(v) {
   O.voiceOpen = !!v;
   try { if (O.native && O.native.setVoiceChatActive) O.native.setVoiceChatActive(v) } catch (_) {}
@@ -134,7 +118,6 @@ function bindNativeEvents() {
   O.on('voice_error', d => { if (ui) ui.onVoiceError(d || {}) });
 }
 
-/* ---------- the screen ---------- */
 let ui = null;
 
 O.openVoiceChat = function () {
@@ -142,8 +125,6 @@ O.openVoiceChat = function () {
   if (!window.OC || !OC.startVoiceInput) { O.toast(O.tr('Voice mode works in the app only', 'Голосовой режим работает только в приложении')); return }
   if (!S.model) { O.toast(O.tr('Connect a model first', 'Сначала подключите модель')); if (O.openConnect) O.openConnect(); return }
   bindNativeEvents();
-  // Fresh screen, fresh engine choice: a web-voice fallback or a stuck
-  // "speaking" flag from a previous open must not leak into this one.
   useWeb = false; ttsIdle = true;
   setNativeVoiceActive(true);
   if (O.playSfx) O.playSfx('voice-open');
@@ -169,8 +150,7 @@ O.openVoiceChat = function () {
     error: O.tr('Something went wrong', 'Что-то пошло не так')
   };
 
-  /* --- DOM --- */
-  const geom = { cx: 0, cy: 0, R: 0 };   // orb geometry in CSS px, filled by fit()
+  const geom = { cx: 0, cy: 0, R: 0 };
   let ttsRetryTimer = null;
   const modelName = () => (S.model && S.model.modelID) || '';
   const cv = h('canvas', { class: 'vc-orb' });
@@ -194,9 +174,6 @@ O.openVoiceChat = function () {
     onclick: () => { if (mainLong) { mainLong = false; return; } mainTap(); } });
   const endBtn = h('button', { class: 'vc-btn vc-end', title: O.tr('End', 'Завершить'), onclick: () => close() }, O.icon('x'));
   const chatBtn = h('button', { class: 'vc-btn', title: O.tr('Open text chat', 'Открыть текстовый чат'), onclick: () => { close(); if (O.setTab) O.setTab('chat'); } }, O.icon('chat'));
-  // Only the sphere itself moves: no rings, shadow or orbiting dots around
-  // it. Top/texts/dock float above it; tapping near the sphere is the main
-  // action, the canvases never block the buttons.
   const root = h('div', { class: 'vc', onclick: e => {
       if (e.target.closest && e.target.closest('button')) return;
       const dx = e.clientX - geom.cx, dy = e.clientY - geom.cy;
@@ -216,10 +193,6 @@ O.openVoiceChat = function () {
     h('div', { class: 'vc-bottom' }, hintEl, h('div', { class: 'vc-dock' }, chatBtn, mainBtn, endBtn)));
   document.body.append(root);
 
-  // Nothing pops over the voice screen: toasts are held (only the last one)
-  // and re-shown after close so they are not lost; the quota modal is
-  // dropped (the quota error itself stays visible in the chat, and
-  // O.notifyLimit is gated in chat.js). Voice errors use the note line.
   const origToast = O.toast, origQuotaModal = O.showQuotaAccountModal;
   let queuedToast = null;
   const gatedToast = (m, ms) => { queuedToast = [m, ms] };
@@ -236,11 +209,6 @@ O.openVoiceChat = function () {
   };
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('open')));
 
-  /* --- Liry reacts to the conversation ---
-     listening: themed "cupped ear" art, leaning in; speaking: talking art
-     with an equalizer badge driven by the TTS level; thinking: the dedicated thinking art;
-     otherwise the idle video. Crossfade, quick debounce so fast
-     state flips do not flicker but listening/speaking react at once. */
   const liryAsset = n => (window.OCM_LIRY_ASSETS || {})[n] || '';
   const liryReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let liryMode = '', liryTimer = 0;
@@ -281,25 +249,11 @@ O.openVoiceChat = function () {
       : st.state === 'paused' ? 'paused' : 'idle';
     if (mode === liryMode) return;
     clearTimeout(liryTimer);
-    // listening/speaking are the conversation itself: react almost at once
     liryTimer = setTimeout(() => applyLiry(mode), mode === 'listening' || mode === 'speaking' ? 40 : 160);
   }
   applyLiry('idle');
 
-  /* --- orb: a real 3D sphere (raw WebGL), nothing around it ---
-     The sphere is generated geometry displaced in the vertex shader by
-     simplex noise (morphing with state + voice level), lit in the fragment
-     shader (wrap diffuse, specular, fresnel rim, flowing inner light) and
-     slowly rotating, so silhouette and light move like a 3D object. No
-     rings, shadow or orbiting dots: only the sphere itself moves, over a
-     very soft ambient background glow (.vc-glow). Without WebGL a plain
-     shaded 2D sphere is drawn on the 2D canvas instead. */
   let CX = 0, CY = 0, OR = 0, raf = 0, dpr = 1, fitKey = '';
-  // Both canvases are only as big as the sphere plus its morph margin
-  // (radius = 0.72 of half-canvas), never full-screen: a full-screen
-  // transparent layer cleared/composited every frame was the main lag on
-  // device. DPR is capped at 1.5 — the sphere is soft-shaded, the extra
-  // pixels of DPR 2+ bought nothing visible.
   const dotCv = h('canvas', { class: 'vc-dots', 'aria-hidden': 'true' });
   root.insertBefore(dotCv, root.firstChild);
   const dctx = dotCv.getContext('2d');
@@ -308,13 +262,13 @@ O.openVoiceChat = function () {
   const fit = () => {
     const vw = window.innerWidth, vh = window.innerHeight;
     const key = vw + 'x' + vh;
-    if (key === fitKey) return;                    // resize storms must not realloc canvases
+    if (key === fitKey) return;
     fitKey = key; VW = vw; VH = vh; dark = darkTheme();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const size = Math.round(Math.min(vw * 0.57, vh * 0.28, 250));
     geom.cx = vw / 2;
     geom.cy = vh * (vh < 560 ? 0.4 : 0.411);
-    geom.R = size * 0.37;                           // видимый радиус шара
+    geom.R = size * 0.37;
     glcv.style.width = size + 'px'; glcv.style.height = size + 'px';
     glcv.style.left = (geom.cx - size / 2) + 'px'; glcv.style.top = (geom.cy - size / 2) + 'px';
     glcv.width = Math.round(size * dpr * glScale); glcv.height = glcv.width;
@@ -323,14 +277,11 @@ O.openVoiceChat = function () {
     cv.width = glcv.width; cv.height = glcv.height;
     CX = cv.width / 2; CY = cv.height / 2; OR = cv.width * 0.37;
     dotCv.style.width = vw + 'px'; dotCv.style.height = vh + 'px';
-    dotCv.width = vw; dotCv.height = vh;            // точки мелкие, достаточно 1x
+    dotCv.width = vw; dotCv.height = vh;
     if (gl) gl.viewport(0, 0, glcv.width, glcv.height);
   };
   const ctx = cv.getContext('2d');
 
-  /* Шар: один полноэкранный квад с фрагментным шейдером. Силуэт аналитический круг с шумовой
-     модуляцией радиуса, рельеф возмущает нормаль. Нет граней и швов, нагрузка постоянная и малая;
-     при просадке кадров разрешение рендера снижается само (glScale). */
   const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
   const FS = `precision highp float;
 uniform vec2 uRes;uniform float uT,uL,uDark;
@@ -382,12 +333,12 @@ void main(){
   const DOT_GAP = 15;
   let lastDots = 0;
   function drawDots(t, a) {
-    if (t - lastDots < 32) return;                  // точки: 30 кадров/с
+    if (t - lastDots < 32) return;
     const dt = t - lastDots; lastDots = t;
     if (dt > 48) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1);
     if (slowFrames > 20 && glScale > 0.55) { glScale -= 0.15; slowFrames = 0; fitKey = ''; fit(); }
     const sec = t / 1000, rgbs = dark ? '138,146,164' : '132,138,152';
-    const clear = geom.R * 1.68;                    // вокруг шара чистая зона, точки плавно проявляются
+    const clear = geom.R * 1.68;
     dctx.clearRect(0, 0, VW, VH);
     const r1 = clear + (sec * 70) % 340, r2 = clear + (sec * 70 + 170) % 340;
     const lv = a;
@@ -423,15 +374,11 @@ void main(){
     if (st.dead) return;
     raf = requestAnimationFrame(frame);
     const t = now || performance.now();
-    // The orb moves slowly: cap drawing at ~60fps even on 120Hz screens,
-    // halving GPU work there for no visible difference.
     if (t - lastFrameAt < 15) return;
     lastFrameAt = t;
     st.lv += (st.lvTarget - st.lv) * 0.16;
     st.lvTarget *= 0.9;
     const a = st.lv, s = st.state;
-    // --vc-lv only drives the speaking equalizer badge; writing a custom
-    // property every frame invalidates style for the whole subtree.
     if (s === 'speaking') {
       const q = Math.round(a * 40) / 40;
       if (q !== lastLvShown) { lastLvShown = q; root.style.setProperty('--vc-lv', q.toFixed(3)); }
@@ -440,15 +387,13 @@ void main(){
     drawDots(t, a);
   }
   fit();
-  if (gl) cv.style.display = 'none';   // 2D canvas only exists for the no-WebGL fallback
+  if (gl) cv.style.display = 'none';
   raf = requestAnimationFrame(frame);
   const onResize = () => {
     clearTimeout(st.resizeTimer);
     st.resizeTimer = setTimeout(() => { if (!st.dead) fit(); }, 120);
   };
   window.addEventListener('resize', onResize);
-  // Backgrounded (app minimized / screen off): stop drawing and the Liry
-  // video instead of burning GPU behind the user's back; resume on return.
   const onVisibility = () => {
     if (st.dead) return;
     if (document.hidden) {
@@ -464,11 +409,8 @@ void main(){
   };
   document.addEventListener('visibilitychange', onVisibility);
 
-  /* --- view --- */
   let capNode = null, capText = null, capCls = null;
   function setCaption(text, cls) {
-    // Reuse the node: partial results arrive several times a second and
-    // rebuilding the line restarted its entry animation and layout each time.
     if (!text) { capEl.textContent = ''; capNode = null; capText = null; capCls = null; return; }
     const fullCls = 'vc-line ' + (cls || '');
     if (!capNode) { capNode = h('div', { class: fullCls }); capEl.append(capNode); capCls = fullCls; }
@@ -499,10 +441,6 @@ void main(){
   }
   function set(s, note) { st.state = s; st.note = note || ''; st.noteErr = false; render() }
 
-  /* --- speech recognition --- */
-  // Exactly one pending listen() and one live recognizer session at a time:
-  // overlapping timers used to stack startVoiceInput calls, and each native
-  // restart is another chance to hear the recognizer's own chime.
   function listen(delay) {
     if (st.dead) return;
     clearTimeout(st.listenTimer);
@@ -531,39 +469,28 @@ void main(){
   st.onVoiceError = d => {
     if (st.state !== 'listening' && st.state !== 'recognizing') return;
     st.recActive = false;
-    // 6 speech timeout, 7 no match, 5 client (often a cancel echo): nobody
-    // spoke. 8 recognizer busy: retry too, but through the same capped
-    // counter — it used to re-listen forever with no limit.
     if (d.code === 7 || d.code === 6 || d.code === 5 || d.code === 8) return listenAgainOrIdle(d.code === 8 ? 600 : 150);
     st.finishTap = false;
     set('idle', d.message || ''); setCaption('');
   };
   function listenAgainOrIdle(delay) {
-    // The user tapped "finish" and nothing was heard: go idle, do not
-    // silently start listening again behind their back.
     if (st.finishTap) { st.finishTap = false; st.retries = 0; set('idle'); setCaption(''); return }
     if (++st.retries <= 2) { listen(delay == null ? 150 : delay); return }
     st.retries = 0; set('idle'); setCaption('');
   }
 
-  /* --- sending and speaking the answer --- */
   const assistantIds = sid => new Set(O.visibleMsgs(sid || '').filter(m => m.info.role === 'assistant').map(m => m.info.id));
   async function submit(text) {
     const seq = ++st.submitSeq;
     clearTimeout(st.listenTimer); st.listenTimer = null;
     st.you = text; st.ai = ''; st.chunks.clear(); set('thinking'); setCaption(text, 'you dim');
-    // Pin the session for this reply: if S.sid changes mid-answer (new chat,
-    // session switch), events/pump/abort must still refer to this session,
-    // not silently follow the new one and hang forever.
     let sid = S.sid;
     if (!sid && O.chat.sess) { try { sid = await O.chat.sess() } catch (_) {} }
-    if (st.dead || seq !== st.submitSeq) return;   // interrupted/closed while resolving
+    if (st.dead || seq !== st.submitSeq) return;
     const r = { sid: sid || S.sid, base: assistantIds(sid || S.sid), offsets: new Map(), done: false, doneAt: 0, sent: 0, started: 0, first: true, sawBusy: false, t0: Date.now(), queue: [], ttsTries: 0, ttsFailed: false, aborted: false, emptySpoken: false };
     st.reply = r;
     O.voiceChatActive = true; O.voiceSystem = VOICE_HINT[lang];
     try { await O.chat.sendVoice(text) } catch (e) { if (st.reply === r && !st.dead) fail(e.message); return }
-    // Interrupt raced the send: the abort may have fired before the prompt
-    // was registered, so abort once more now that it definitely exists.
     if (r.aborted && r.sid) O.api('POST', '/session/' + r.sid + '/abort', {}).catch(() => {});
   }
   function fail(msg) {
@@ -576,11 +503,6 @@ void main(){
     set('idle', msg || ''); setCaption('');
   }
 
-  // A refused chunk (speak() -> -1, engine not ready yet) is queued, never
-  // dropped: pump() has already advanced the offset, so the queue is the only
-  // copy. Retried on tts_status=ready and on a timer; if the engine stays
-  // down, the web voice is the last resort (browser only) and after that the
-  // failure is shown on screen instead of silence, and settle() still runs.
   function note(msg, err) { st.note = msg || ''; st.noteErr = !!err; render() }
   function trySpeak(r, text) {
     try {
@@ -590,7 +512,7 @@ void main(){
     } catch (_) { return false }
   }
   function say(r, text) {
-    if (r.queue.length) { r.queue.push(text); return }      // keep the order behind a refused chunk
+    if (r.queue.length) { r.queue.push(text); return }
     if (!trySpeak(r, text)) {
       r.queue.push(text);
       note(O.tr('Preparing the voice…', 'Готовлю голос…'));
@@ -610,20 +532,17 @@ void main(){
     scheduleTtsRetry(r);
   }
   function giveUpTts(r) {
-    if (!useWeb && web.ok()) {                               // browser-only last resort
+    if (!useWeb && web.ok()) {
       useWeb = true; r.ttsTries = 0;
       note(O.tr('Using the system voice', 'Работает системный голос'));
       flushTts(r); return;
     }
     r.ttsFailed = true;
-    st.ai = r.queue.join(' ');                               // at least readable on screen
+    st.ai = r.queue.join(' ');
     r.queue.length = 0;
     note(O.tr('Could not speak the answer', 'Не удалось озвучить ответ'), true);
     settle();
   }
-  // Streaming fires part events many times a second and each pump re-runs
-  // speechText over the whole answer so far. Coalesce to ~7/s, but never
-  // delay the first chunk: if the last pump was a while ago, run at once.
   function pump(force) {
     if (st.dead || !st.reply) return;
     const now = Date.now();
@@ -651,21 +570,15 @@ void main(){
           off = c.end; r.first = false; say(r, c.text);
         }
         r.offsets.set(p.id, off);
-        // Пока нечего озвучивать — показываем стримящийся текст в подписи:
-        // ожидание «думания» перестает быть немым.
         if (!r.sent && clean.trim()) { st.ai = clean; setCaption(clean, 'ai dim'); }
-        if (!partDone) return;                              // keep the order: wait until this part is complete
+        if (!partDone) return;
       }
     }
   }
   function settle() {
     const r = st.reply; if (!r || !r.done || st.dead) return;
     if (r.queue.length || r.sent > r.started || !ttsIdle) return;
-    // Empty answer (tools only, no text): say so instead of silently
-    // reopening the mic as if nothing happened.
     if (!r.sent && !r.ttsFailed && !r.emptySpoken) {
-      // Текст ответа может прийти чуть позже сигнала «свободна»: «Готово.» раньше самого ответа
-      // звучало как его хвост. Ждём и проверяем ещё раз.
       if (Date.now() - r.doneAt < 1600) {
         clearTimeout(st.finishTimer);
         st.finishTimer = setTimeout(() => { st.finishTimer = null; if (st.reply === r && !st.dead) { pump(true); settle() } }, 1650 - (Date.now() - r.doneAt));
@@ -678,7 +591,7 @@ void main(){
     st.reply = null; st.chunks.clear(); O.voiceChatActive = true;
     if (!r.sent && !r.ttsFailed) st.ai = '';
     setCaption(st.ai, 'ai dim');
-    if (r.ttsFailed) {                                       // stay put so the error is actually seen
+    if (r.ttsFailed) {
       set('idle', O.tr('Could not speak the answer', 'Не удалось озвучить ответ'));
       st.noteErr = true; render(); setCaption(st.ai, 'ai dim');
       return;
@@ -687,9 +600,6 @@ void main(){
   }
   on.start = id => {
     const r = st.reply; if (!r || st.dead) return;
-    // Only chunks of the current reply count: a late start event from a
-    // previous (interrupted) reply must not inflate `started` and let
-    // settle() reopen the mic over speech that has not played yet.
     if (!st.chunks.has(id)) return;
     const txt = st.chunks.get(id);
     st.chunks.delete(id);
@@ -707,7 +617,7 @@ void main(){
     else if (d.state === 'loading') { progEl.classList.add('hide'); if (!st.reply) set('loading', '') }
     else if (d.state === 'ready') {
       progEl.classList.add('hide');
-      if (window.OC && OC.ttsSpeak) useWeb = false;   // native is back: prefer it again
+      if (window.OC && OC.ttsSpeak) useWeb = false;
       if (st.reply && st.reply.queue.length) flushTts(st.reply);
       if (st.state === 'loading' || st.state === 'init') {
         set('idle', d.engine === 'edge' ? O.tr('Voice: Svetlana', 'Голос: Светлана') : d.engine === 'piper' ? O.tr('Offline voice', 'Офлайн-голос') : /system/i.test(d.engine || '') ? O.tr('Using the system voice', 'Работает системный голос') : '');
@@ -729,7 +639,6 @@ void main(){
     bus.on('status', sid => {
       if (!evSession(sid) || !st.reply) return;
       const s = S.status[sid];
-      // снова занята, а ещё ничего не озвучено: ответ не закончен, ждём дальше
       if (s && s.type !== 'idle') { st.reply.sawBusy = true; if (st.reply.done && !st.reply.sent) st.reply.done = false; return }
       if (st.reply.sawBusy) finishReply();
     }),
@@ -744,14 +653,13 @@ void main(){
     const r = st.reply; if (!r || r.done) return;
     r.done = true; r.doneAt = Date.now(); pump(true);
     clearTimeout(st.finishTimer);
-    st.finishTimer = setTimeout(() => { st.finishTimer = null; if (st.reply === r && !st.dead) { pump(true); settle() } }, 450);   // late parts that arrive right after idle
+    st.finishTimer = setTimeout(() => { st.finishTimer = null; if (st.reply === r && !st.dead) { pump(true); settle() } }, 450);
     settle();
   }
   let idlePolls = 0;
   const watchdog = setInterval(() => {
     if (st.dead) return;
     const r = st.reply, now = Date.now();
-    // Recognizer died without any callback: do not sit in "listening" forever.
     if ((st.state === 'listening' || st.state === 'recognizing') && st.recActive && now - st.recActivityAt > 35000) {
       st.recActive = false;
       try { OC.cancelVoiceInput() } catch (_) {}
@@ -760,24 +668,17 @@ void main(){
     }
     if (!r) { idlePolls = 0; return }
     if (!r.sawBusy && now - r.t0 > 45000) { fail(O.tr('No answer from the model', 'Модель не ответила')); return }
-    // Missed idle event: the session is idle but the reply never finished.
     if (!r.done && r.sawBusy) {
       const s = S.status[r.sid || S.sid];
       if (!s || s.type === 'idle') { if (++idlePolls >= 2) { idlePolls = 0; finishReply(); } }
       else idlePolls = 0;
       return;
     }
-    // Lost chunk-start event: speech is over (ttsIdle) but `started` lags.
     if (r.done && !r.queue.length && ttsIdle && r.sent > r.started && now - r.doneAt > 8000) {
       r.started = r.sent; settle();
     }
   }, 3000);
 
-  /* --- controls --- */
-  // The user talked over the voice: native side already stopped playback.
-  // Only while speech is actually playing (or queued): a barge signal in
-  // pure "thinking" is far more likely a cough/echo false positive, and
-  // aborting the model request for it loses the whole answer.
   st.barge = () => {
     const r = st.reply;
     if (st.state !== 'speaking' && !(st.state === 'thinking' && r && r.sent > 0)) return;
@@ -787,15 +688,12 @@ void main(){
     clearTimeout(ttsRetryTimer); ttsRetryTimer = null;
     clearTimeout(st.pumpTimer); st.pumpTimer = null;
     clearTimeout(st.finishTimer); st.finishTimer = null;
-    st.submitSeq++;                                   // a submit still resolving must not send
+    st.submitSeq++;
     if (!already) engine().stop();
     ttsIdle = true; st.chunks.clear(); st.retries = 0; st.finishTap = false;
     const r = st.reply; st.reply = null;
     if (r) {
-      r.aborted = true; r.queue.length = 0;           // JS-side TTS queue dies with the reply
-      // Abort only this reply's unfinished request. (The old condition's
-      // operator precedence aborted whenever the session was busy at all,
-      // even for work started outside the voice chat.)
+      r.aborted = true; r.queue.length = 0;
       if (!r.done && r.sid) O.api('POST', '/session/' + r.sid + '/abort', {}).catch(() => {});
     }
     listen(200);
@@ -804,9 +702,6 @@ void main(){
     switch (st.state) {
       case 'speaking': case 'thinking': interrupt(); break;
       case 'listening':
-        // Tap = finish the phrase early. Always stop (never cancel), even
-        // with no partial yet: partials lag, cancel would throw the phrase
-        // away. If nothing was heard, finishTap sends us to idle, not retry.
         st.finishTap = true; st.recActivityAt = Date.now();
         try { OC.stopVoiceInput() } catch (_) {}
         set('recognizing');
@@ -841,8 +736,6 @@ void main(){
     clearTimeout(st.pumpTimer); st.pumpTimer = null;
     clearTimeout(st.finishTimer); st.finishTimer = null;
     clearTimeout(st.resizeTimer); st.resizeTimer = null;
-    // Drop the reply entirely: a late finish/settle after close used to
-    // flip O.voiceChatActive back on with the screen already gone.
     st.reply = null; st.chunks.clear(); st.recActive = false; ttsIdle = true;
     engine().stop(); try { OC.cancelVoiceInput() } catch (_) {}
     cancelAnimationFrame(raf); clearInterval(watchdog); clearTimeout(liryTimer); if (!liryVideo.paused) liryVideo.pause();
@@ -862,7 +755,6 @@ void main(){
   O.voiceChatActive = true; O.voiceSystem = VOICE_HINT[lang];
   set('init'); render();
 
-  /* --- start: make sure the voice is ready, then listen --- */
   let status = {};
   try { status = JSON.parse(OC.ttsStatus ? OC.ttsStatus() : '{}') } catch (_) {}
   if (!OC.ttsPrepare) { useWeb = web.ok(); set('idle'); listen(200); return }

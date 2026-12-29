@@ -18,24 +18,19 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/**
- * All traffic between the bundled UI and the local opencode server goes through here.
- * The UI never sees the port or the password, and needs no CORS or mixed-content tricks.
- */
 object Net {
     private val http = OkHttpClient.Builder()
-        .proxy(java.net.Proxy.NO_PROXY) // локальный сервер: прокси VPN не должен перехватывать 127.0.0.1
+        .proxy(java.net.Proxy.NO_PROXY)
         .connectTimeout(5, TimeUnit.SECONDS).readTimeout(15, TimeUnit.MINUTES).writeTimeout(60, TimeUnit.SECONDS).build()
     private val extHttp = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(true).build()
     fun externalClient(): OkHttpClient = extHttp
-    private const val INLINE = 200_000L                 // меньшее отдаём странице прямо в событии
-    private const val PAGE_MAX = 48L * 1024 * 1024      // больше страница всё равно не разберёт
+    private const val INLINE = 200_000L
+    private const val PAGE_MAX = 48L * 1024 * 1024
     private const val BLOB_URL = "https://appassets.androidplatform.net/_blob/"
     fun blobDir(c: Context) = File(c.cacheDir, "blobs")
 
-    /** Брошенные ответы и давно не нужные вложения не должны занимать телефон. */
     fun cleanup(c: Context) {
         val old = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(14)
         pool.execute {
@@ -44,10 +39,6 @@ object Net {
         }
     }
 
-    /**
-     * Ответ любого размера идёт потоком в файл и в память целиком не попадает.
-     * У JSON локального сервера крупные вложения выносятся в файлы (см. SlimJson).
-     */
     private fun deliver(c: Context, id: String, o: JSONObject, body: InputStream?, slim: Boolean) {
         if (body == null) { o.put("body", ""); return }
         val dir = File(c.cacheDir, "resp").apply { mkdirs() }
@@ -68,7 +59,6 @@ object Net {
         }
     }
 
-    /** Одна строка потока событий, без загрузки её в память целиком. */
     private class Line(private val src: okio.BufferedSource) : InputStream() {
         var ended = false
             private set
@@ -125,7 +115,7 @@ object Net {
                         .put("ct", r.header("Content-Type") ?: "")
                     try { deliver(c, id, o, r.body?.byteStream(), slim = false) } catch (_: IOException) { o.put("body", "") }
                 }
-            } catch (e: Throwable) {   // нехватка памяти не должна ронять приложение
+            } catch (e: Throwable) {
                 o.put("ok", false).put("status", 0).put("err", e.message ?: e.toString())
             }
             emit("exthttp", o)
@@ -150,7 +140,6 @@ object Net {
 
     fun drop(c: Context, id: String) { try { File(File(c.cacheDir, "resp"), id.replace("/", "")).delete() } catch (_: Exception) {} }
 
-    // ---- server-sent events: /global/event, reconnects by itself ----
     fun sseStart(c: Context, emit: (String, JSONObject) -> Unit) {
         sseStop()
         val g = ++sseGen
@@ -165,7 +154,6 @@ object Net {
                         emit("sse", JSONObject().put("t", "open"))
                         val src = r.body!!.source()
                         while (g == sseGen) {
-                            // событие с вложенным фото занимает мегабайты: вынимаем его так же, как из ответов
                             val line = Line(src)
                             val buf = ByteArrayOutputStream()
                             SlimJson.copy(line, buf, blobDir(c), BLOB_URL)
@@ -183,7 +171,6 @@ object Net {
 
     fun sseStop() { sseGen++; sseCall?.cancel(); sseCall = null }
 
-    // ---- WebSocket (PTY terminal) ----
     fun wsOpen(id: String, path: String, emit: (String, JSONObject) -> Unit) {
         wsClose(id)
         val req = Request.Builder().url("ws://${base()}$path").header("Authorization", auth()).build()
@@ -192,7 +179,7 @@ object Net {
             override fun onOpen(ws: WebSocket, response: Response) = ev("open")
             override fun onMessage(ws: WebSocket, text: String) = ev("msg", text)
             override fun onMessage(ws: WebSocket, bytes: ByteString) {
-                if (bytes.size > 0 && bytes[0].toInt() == 0) return // control frame, not terminal output
+                if (bytes.size > 0 && bytes[0].toInt() == 0) return
                 ev("bin", bytes.base64())
             }
             override fun onClosed(ws: WebSocket, code: Int, reason: String) { sockets.remove(id); ev("close") }
