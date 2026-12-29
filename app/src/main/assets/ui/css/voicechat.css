@@ -1,4 +1,3 @@
-/* Голосовой режим: шар на шейдере, точечный фон, стеклянная панель из трёх кнопок (макет Voice). */
 .vc{position:fixed;inset:0;z-index:1400;display:block;background:var(--lc-bg);color:var(--lc-t);opacity:0;transform:scale(.985);
   transition:opacity .35s var(--lc-ease),transform .45s var(--lc-spring);overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .vc.open{opacity:1;transform:none}

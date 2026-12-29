@@ -1,5 +1,3 @@
-// Файлы компьютера. Общий с телефоном код знает «телефонные» пути (/root/...) — здесь они
-// переводятся в настоящие папки; обычные пути проходят как есть.
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -26,7 +24,6 @@ module.exports = function createFiles({ configHome, dataHome, cache, projects, a
     return path.normalize(s);
   }
   const fail = (e) => ({ ok: false, err: e.message || String(e) });
-  // то, что нельзя переименовать или удалить целиком из интерфейса
   const guarded = (f) => f === path.parse(f).root || f === home || f === projects;
 
   return {
@@ -71,7 +68,6 @@ module.exports = function createFiles({ configHome, dataHome, cache, projects, a
       try { const f = real(p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, String(text)); return { ok: true }; }
       catch (e) { return fail(e); }
     },
-    // одиночный .md, загруженный как навык, превращаем в skills/<имя>/SKILL.md с шапкой
     importInto(src, dir, kind) {
       const target = real(dir);
       fs.mkdirSync(target, { recursive: true });
@@ -88,7 +84,7 @@ module.exports = function createFiles({ configHome, dataHome, cache, projects, a
       const out = kind === 'rules' || kind === 'project' ? 'AGENTS.md' : name;
       const dest = path.join(target, out);
       if (kind === 'project' && fs.existsSync(dest)) fs.copyFileSync(dest, dest + '.bak');
-      if (kind === 'rules') { // свои правила дописываются рядом с блоком приложения, а не вместо него
+      if (kind === 'rules') {
         const old = fs.existsSync(dest) ? fs.readFileSync(dest, 'utf8') : '';
         fs.writeFileSync(dest, (old ? old.replace(/\s+$/, '') + '\n\n' : '') + fs.readFileSync(src, 'utf8'));
       } else fs.copyFileSync(src, dest);

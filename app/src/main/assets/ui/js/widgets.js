@@ -1,7 +1,6 @@
 (function(){
 const O=window.OCM,h=O.h,S=O.S,bus=O.bus;
 
-// Universal Action Dispatcher
 O.dispatchAction=async function(act,target,data){
   if(!act)return;
   const a=String(act).toLowerCase().trim();
@@ -88,7 +87,6 @@ O.dispatchAction=async function(act,target,data){
   }
 };
 
-// Modal for choosing an app to open
 O.openAppChooser=async function(){
   const apps=[
     {name:'Telegram',id:'telegram',icon:'tg'},
@@ -121,7 +119,6 @@ O.openAppChooser=async function(){
   const s=O.sheet(O.tr('Open Android App','Запуск приложения Android'),box);
 };
 
-// In-App Web Project Preview (HTML + CSS + JS + Images)
 O.openPreview=function(relPath){
   const target=relPath&&relPath!=='.'?(O.isAbs(relPath)?relPath:(S.dir+'/'+relPath)):(S.dir||'/root');
   let previewUrl='https://appassets.androidplatform.net/_preview/index.html';
@@ -133,19 +130,16 @@ O.openPreview=function(relPath){
   }catch(e){console.error('preparePreview error:',e)}
 
   let isMobile=true;
-  // Скрипты работают, но страница изолирована: без allow-same-origin ей не видны данные приложения
   const frame=h('iframe',{
     sandbox:'allow-scripts allow-forms allow-modals allow-pointer-lock',
     class:'web-preview-frame',
     src:previewUrl
   });
 
-  // Direct srcdoc fallback for local HTML files
   if(target.endsWith('.html')||target.endsWith('.htm')){
     try{
       const r=O.native.readText(target);
       if(r&&r.ok&&r.text){
-        // Frame will load via URL or srcdoc
         frame.addEventListener('error',()=>{frame.srcdoc=r.text});
       }
     }catch(_){}
@@ -160,7 +154,7 @@ O.openPreview=function(relPath){
       if(e.key==='Enter'){
         const v=e.target.value.trim();
         if(v.startsWith('http://')||v.startsWith('https://')){
-          O.native.openLink(v);   // чужие сайты — только во внешнем браузере: внутри им был бы виден мост приложения
+          O.native.openLink(v);
         }else if(O.native&&O.native.preparePreview){
           const p=O.native.preparePreview(v);
           if(p)frame.src=p;
@@ -200,7 +194,6 @@ O.openPreview=function(relPath){
   O._activePreviewSheet=s;
 };
 
-// 3 Minimal Native Widgets (clean, zero slop)
 O.getBuiltinWidgets=function(){
   const usage=O.contextUsage?O.contextUsage(S.sid):null;
   const info=S.model&&O.modelInfo(S.model.providerID,S.model.modelID);
@@ -244,7 +237,6 @@ O.getBuiltinWidgets=function(){
   ];
 };
 
-// Clean Widgets Modal
 O.openWidgetsModal=function(){
   const wrap=h('div',{class:'ocm-w-list'});
   O.getBuiltinWidgets().forEach(w=>wrap.append(w.body.cloneNode(true)));
@@ -253,7 +245,6 @@ O.openWidgetsModal=function(){
   const s=O.sheet(O.tr('Widgets','Виджеты'),wrap,{full:false});
 };
 
-// Custom widget creator dialog
 O.openCustomWidgetCreator=function(){
   const ta=h('textarea',{class:'editor',style:{height:'160px'},placeholder:'<div class="ocm-widget" data-title="Мой кастомный виджет">\n  <p>Привет из OpenCode!</p>\n  <button data-action="new_chat">Новый чат</button>\n  <button data-action="open_app" data-target="telegram">Открыть Telegram</button>\n</div>'});
   ta.value=`<div class="ocm-widget" data-title="Мой Инструмент">\n  <p style="color:var(--mut);margin-bottom:10px;">Быстрые действия на устройстве:</p>\n  <div style="display:flex;gap:8px;flex-wrap:wrap;">\n    <button class="btn sm pri" data-action="new_chat">Новый чат</button>\n    <button class="btn sm" data-action="open_app" data-target="telegram">Telegram</button>\n    <button class="btn sm" data-action="preview">Предпросмотр</button>\n  </div>\n</div>`;
@@ -279,7 +270,6 @@ O.openCustomWidgetCreator=function(){
   const s=O.sheet(O.tr('Custom Widget Creator','Конструктор виджетов'),box,{full:true});
 };
 
-// Scan and bind events in custom widgets (in chat messages or dialogs)
 O.initCustomWidgets=function(root){
   if(!root)return;
   const elements=root.querySelectorAll('[data-action]');
@@ -297,13 +287,11 @@ O.initCustomWidgets=function(root){
   });
 };
 
-// Listen to native preview events (e.g. from openpreview CLI script or bridge)
 O.on('preview', d => {
   if (d && d.path) O.openPreview(d.path);
   else O.openPreview();
 });
 
-// Listen to native widget actions (e.g. from Android Home Screen widgets)
 O.on('widget_action', d => {
   if (d && d.action) O.dispatchAction(d.action, d.target, d);
 });

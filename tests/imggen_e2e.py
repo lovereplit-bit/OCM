@@ -1,5 +1,3 @@
-# Image generation in chat, headless Chromium against the fake server: python3 tests/imggen_e2e.py
-# (run.sh prepares UITEST_DIR). SHOTS=<dir> keeps the dark/light renders.
 import subprocess, time, sys, os, json
 from playwright.sync_api import sync_playwright
 UI=os.environ['UITEST_DIR']; SHOTS=os.environ.get('SHOTS',UI)
@@ -8,7 +6,6 @@ time.sleep(0.8)
 mock=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'mock.js')).read()
 res=[];errs=[]
 def chk(n,c): res.append(bool(c));print(('PASS ' if c else 'FAIL ')+n)
-# neutral landscape placeholder, drawn in the page
 LANDSCAPE="""()=>{const c=document.createElement('canvas');c.width=512;c.height=768;const x=c.getContext('2d');
 const g=x.createLinearGradient(0,0,0,500);g.addColorStop(0,'#8e959d');g.addColorStop(1,'#dcdfe2');x.fillStyle=g;x.fillRect(0,0,512,768);
 x.fillStyle='#eef0f1';x.beginPath();x.arc(372,170,42,0,7);x.fill();
@@ -30,7 +27,7 @@ PROV={'pics':{'name':'Pics','options':{'baseURL':'https://img.test/v1','apiKey':
 PHRASE='горное озеро в утреннем тумане'
 def last(pg): return pg.evaluate("(()=>{const a=OCM.imggen.items(OCM.S.sid);return a[a.length-1]})()")
 def pct(pg): return int(pg.locator('.ig-card').last.locator('.ig-pct').inner_text().strip('%'))
-def until(pg,expr,ms=8000):   # wait_for_function is blocked by the page CSP
+def until(pg,expr,ms=8000):
     for _ in range(ms//100):
         if pg.evaluate(expr): return
         pg.wait_for_timeout(100)
@@ -91,7 +88,6 @@ try:
       chk(name+': ticker stopped',pg.evaluate('!OCM.imggen.ticking()'))
       pg.screenshot(path=SHOTS+'/img_%s_3_done.png'%name)
 
-      # Google is down: MyMemory takes over
       pg.evaluate('window.__plainDelay=0;window.__plainMode="mymemory"')
       send(pg,'старый маяк')
       pg.wait_for_selector('.ig-card.ig-gen',timeout=15000)
@@ -108,28 +104,24 @@ try:
       pg.evaluate('b=>__imgAnswer(200,{data:[{b64_json:b}]})',img)
       pg.wait_for_timeout(900)
       chk(name+': retry works',last(pg)['phase']=='done')
-      # history survives a reload of the store
       sid=pg.evaluate('OCM.S.sid')
       chk(name+': saved on the phone',pg.evaluate("async s=>((await OCM.kv.get('img:'+s))||[]).length",sid)==2)
       chk(name+': order is phrase, image',pg.evaluate("[...document.querySelectorAll('#msgs .msg')].map(m=>m.classList.contains('user')?'u':'a').join('')")=='uaua')
       send(pg,'Кароче сгенерируй мне банан на дереве'); pg.wait_for_selector('.ig-card.ig-gen',timeout=8000)
       chk(name+': chatter is cut before translating',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, highly detailed, banana on a tree, soft lighting')
       pg.evaluate('b=>__imgAnswer(200,{data:[{b64_json:b}]})',img); pg.wait_for_selector('.ig-card.ig-done img',timeout=8000); pg.wait_for_timeout(300)
-      # translators down: offline dictionary still translates known words
       pg.evaluate('window.__plainMode="fail"')
       send(pg,'Фури кошка, без одежды')
       pg.wait_for_selector('.ig-card.ig-gen',timeout=15000)
       chk(name+': offline dictionary reserve',pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='masterpiece, best quality, highly detailed, furry cat without clothes, soft lighting')
       pg.evaluate('b=>__imgAnswer(200,{data:[{b64_json:b}]})',img)
       pg.wait_for_selector('.ig-card.ig-done img',timeout=8000)
-      # unknown words and everything down: honest error, Russian never sent
       nreq=pg.evaluate('__imgReqs.length')
       send(pg,'абвгдежз зиклмноп')
       pg.wait_for_selector('.ig-card.ig-error .ig-retry',timeout=15000); pg.wait_for_timeout(400)
       chk(name+': no Russian prompt sent when everything fails',pg.evaluate('__imgReqs.length')==nreq)
       chk(name+': translation error is honest','английский' in pg.locator('.ig-card.ig-error').inner_text())
       pg.evaluate('window.__plainMode="google"')
-      # a text model asks through `liry-image`: the app takes the request file and answers next to it
       pg.evaluate("""()=>{const f=window.__q={'/tmp/liry-t2i/aaaaaa111111.req':JSON.stringify({op:'list'})},ls=OC.ls,rd=OC.readText,wr=OC.writeText,fs=OC.fs;
         OC.ls=p=>p==='/tmp/liry-t2i'?JSON.stringify({ok:true,items:Object.keys(f).map(k=>({name:k.split('/').pop(),dir:false}))}):ls(p);
         OC.readText=p=>p in f?JSON.stringify({ok:true,text:f[p]}):rd(p);
@@ -146,7 +138,6 @@ try:
       got=pg.evaluate("JSON.parse(__q['/tmp/liry-t2i/bbbbbb222222.res'])")
       chk(name+': text model gets the picture back',got['ok'] and got['model']=='pics/paint-1' and got['src'].startswith('data:image/') and pg.evaluate('__imgReqs[__imgReqs.length-1].b.prompt')=='a banana on a tree')
       chk(name+': request file removed',not pg.evaluate("Object.keys(__q).some(k=>/\\.req$/.test(k))"))
-      # a text model still goes to chat
       pg.evaluate("OCM.setModel('opencode','quick-free')"); send(pg,'привет')
       pg.wait_for_timeout(700)
       chk(name+': text model sends a normal chat request',pg.evaluate("__srv.calls.some(c=>/prompt_async$/.test(c.p))"))

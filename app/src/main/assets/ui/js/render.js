@@ -1,7 +1,6 @@
 (function(){
 const O=window.OCM,h=O.h;
 
-// ---- Unified Grayscale Media Viewer & Photo Attachment Cards ----
 O.openImageLightbox=(src,caption,filename,prompt)=>{
   const resolved=(O.resolveMediaUrl?O.resolveMediaUrl(src):src)||src;
   const fname=filename||(caption&&!/\s{3,}/.test(caption)?caption:'')||'opencode_image.png';
@@ -29,7 +28,6 @@ O.openImageLightbox=(src,caption,filename,prompt)=>{
         action('download',O.tr('Save','Сохранить'),()=>{if(O.native&&O.native.saveImage)O.native.saveImage(resolved,fname)}),
         action('share',O.tr('Share','Поделиться'),()=>{if(O.native&&O.native.shareImage)O.native.shareImage(resolved,fname)}))));
 
-  // ---- жесты: щипок приближает, двойной тап — туда и обратно, свайп вниз закрывает ----
   const zoomEl=lb.querySelector('.ocm-lb-zoom');
   const MAX=6,pts=new Map();
   let s=1,x=0,y=0,from=null,moved=false,tapAt=0,tapT=0;
@@ -42,7 +40,6 @@ O.openImageLightbox=(src,caption,filename,prompt)=>{
     zoomEl.textContent=s>1.02?(Math.round(s*10)/10)+'×':'';
     lb.classList.toggle('zoomed',s>1.02)};
   function reset(){s=1;x=0;y=0;lb.style.opacity='';paint(true)}
-  // точка картинки под пальцем остаётся под пальцем при смене масштаба
   const zoomTo=(k,px,py,smooth)=>{const c=centre(),ns=Math.max(1,Math.min(MAX,k));
     x=(px-c.x)-((px-c.x)-x)*ns/s;y=(py-c.y)-((py-c.y)-y)*ns/s;s=ns;if(s===1){x=0;y=0}clamp();paint(smooth)};
   const grab=()=>{const a=[...pts.values()];
@@ -51,7 +48,6 @@ O.openImageLightbox=(src,caption,filename,prompt)=>{
     else from=null};
   stage.addEventListener('pointerdown',e=>{if(pts.size>1)return;try{stage.setPointerCapture(e.pointerId)}catch(_){}
     if(!pts.size)moved=false;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});grab();
-    // второй тап не отпустили: одним пальцем тянем масштаб вниз/вверх вокруг этой точки
     if(pts.size===1&&Date.now()-tapT<320){clearTimeout(tapAt);tapT=0;from.zoom=true;from.s=s}else if(pts.size>1){clearTimeout(tapAt);tapT=0}});
   stage.addEventListener('pointermove',e=>{
     if(!pts.has(e.pointerId)||!from)return;
@@ -76,7 +72,7 @@ O.openImageLightbox=(src,caption,filename,prompt)=>{
     if(from&&from.down){if(e.type==='pointerup'&&e.clientY-from.py>110){close();return}reset()}
     else if(!moved&&e.type==='pointerup'){
       if(from&&from.zoom)s>1.02?reset():zoomTo(2.6,e.clientX,e.clientY,true);
-      else{tapT=Date.now();tapAt=setTimeout(()=>lb.classList.toggle('bare'),320)}   // одиночный тап прячет кнопки
+      else{tapT=Date.now();tapAt=setTimeout(()=>lb.classList.toggle('bare'),320)}
     }else if(s<1.02)reset();
     from=null};
   stage.addEventListener('pointerup',up);
@@ -104,15 +100,12 @@ O.renderMediaCard=opts=>{
   const fname=String(opts.filename||'').trim()||O.basename(rawSrc.split('?')[0])||'image.png';
   const compact=Boolean(opts.compact);
 
-  // Фото от человека оформляется как карточка сгенерированной картинки ИИ:
-  // большое скруглённое фото, действия плотной пилюлей поверх угла, подпись под фото.
   if(opts.userPhoto){
     const open=()=>O.openImageLightbox(img.src||src,caption||O.tr('Image','Изображение'),fname);
     const img=h('img',{class:'ig-img',src,alt:caption||fname,loading:'lazy',onclick:open,
       onload:()=>{if(img.naturalWidth&&img.naturalHeight){
         const r=img.naturalWidth/img.naturalHeight;
         card.style.aspectRatio=img.naturalWidth+' / '+img.naturalHeight;
-        // очень высокое фото не растягивает ленту: высота как у ИИ-карточки, ширина по пропорциям
         card.style.width='min(280px,100%,'+Math.round(420*r)+'px)';
         cap.style.width=card.style.width;
       }}});
@@ -177,7 +170,6 @@ O.renderMediaCard=opts=>{
   return card;
 };
 
-// ---- markdown ----
 O.STICKERS={hi:'Привет!',done:'Готово!',code:'Пишу код',read:'Читаю файлы',run:'Запускаю',bug:'Ищу баг',ask:'Уточни?',oops:'Ой!',plug:'Подключаю',listen:'Слушаю',tell:'Смотри',sleep:'Я уснула…'};
 const stickers=t=>String(t||'')
   .replace(/\[(?:sticker|стикер)\s*:\s*([a-z]+)\]/gi,(m,k)=>{k=k.toLowerCase();return O.STICKERS[k]?'\n\n<img class="lc-sticker" src="stickers/'+k+'.webp" alt="'+O.STICKERS[k]+'">\n\n':''})
@@ -185,7 +177,7 @@ const stickers=t=>String(t||'')
 O.md=t=>{try{t=stickers(t);if(O.chatPre)t=O.chatPre(t);return DOMPurify.sanitize(marked.parse(t,{gfm:true}),{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','textarea','select'],FORBID_ATTR:['onerror','onload'],ADD_TAGS:['button','action','openapp'],ADD_ATTR:['data-action','data-target','data-path','type','target']})}catch{return'<pre>'+O.esc(t)+'</pre>'}};
 O.enhance=el=>{
   if(O.chatPost)O.chatPost(el);
-  el.querySelectorAll('code').forEach(c=>{if(!c.closest('pre')&&c.textContent.length>26)c.classList.add('long')});   // длинные пути и команды — отдельной строкой
+  el.querySelectorAll('code').forEach(c=>{if(!c.closest('pre')&&c.textContent.length>26)c.classList.add('long')});
   el.querySelectorAll('pre').forEach(pre=>{if(pre.dataset.e||pre.closest('.codeblock'))return;pre.dataset.e='1';
     const code=pre.querySelector('code');const lang=((code&&code.className.match(/language-([\w+#-]+)/))||[])[1]||'';
     if(code&&window.hljs){try{hljs.highlightElement(code)}catch{}}
@@ -194,7 +186,6 @@ O.enhance=el=>{
     const wrap=h('div',{class:'codeblock'+(one?' one':'')},h('div',{class:'code-bar'},h('span',null,LANG[lang.toLowerCase()]||lang||'Текст'),h('button',{class:'ibtn s','data-copy':'1','aria-label':'Копировать'},O.icon('copy'))));
     pre.replaceWith(wrap);wrap.append(pre)});
 
-  // Enhance Markdown images (local /root paths, relative files and data URLs) into unified photo cards
   const shownMedia=new Set();
   el.querySelectorAll('img').forEach(img=>{
     if(img.closest('.ocm-media-card')||img.classList.contains('lc-sticker')||img.classList.contains('lc-emo'))return;
@@ -212,14 +203,12 @@ O.enhance=el=>{
     }
   });
 
-  // Connect interactive buttons created in markdown
   el.querySelectorAll('button[data-action]').forEach(btn=>{
     if(btn._bound||btn.dataset.bound)return;
     btn._bound=true;
     btn.dataset.bound='1';
     btn.className='btn-widget-action inline-action-btn';
 
-    // Format button text with SVG artifact icon and clean label (remove any raw emojis)
     const rawText=btn.textContent.trim();
     const cleanText=rawText.replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\s]+/u,'').trim();
     const act=btn.dataset.action;
@@ -257,7 +246,6 @@ O.enhance=el=>{
     });
   });
 
-  // Connect custom action tags created by agent: <openapp target="..."> or <openapp>...</openapp>
   el.querySelectorAll('openapp, action[type="open_app"]').forEach(tag=>{
     if(tag.dataset.bound)return;tag.dataset.bound='1';
     const target=tag.getAttribute('target')||tag.textContent.trim();
@@ -272,7 +260,6 @@ O.enhance=el=>{
     }
   });
 
-  // Auto-detect project HTML files & generated image file paths mentioned in code spans
   el.querySelectorAll('code').forEach(c=>{
     const txt=c.textContent.trim();
     if(/\b(?:site\/index\.html|\/root\/.*\.html|[a-zA-Z0-9_.-]+\.html)\b/i.test(txt)){
@@ -293,7 +280,6 @@ O.enhance=el=>{
 };
 O.mdInto=(el,t)=>{el.innerHTML=O.md(t);O.enhance(el)};
 
-// ---- diff ----
 O.diffOps=(a,b)=>{const A=a.split('\n'),B=b.split('\n');let s=0;while(s<A.length&&s<B.length&&A[s]===B[s])s++;
   let ea=A.length,eb=B.length;while(ea>s&&eb>s&&A[ea-1]===B[eb-1]){ea--;eb--}
   const ops=[];for(let i=0;i<s;i++)ops.push([' ',A[i]]);
@@ -313,7 +299,6 @@ O.unifiedEl=txt=>{const box=h('div',{class:'diff'});String(txt||'').split('\n').
   const c=l.startsWith('+')&&!l.startsWith('+++')?'a':l.startsWith('-')&&!l.startsWith('---')?'d':l.startsWith('@@')?'h':(l.startsWith('---')||l.startsWith('+++')||l.startsWith('Index')||l.startsWith('==='))?'c':'';
   box.append(h('div',{class:c},l))});return box};
 
-// ---- vibrant modern file icons ----
 const FOLDER_SVG='<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M3 7a2 2 0 012-2h4.5l2 2H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" fill="#3f3f46"/><path d="M3 9.5h18v6.5a2 2 0 01-2 2H5a2 2 0 01-2-2V9.5z" fill="#52525b" opacity="0.95"/></svg>';
 const FOLDER_OPEN_SVG='<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M3 6a2 2 0 012-2h4.5l2 2H19a2 2 0 012 2v2H6a2 2 0 00-1.9 1.4L2.5 17.5A2 2 0 002 18V6z" fill="#3f3f46"/><path d="M4.5 19h15.2a2 2 0 001.9-1.4l2.1-7a1.5 1.5 0 00-1.4-1.9H6.1a2 2 0 00-1.9 1.4l-2.3 7.5A1.5 1.5 0 003.3 21h1.2z" fill="#71717a"/></svg>';
 
@@ -359,10 +344,8 @@ O.fileIcon=(name,isDir,open)=>{
   return span;
 };
 O.iconsReady=Promise.resolve();
-// language for highlight.js
 const LANG={py:'python',js:'javascript',mjs:'javascript',cjs:'javascript',ts:'typescript',tsx:'typescript',jsx:'javascript',json:'json',jsonc:'json',md:'markdown',html:'xml',htm:'xml',xml:'xml',svg:'xml',css:'css',scss:'scss',less:'less',go:'go',rs:'rust',java:'java',kt:'kotlin',kts:'kotlin',swift:'swift',c:'c',h:'c',cpp:'cpp',cc:'cpp',hpp:'cpp',cs:'csharp',php:'php',rb:'ruby',lua:'lua',sh:'bash',bash:'bash',zsh:'bash',yml:'yaml',yaml:'yaml',toml:'ini',ini:'ini',sql:'sql',dockerfile:'dockerfile',gradle:'groovy',vue:'xml',diff:'diff',patch:'diff'};
 O.langOf=p=>LANG[O.ext(p)]||(O.basename(p).toLowerCase()==='dockerfile'?'dockerfile':null);
-// highlighted code split into lines (keeps spans balanced across lines)
 O.codeLines=(text,lang)=>{let html;try{html=lang&&hljs.getLanguage(lang)?hljs.highlight(text,{language:lang,ignoreIllegals:true}).value:O.esc(text)}catch{html=O.esc(text)}
   const out=[];let open=[];for(const line of html.split('\n')){let s=open.join('')+line;const re=/<span[^>]*>|<\/span>/g;let m;const st=[...open];
     while((m=re.exec(line))){if(m[0]==='</span>')st.pop();else st.push(m[0])}open=st;out.push(s+'</span>'.repeat(st.length))}return out};

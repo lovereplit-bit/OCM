@@ -1,24 +1,17 @@
-// Генерация изображений в чате. Картиночная модель определяется по конфигу провайдера,
-// обычный chat-запрос не уходит: POST {baseURL}/images/generations.
-// Такие сообщения живут на телефоне (сервер opencode о них не знает).
 (function(root){
 const DEF_SIZE=[512,768];
 const QUALITY='masterpiece, best quality, highly detailed';
 
-// ---------- чистые функции (проверяются в tests/unit.js) ----------
 const isImageDef=m=>!!m&&(m.kind==='image'||!!(m.modalities&&Array.isArray(m.modalities.output)&&m.modalities.output.includes('image'))||
   !!(m.capabilities&&m.capabilities.output&&m.capabilities.output.image));
 const parseSize=v=>{const x=/^\s*(\d{2,5})\s*[x×*]\s*(\d{2,5})\s*$/i.exec(String(v||''));return x?[+x[1],+x[2]]:DEF_SIZE};
-// ожидаемое время 30–55 с по площади и шагам
 const expectedMs=(w,h,steps)=>{const f=(w*h)/(DEF_SIZE[0]*DEF_SIZE[1])*(steps>0?steps/25:1);
   return Math.round(Math.min(55,Math.max(30,35*Math.sqrt(f)))*1000)};
-// подготовка: 0→10; генерация: замедляющаяся кривая до 86 за ожидаемое время, дальше медленно к 95
 const prepPct=ms=>10*(1-Math.exp(-Math.max(0,ms)/3500));
 const genPct=(ms,eta,base)=>{const x=Math.max(0,ms)/eta;
   return Math.min(95,x<1?base+(86-base)*(1-(1-x)*(1-x)):86+9*(1-Math.exp(1-x)))};
 const hasCyrillic=t=>/[\u0400-\u04FF]/.test(String(t||''));
 
-// ---------- разбор просьбы: «кароче сгенерируй мне банан на дереве» → «банан на дереве» ----------
 const END='(?![\\p{L}])';
 const lead=(words,tail)=>new RegExp('^(?:(?:'+words+')'+END+tail+')+','iu');
 const FILLER=lead('ну|а|и|так|вот|короче|кароче|крч|слушай|смотри|пожалуйста|пж|плиз|плз|привет|лири|liry|hey|ok|окей|можешь|можно|давай|хочу|хочется|надо|нужно|нужен|нужна','[\\s,!.:—–-]*');
@@ -27,7 +20,6 @@ const FORME=lead('мне|нам|для меня|для нас|пожалуйст
 const NOUN=new RegExp('^(?:(?:одну|один|одно|какую-?нибудь|какой-?нибудь|an?|some)\\s+)?(?:картинк\\p{L}*|картину|изображени[ея]|фото(?:графи[юяи])?|фотк[ауи]|фоточк\\p{L}*|арт|рисунок|пикч\\p{L}*|обои|image|picture|photo|pic|art|wallpaper)'+END+'[\\s,:—–-]*','iu');
 const LINK=lead('с|со|где|на котор(?:ой|ом)|of|with','\\s*');
 const TAIL=new RegExp('[\\s,]*(?<![\\p{L}])(?:пожалуйста|пж|плиз|плз|please)[\\s.!)]*$','iu');
-// стиль вынимается из фразы и идёт в шаблон готовым тегом
 const style=(body,tag)=>[new RegExp('(?<![\\p{L}\\d])(?:(?:в|in)\\s+(?:стиле\\s+)?)?(?:'+body+')(?![\\p{L}\\d])','giu'),tag];
 const STYLES=[
   style('аниме(?:[\\s-]*стил\\p{L}*)?|anime(?:\\s+style)?','anime style'),
@@ -44,7 +36,6 @@ function parseRequest(text){
   let s=raw.replace(FILLER,'');
   const verb=VERB.test(s);
   s=s.replace(VERB,'').replace(FORME,'');
-  // «art nouveau» без глагола — это тема, а не просьба: английское слово убираем только после глагола
   if(NOUN.test(s)&&(verb||/^[а-яё]/i.test(s)))s=s.replace(NOUN,'').replace(FORME,'').replace(LINK,'');
   s=s.replace(TAIL,'').replace(/[\s.!?]+$/,'').trim();
   if(!s)return{subject:raw,styles:[]};
@@ -52,14 +43,12 @@ function parseRequest(text){
   for(const [re,tag] of STYLES){re.lastIndex=0;if(re.test(rest)){styles.push(tag);rest=rest.replace(re,' ')}}
   rest=rest.replace(/\s+/g,' ').replace(/\s+([,.])/g,'$1').replace(/^[\s,.:—-]+|[\s,.:—-]+$/g,'').trim();
   return rest?{subject:rest,styles}:{subject:s,styles:[]}}
-// шаблон: качество, предмет, стиль, свет
 function buildPrompt(subject,styles){
   let t=String(subject||'').replace(/\s+/g,' ').replace(/^["'«“\s]+|["'»”.!\s]+$/g,'').slice(0,700);
   if(!t)return '';
   if(/^[A-Z][a-z\s]/.test(t))t=t[0].toLowerCase()+t.slice(1);
   const tags=styles||[];
   return [QUALITY,t,...tags,tags.includes('photorealistic')?'sharp focus, natural light':'soft lighting'].join(', ')}
-// человек сам написал готовый английский промпт: не трогаем
 const isReadyPrompt=t=>!hasCyrillic(t)&&/^\s*(masterpiece|best quality)/i.test(String(t||''));
 const acceptTranslation=t=>{const s=String(t||'').replace(/\s+/g,' ').trim();return s&&!hasCyrillic(s)&&!/MYMEMORY WARNING/i.test(s)?s:''};
 function parseImages(data){
@@ -77,12 +66,9 @@ const isLiryPhoto=x=>/(^|\/)liry-photo$/.test(String((x&&(x.mid||x.id||x.modelID
 const isImageEntry=x=>!!x&&(isImageDef(x.m||x)||isLiryPhoto(x));
 const PROMO_MS=3*864e5;
 const promoActive=(startedAt,now)=>!!startedAt&&now-startedAt<PROMO_MS;
-// ---------- обычный переводчик из интернета (без ИИ) ----------
-// MyMemory/Google могут вернуть предупреждение о лимите вместо перевода — такое не принимаем.
 const parseMyMemory=d=>{const t=d&&d.responseData&&d.responseData.translatedText;
   return typeof t==='string'&&!/MYMEMORY WARNING|INVALID|QUERY LENGTH LIMIT/i.test(t)?t:''};
 const parseGoogle=d=>Array.isArray(d)&&Array.isArray(d[0])?d[0].map(x=>Array.isArray(x)?x[0]||'':'').join(''):'';
-// локальный словарь частых слов промптов: последний офлайн-резерв, основы слов
 const DICT={'фур':'furry','кошк':'cat','кот':'cat','собак':'dog','девушк':'girl','девочк':'girl','женщин':'woman','парень':'guy','мужчин':'man','мальчик':'boy','аниме':'anime','мульт':'cartoon','фото':'photo','картинк':'picture','рисунок':'drawing','арт':'art','без':'without','одежд':'clothes','гол':'nude','обнаж':'nude','плать':'dress','юбк':'skirt','купальник':'swimsuit','бикини':'bikini','бель':'lingerie','чулк':'stockings','школьн':'school','форм':'uniform','лес':'forest','озер':'lake','гор':'mountain','море':'sea','пляж':'beach','город':'city','улиц':'street','дом':'house','комнат':'room','квартир':'apartment','школ':'school','парк':'park','сад':'garden','небо':'sky','солнц':'sun','лун':'moon','звезд':'stars','ноч':'night','утр':'morning','вечер':'evening','день':'day','зимн':'winter','снег':'snow','лет':'summer','осен':'autumn','весен':'spring','дожд':'rain','туман':'fog','закат':'sunset','рассвет':'sunrise','красив':'beautiful','мил':'cute','сексуальн':'sexy','длинн':'long','коротк':'short','волос':'hair','глаз':'eyes','черн':'black','бел':'white','красн':'red','син':'blue','зелен':'green','розов':'pink','фиолетов':'purple','желт':'yellow','рыж':'red hair','блондин':'blonde','брюнет':'dark hair','уш':'ears','хвост':'tail','крыл':'wings','улыбк':'smile','стоит':'standing','сидит':'sitting','лежит':'lying','идет':'walking','бежит':'running','спит':'sleeping','танцу':'dancing','портрет':'portrait','крупн':'close-up','план':'shot','стиль':'style','реалистичн':'realistic','детальн':'detailed','качеств':'quality','свет':'lighting','темн':'dark','ярк':'bright','цвет':'color','черно-бел':'black and white','монохром':'monochrome','старый':'old','маяк':'lighthouse','замок':'castle','дракон':'dragon','эльф':'elf','ведьм':'witch','робот':'robot','космос':'space','звездолет':'spaceship','машин':'car','мотоцикл':'motorcycle','поезд':'train','самолет':'airplane','корабл':'ship','цветок':'flower','роз':'rose','дерево':'tree','трава':'grass','река':'river','водопад':'waterfall','остров':'island','пустын':'desert','снежн':'snowy','лед':'ice','огонь':'fire','вода':'water','облак':'clouds','радуг':'rainbow','в':'in','на':'on','у':'near','с':'with','и':'and','вместе':'together','один':'alone','одна':'alone','два':'two','три':'three','много':'many','большой':'big','маленьк':'small','новый':'new','персонаж':'character','героин':'heroine','герой':'hero','принцесс':'princess','королев':'queen','рыцар':'knight','воин':'warrior','маг':'mage','киберпанк':'cyberpunk','фэнтези':'fantasy','средневеков':'medieval','японск':'japanese','корейск':'korean','русск':'russian','школьниц':'schoolgirl','студентк':'student','медсестр':'nurse','горничн':'maid','полицейск':'police','спорт':'sport','пляжн':'beach','летн':'summer','зимний':'winter','тепл':'warm','холодн':'cold','уютн':'cozy','романтичн':'romantic','грустн':'sad','весел':'happy','серьезн':'serious','задумчив':'thoughtful','взгляд':'gaze','камер':'camera','смотрит':'looking at viewer','спиной':'from behind','сбоку':'side view','сверху':'from above','снизу':'from below'};
 const dictTranslate=phrase=>{
   const words=String(phrase||'').toLowerCase().replace(/ё/g,'е').split(/[^a-zа-я0-9-]+/i).filter(Boolean);
@@ -101,7 +87,6 @@ const O=root.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
 const items=new Map(),loaded=new Set(),views=new Map();
 let ticker=0;
 
-// ---------- настройки провайдера ----------
 const rawProvider=pid=>{try{return (O.readCfgObj().provider||{})[pid]||{}}catch(_){return{}}};
 const rawModel=(cfg,mid)=>(cfg.models&&(cfg.models[mid]||Object.values(cfg.models).find(m=>m&&m.id===mid)))||{};
 function target(pid,mid){
@@ -123,12 +108,9 @@ function credentials(pid,t){
   if(key)headers.Authorization='Bearer '+key;
   return{base,headers}}
 
-// ---------- промпт: переводчик из интернета и шаблон ----------
-// Ни одна модель тут не участвует: фраза разбирается на месте, переводится и подставляется в шаблон.
 async function rewrite(phrase,withPhoto){
   const raw=String(phrase||'').replace(/\s+/g,' ').trim();
   if(isReadyPrompt(raw))return raw;
-  // с приложенным фото это правка («сделай фон красным»): глагол — часть смысла, ничего не срезаем
   const req=withPhoto?{subject:raw,styles:[]}:parseRequest(raw);
   let subject=req.subject;
   if(hasCyrillic(subject)){
@@ -137,7 +119,6 @@ async function rewrite(phrase,withPhoto){
   }
   return buildPrompt(subject,req.styles);
 }
-// Google, затем MyMemory, затем локальный словарь; русский в генератор не уходит
 async function translate(phrase){
   const q=encodeURIComponent(phrase);
   const tries=[
@@ -148,7 +129,6 @@ async function translate(phrase){
       if(r&&r.ok){const out=acceptTranslation(parse(r));if(out)return out}}catch(_){}
   }
   return acceptTranslation(dictTranslate(phrase))}
-// сам запрос к генератору: общий для чата и для текстовых моделей (команда liry-image)
 async function generate(pid,mid,prompt,images){
   const t=target(pid,mid);
   if(!t)throw new Error(O.tr('This model is no longer an image model','Эта модель больше не настроена как картиночная'));
@@ -161,7 +141,6 @@ async function generate(pid,mid,prompt,images){
   const src=parseImages(r.data)[0];
   if(!src)throw new Error(O.tr('The generator returned no image','Генератор не вернул картинку'));
   return src}
-// все картиночные модели, какие сейчас подключены
 function models(){
   const out=[];
   for(const p of S.providers||[])for(const mid of Object.keys(p.models||{})){
@@ -169,7 +148,6 @@ function models(){
     if(t&&credentials(p.id,t).base)out.push({id:p.id+'/'+mid,pid:p.id,mid,name:t.name,size:t.w+'x'+t.h})}
   return out}
 
-// ---------- сообщения в ленте ----------
 const list=sid=>{let a=items.get(sid);if(!a){a=[];items.set(sid,a)}return a};
 function msgsOf(it){
   let v=views.get(it.id);
@@ -196,7 +174,6 @@ bus.on('open',async sid=>{
     have.push(it)});
   if(S.sid===sid)O.chat.renderAll()});
 
-// ---------- прогресс ----------
 function advance(it,now){
   const v=it.phase==='gen'?genPct(now-it.tGen,it.eta,it.base):prepPct(now-it.t0);
   it.pct=Math.max(it.pct||0,v);return Math.floor(it.pct+.001)}
@@ -212,7 +189,6 @@ function tick(){
   act.forEach(it=>{advance(it,Date.now());document.querySelectorAll('.ig-card[data-ig="'+it.id+'"]').forEach(c=>paint(c,it))})}
 const startTicker=()=>{if(!ticker)ticker=setInterval(tick,500)};
 
-// ---------- точки с переливом, как в голосовом чате ----------
 const canvases=new Set();let raf=0,lastDraw=0;
 function drawDots(cv,sec){
   const W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
@@ -235,7 +211,6 @@ function frame(t){
   raf=canvases.size?requestAnimationFrame(frame):0}
 const animate=cv=>{cv._miss=0;canvases.add(cv);if(!raf)raf=requestAnimationFrame(frame)};
 
-// ---------- карточка ----------
 function card(it){
   const el=h('div',{class:'ig-card ig-'+it.phase,'data-ig':it.id});
   el.style.aspectRatio=it.w+' / '+it.h;
@@ -265,7 +240,6 @@ function card(it){
       h('button',{type:'button',class:'ig-retry',onclick:ev=>{ev.stopPropagation();run(it)}},O.tr('Retry','Повторить'))));
   }
   return el}
-// вызывается из ленты: пересобирает карточку только при смене фазы
 function fill(el,p){
   const it=p.item,key=it.id+':'+it.phase+':'+(it.run||0);
   el.className='part ig-part';
@@ -273,7 +247,6 @@ function fill(el,p){
   el.textContent='';el.append(card(it));
   if(it.phase==='done'&&it.prompt)el.append(h('button',{type:'button',class:'ig-prompt',title:it.prompt,onclick:e=>{e.stopPropagation();O.native.copy(it.prompt)}},it.prompt))}
 
-// ---------- запуск ----------
 async function run(it){
   const n=it.run=(it.run||0)+1;
   Object.assign(it,{phase:'prep',t0:Date.now(),tGen:0,base:0,pct:0,err:'',src:'',prompt:''});

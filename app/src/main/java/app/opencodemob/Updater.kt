@@ -13,11 +13,6 @@ import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-/**
- * Two OTA layers, like `pkg upgrade` in Termux:
- *  1. the app itself  - newest APK from our GitHub Releases
- *  2. the opencode core - newest stable v1.* release, swapped inside the rootfs without reinstalling the APK
- */
 object Updater {
     data class AppUpdate(val name: String, val code: Int, val url: String)
 
@@ -44,7 +39,6 @@ object Updater {
         return null
     }
 
-    /** Newest stable release of the 1.x line only. v2 never gets picked up. */
     fun latestCore(): String? {
         val arr = JSONArray(getText("https://api.github.com/repos/anomalyco/opencode/releases?per_page=100"))
         for (i in 0 until arr.length()) {
@@ -109,7 +103,7 @@ object Updater {
         }
         tgz.delete()
         check(found) { "opencode binary not found in archive" }
-        Os.chmod(next.path, 0x1ED) // 0755
+        Os.chmod(next.path, 0x1ED)
         check(next.renameTo(bin)) { "cannot replace opencode binary" }
         File(Runtime.rootfs(c), "etc/opencode-version").writeText(tag)
     }

@@ -1,5 +1,3 @@
-// Каталог поддерживаемых провайдеров. Все они понимают OpenAI-совместимый /chat/completions.
-// Список моделей по умолчанию лишь подсказка: актуальный берётся кнопкой «Найти модели».
 export const PROVIDERS = {
   groq:       { name: 'Groq',               base: 'https://api.groq.com/openai/v1',                          models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b'] },
   gemini:     { name: 'Google Gemini',      base: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'], resetUtcHour: 8 },
@@ -15,7 +13,6 @@ export const PROVIDERS = {
 
 export const isProvider = p => Object.prototype.hasOwnProperty.call(PROVIDERS, p);
 
-/** Адрес и заголовки для обращения к конкретному ключу. */
 export function upstream(key, path) {
   const p = PROVIDERS[key.provider];
   let base = key.base || p.base, token = key.secret;
@@ -30,8 +27,6 @@ export function upstream(key, path) {
   return { url: base.replace(/\/+$/, '') + path, headers };
 }
 
-/** Безопасный https-адрес для своего API. Терпит ввод без https:// и хвосты
- *  /models, /chat/completions, /images/generations — их часто копируют целиком. */
 export function cleanBase(u) {
   let s = String(u || '').trim();
   if (!s) return '';
@@ -44,7 +39,6 @@ export function cleanBase(u) {
   } catch { return ''; }
 }
 
-/** Картиночные модели: им нужен /images/generations, а не chat/completions. */
 export function isImageModelId(id) {
   const s = String(id || '').toLowerCase().split('/').pop();
   if (s === 'nsfw-high' || s === 'nsfw-low' || s === 'liry-photo') return true;
@@ -52,7 +46,6 @@ export function isImageModelId(id) {
 }
 export const modelKind = (model, kind) => kind === 'image' || kind === 'text' ? kind : (isImageModelId(model) ? 'image' : 'text');
 
-/** Достаёт идентификаторы моделей из ответа /models разных провайдеров. */
 export function parseModelList(provider, json) {
   const arr = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : Array.isArray(json?.models) ? json.models : [];
   const out = [];
@@ -61,7 +54,7 @@ export function parseModelList(provider, json) {
     if (!id || typeof id !== 'string') continue;
     id = id.replace(/^models\//, '');
     if (PROVIDERS[provider]?.freeOnly && !(m?.pricing && Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0)) continue;
-    if (/embed|whisper|tts|guard|moderation|rerank|vision-preview|speech/i.test(id)) continue;   // картиночные не режем: у них kind=image
+    if (/embed|whisper|tts|guard|moderation|rerank|vision-preview|speech/i.test(id)) continue;
     out.push(id);
   }
   return [...new Set(out)].slice(0, 200);

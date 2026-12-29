@@ -1,4 +1,3 @@
-// Запуск локального ядра (opencode serve) и весь обмен с ним. Порт и пароль страница не видит.
 const { spawn, spawnSync } = require('child_process');
 const http = require('http');
 const net = require('net');
@@ -30,7 +29,6 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
         r.on('error', (e) => res({ err: e.message }));
       });
       req.on('error', (e) => res({ err: e.message }));
-      // ответ агента может идти сколько угодно; срок нужен только служебным проверкам
       if (timeout) req.setTimeout(timeout, () => req.destroy(new Error('timeout')));
       if (payload) req.write(payload);
       req.end();
@@ -40,7 +38,6 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
   function kill() {
     const p = proc; proc = null; ready = false;
     if (!p || p.exitCode !== null) return;
-    // на Windows ядро запускает дочерние процессы (команды агента): завершаем всё дерево
     if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true });
     else { try { process.kill(-p.pid, 'SIGTERM'); } catch (_) { p.kill('SIGTERM'); } }
   }
@@ -135,7 +132,7 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
     ws.onmessage = (m) => {
       if (typeof m.data === 'string') return ev('msg', m.data);
       const b = Buffer.from(m.data);
-      if (b.length && b[0] !== 0) ev('bin', b.toString('base64')); // нулевой первый байт — служебный кадр
+      if (b.length && b[0] !== 0) ev('bin', b.toString('base64'));
     };
     ws.onclose = () => { if (sockets.get(id) === ws) sockets.delete(id); ev('close'); };
     ws.onerror = (e) => ev('err', String((e && e.message) || 'ws'));

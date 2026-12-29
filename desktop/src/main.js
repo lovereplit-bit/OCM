@@ -43,7 +43,6 @@ function setup() {
   try { flags = JSON.parse(fs.readFileSync(path.join(base, 'flags.json'), 'utf8')); } catch (_) {}
 }
 
-// Страница собирается из телефонной на лету: тот же набор модулей плюс мост и оболочка компьютера.
 function indexHtml() {
   let html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
   html = html.replace('frame-src \'self\'', 'frame-src \'self\' liry:')
@@ -122,7 +121,6 @@ function watchEvents(raw) {
     const e = JSON.parse(raw).payload || {};
     const info = e.properties && e.properties.info;
     if (e.type === 'session.created' && info && info.parentID) children.add(info.id);
-    // помощники заканчивают раньше главного чата — о них не сообщаем
     if (e.type === 'session.idle' && unfocused() && !children.has(e.properties.sessionID)) notify('Liry Code', 'Задача завершена');
     if (e.type === 'permission.asked' && unfocused()) notify('Liry Code', 'Лири ждёт твоего разрешения');
   } catch (_) {}

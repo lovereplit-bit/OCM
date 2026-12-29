@@ -1,22 +1,17 @@
-// Всё, что делает чат живым: эмодзи Лири, реакции, меню сообщения, ответ с цитатой, избранное,
-// озвучка, кнопки-предложения, схемы (режим визуализации) и режим школы.
 (()=>{
 const O=window.OCM,h=O.h,S=O.S,tr=O.tr;
 
-/* ---------- эмодзи Лири ---------- */
 O.EMO={happy:'радуюсь',laughing:'смеюсь','wink-tongue':'дразнюсь','in-love':'обожаю',shy:'смущаюсь',surprised:'удивляюсь',angry:'злюсь',crying:'плачу',sleepy:'хочу спать',thinking:'думаю','thumbs-up':'класс',ok:'окей',shocked:'в шоке',embarrassed:'неловко',smug:'довольна собой',dizzy:'голова кругом',coffee:'кофе',gaming:'играю',hello:'привет',kiss:'целую',facepalm:'рука-лицо',shrug:'не знаю',pointing:'вот это',peace:'мир',clapping:'хлопаю',please:'пожалуйста',ramen:'ем',headphones:'слушаю музыку',reading:'читаю',laptop:'работаю','phone-shock':'ого, в телефоне',money:'деньги',gift:'подарок','birthday-cake':'с днём рождения',cold:'холодно',hot:'жарко',sick:'болею',bandage:'поранилась',sunglasses:'крутая',detective:'расследую',idea:'идея',confused:'не поняла',stop:'стоп','double-thumbs-up':'супер','thank-you':'спасибо',celebration:'праздник','umbrella-rain':'дождик','cat-plush':'котик',singing:'пою',goodnight:'спокойной ночи'};
 const ICONS=['list','bulb','search','check','alert','info','code','bug','shield','terminal','folder','doc','globe','sparkles','zap','cube','palette','image','key','clock','help','play','news','phone','download','flask','eye','link','thumbUp'];
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const emoImg=k=>O.EMO[k]?'<img class="lc-emo" src="emoji/'+k+'.webp" alt="'+esc(O.EMO[k])+'">':'';
 
-/* ---------- разметка ответа: теги вне кода ---------- */
 const tags=s=>s
   .replace(/\[(?:e|эмодзи)\s*:\s*([a-z-]+)\]/gi,(m,k)=>emoImg(k.toLowerCase()))
   .replace(/\[react\s*:[^\]\n]{1,16}\]/gi,'')
   .replace(/\[icon\s*:\s*([a-zA-Z]+)\]\s*/gi,(m,k)=>ICONS.includes(k)?'<span class="lc-ic" data-ic="'+k+'"></span>':'')
   .replace(/\[choices\s*:\s*([^\]\n]{1,200})\]/gi,(m,c)=>'\n\n<div class="lc-choices" data-c="'+esc(c.trim())+'"></div>\n\n')
-  .replace(/\[(?:e|react|icon|choices|эмодзи)\s*:[^\]\n]{0,200}$/i,'');        // тег ещё печатается
-// Слабые модели иногда пишут вызов инструмента обычным текстом — такое в чат не выводим
+  .replace(/\[(?:e|react|icon|choices|эмодзи)\s*:[^\]\n]{0,200}$/i,'');
 const LEAK=[
   /<(tool_call|function_call|tool_use|tool_code)\b[^>]*>[\s\S]*?(<\/\1>|$)/gi,
   /<function=[\w.-]+>[\s\S]*?(<\/function>|$)/gi,
@@ -27,19 +22,16 @@ const unleak=p=>{let cut=false;for(const re of LEAK)p=p.replace(re,()=>{cut=true
   return p};
 O.chatPre=t=>{
   t=String(t||'');
-  // схема ещё не дописана — показываем заглушку вместо сырого кода
   t=t.replace(/(^|\n)```(viz|svg)[ \t]*(\n(?:(?!\n```)[\s\S])*)?$/,'$1\n<div class="lc-viz-wait">Рисую схему…</div>\n');
   return t.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((p,i)=>i%2?p:tags(unleak(p))).join('');
 };
 
-/* ---------- схемы ---------- */
 const txt=(v,n=300)=>String(v==null?'':v).slice(0,n);
 const arr=(v,n=40)=>(Array.isArray(v)?v:[]).slice(0,n);
 const node=(cls,title,text,icon)=>h('div',{class:cls},icon&&ICONS.includes(icon)?O.icon(icon):null,h('div',null,h('b',null,txt(title,120)),text?h('span',{class:'vz-sub'},txt(text)):null));
 const NS='http://www.w3.org/2000/svg';
 const s=(tag,attrs,...kids)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);kids.forEach(c=>e.append(c));return e};
 const wrapWords=(t,w)=>{const out=[''];for(const word of txt(t,60).split(/\s+/)){const i=out.length-1;if(out[i]&&(out[i]+' '+word).length>w)out.push(word.slice(0,w));else out[i]=(out[i]?out[i]+' ':'')+word.slice(0,w)}return out.slice(0,3)};
-// «Детальная схема»: узлы на сетке col/row и подписанные стрелки между ними
 function scheme(d){
   const nodes=arr(d.nodes,30).map((n,i)=>({id:String(n.id??i),title:n.title||n.label||n.id,col:Math.max(0,Math.min(3,n.col|0)),row:Math.max(0,Math.min(14,n.row==null?i:n.row|0))}));
   if(!nodes.length)throw Error('empty');
@@ -95,7 +87,6 @@ O.chatViz=(kind,src)=>{
   return vizCard(txt(d.title,80),draw(d));
 };
 
-/* ---------- то, что появляется после вставки разметки ---------- */
 O.chatPost=el=>{
   el.querySelectorAll('.lc-ic[data-ic]').forEach(x=>{if(!x.firstChild&&ICONS.includes(x.dataset.ic))x.append(O.icon(x.dataset.ic))});
   el.querySelectorAll('.lc-choices[data-c]').forEach(box=>{
@@ -110,11 +101,10 @@ O.chatPost=el=>{
       }},c));
   });
   el.querySelectorAll('pre > code.language-viz, pre > code.language-svg').forEach(code=>{
-    try{code.parentElement.replaceWith(O.chatViz(code.className.includes('language-svg')?'svg':'viz',code.textContent))}catch(_){}   // не вышло — остаётся обычный блок кода
+    try{code.parentElement.replaceWith(O.chatViz(code.className.includes('language-svg')?'svg':'viz',code.textContent))}catch(_){}
   });
 };
 
-/* ---------- реакции ---------- */
 const QUICK=['👍','❤️','😂','😮','😢','🙏'];
 const MORE=['🔥','🎉','👏','🤔','😍','😎','💯','✅','❌','👀','🤝','🥲'];
 const LIRY=['happy','laughing','in-love','thumbs-up','clapping','thinking','surprised','crying','angry','facepalm','celebration','thank-you'];
@@ -136,7 +126,7 @@ O.reactPaint=(el,m)=>{
     if(!chip){chip=h('div',{class:'m-react'});el.insertBefore(chip,el.lastChild)}
     if(chip.dataset.v!==v){chip.dataset.v=v;chip.textContent='';chip.append(reactEl(v))}
   }else if(chip)chip.remove();
-  if(!user){                                        // реакция Лири живёт в её ответе, а показывается на сообщении пользователя
+  if(!user){
     let prev=el.previousElementSibling;
     while(prev&&!prev.classList.contains('user'))prev=prev.previousElementSibling;
     if(prev){const um=O.visibleMsgs(S.sid).find(x=>x.info.id===prev.dataset.id);if(um)O.reactPaint(prev,um)}
@@ -150,7 +140,6 @@ function react(el,m,v,text){
   O.store.set('react.'+S.sid,all);O.reactPaint(el,m);O.haptic&&O.haptic();
 }
 
-/* ---------- режимы и добавка к системной подсказке ---------- */
 const modes=()=>({school:!!O.store.get('modeSchool',false),viz:!!O.store.get('modeViz',false)});
 O.chatModes=modes;
 O.setChatMode=(k,v)=>{O.store.set(k==='school'?'modeSchool':'modeViz',!!v);paintBar()};
@@ -163,7 +152,6 @@ O.chatSystem=()=>{
   return out.join(' ');
 };
 
-/* ---------- панель над полем ввода: цитата и включённые режимы ---------- */
 let quote='',bar=null;
 function paintBar(){
   const comp=document.getElementById('composer');if(!comp)return;
@@ -180,7 +168,6 @@ O.chatBar=paintBar;
 O.setQuote=t=>{quote=String(t||'').replace(/\s+/g,' ').trim().slice(0,140);paintBar();const ta=document.querySelector('#composer textarea');if(ta&&quote)ta.focus()};
 O.takeQuote=text=>{if(!quote)return text;const q=quote;quote='';paintBar();return'> '+q+'\n\n'+text};
 
-// цитата в своём сообщении показывается отдельным блоком
 const userText=O.renderUserText;
 O.renderUserText=(el,text)=>{
   const m=/^> ([^\n]*)\n\n([\s\S]*)$/.exec(text||'');
@@ -189,7 +176,6 @@ O.renderUserText=(el,text)=>{
   el.textContent='';el.append(h('div',{class:'reply-quote'},m[1]),body);
 };
 
-/* ---------- озвучить сообщение ---------- */
 let reading=null;
 function stopRead(){reading=null;try{window.OC&&OC.ttsStop&&OC.ttsStop()}catch(_){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(_){}}
 function readAloud(text){
@@ -211,7 +197,6 @@ function readAloud(text){
   }else if(window.speechSynthesis)parts.forEach(p=>{const u=new SpeechSynthesisUtterance(p);u.lang='ru-RU';speechSynthesis.speak(u)});
 }
 
-/* ---------- избранное ---------- */
 const favs=()=>O.store.get('fav',[])||[];
 const isFav=mid=>favs().some(f=>f.mid===mid);
 function toggleFav(m,text){
@@ -237,12 +222,10 @@ O.openFavorites=()=>{
   draw();
 };
 
-/* ---------- меню сообщения: реакции сверху, действия снизу ---------- */
 let menu=null;
 function closeMenu(){if(!menu)return false;menu.remove();menu=null;return true}
 const back=O.back;O.back=()=>closeMenu()||(back?back():false);
 O.on&&O.on('open',closeMenu);
-// текст без служебных тегов и разметки — для копирования, цитаты и озвучки
 const plain=t=>String(t||'')
   .replace(/```(viz|svg)[\s\S]*?(```|$)/g,'[схема]')
   .replace(/\[(?:react|icon|choices|sticker|стикер|e|эмодзи)\s*:[^\]\n]*\]/gi,'')
@@ -283,7 +266,6 @@ O.msgMenu=(el,m,a)=>{
 };
 })();
 
-/* ---------- черновик: у каждого чата свой недописанный текст ---------- */
 (()=>{
 const O=window.OCM,S=O.S,key=()=>'draft.'+(S.sid||'new');
 const box=()=>document.querySelector('#composer textarea');

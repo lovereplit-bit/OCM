@@ -1,6 +1,5 @@
 name: Hub backup probe
 
-# Запасной запуск проверки моделей с другого хостинга (GitHub), если cron Cloudflare пропустит срабатывание.
 on:
   schedule: [{ cron: '*/15 * * * *' }]
   workflow_dispatch:

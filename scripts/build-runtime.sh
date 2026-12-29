@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Builds everything the APK embeds:
-#   jniLibs/arm64-v8a/{libproot.so,libproot-loader.so,libtalloc.so,libandroid-shmem.so}
-#   assets/rootfs.tar.xz + rootfs.id                                  Ubuntu 24.04 arm64 with opencode 1.x inside
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LIBS="$ROOT/app/src/main/jniLibs/arm64-v8a"
@@ -83,7 +80,6 @@ docker run --platform linux/arm64 --name ocroot -v "$WORK/oc:/oc:ro" ubuntu:24.0
   cp /oc/version /etc/opencode-version
   /usr/local/bin/opencode --version || echo "WARN: smoke test failed under qemu (non-fatal)"
 
-  # Pre-seed official models registry in rootfs for instant boot
   mkdir -p /root/.cache/opencode
   curl -fsSL "https://models.opencode.ai/api.json" -o /root/.cache/opencode/models.json || true
 

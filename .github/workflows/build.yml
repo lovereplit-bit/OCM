@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  VERSION_NAME: "2.5.0"
+  VERSION_NAME: "2.5.1"
   SHERPA_VERSION: "1.12.14"
   RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
@@ -38,10 +38,6 @@ jobs:
       - name: UI unit checks
         run: node tests/unit.js
 
-      # setup-android@v3 is broken: it runs `sdkmanager tools` and Google removed
-      # the legacy 'tools' package from the SDK repository ("Failed to find package 'tools'").
-      # The ubuntu-24.04 runner already ships the SDK; we only accept licenses
-      # and install the exact components this project needs.
       - name: Android SDK (licenses + components)
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -96,24 +92,25 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          PASS="${KEYSTORE_PASSWORD:-opencodemob}"
+          PASS="${KEYSTORE_PASSWORD}"
+          mkdir -p keystore
           if [ -n "$KEYSTORE_BASE64" ]; then echo "$KEYSTORE_BASE64" | base64 -d > keystore/release.jks; fi
           if [ ! -f keystore/release.jks ]; then
-            echo "::warning::No keystore in repo or secrets - generated a throwaway one. OTA updates will not install over older builds."
-            keytool -genkeypair -alias opencodemob -keyalg RSA -keysize 2048 -validity 36500 \
-              -keystore keystore/release.jks -storepass "$PASS" -keypass "$PASS" \
-              -dname "CN=Liry Code, O=LiryCode, C=RU"
+            echo "::error::Нет ключа подписи: задайте секреты KEYSTORE_BASE64 и KEYSTORE_PASSWORD"
+            exit 1
           fi
-          echo "Register this SHA-1 in the Google Cloud Android OAuth client:"
-          keytool -list -v -keystore keystore/release.jks -storepass "$PASS" | grep -E "SHA1:"
+          SHA="$(keytool -list -v -keystore keystore/release.jks -storepass "$PASS" | sed -n 's/.*SHA1: //p' | head -1)"
+          echo "SHA1: $SHA"
+          if [ "$SHA" != "79:A7:1A:AB:54:91:63:8C:EB:40:CF:ED:B0:CB:50:20:73:8D:2F:B9" ]; then
+            echo "::error::Другой ключ подписи: такое обновление не установится поверх старой версии"
+            exit 1
+          fi
 
       - name: Build APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          # Stay above every previously published versionCode (the 1.1.x upstream-client line
-          # reached 29887625), so this build installs over anything shipped before it.
           CODE=$((29887625 + GITHUB_RUN_NUMBER))
           set -o pipefail
           gradle :app:assembleRelease --no-daemon --stacktrace -PappVersionName="$VERSION_NAME" -PappVersionCode="$CODE" 2>&1 | tee gradle-build.log
@@ -138,10 +135,6 @@ jobs:
           path: gradle-build.log
           if-no-files-found: ignore
 
-      # Код OCM приватный, OTA живёт в публичном релизном репозитории только с APK.
-      # Публикация двойная всегда: в публичный релизный репозиторий при наличии
-      # RELEASES_TOKEN и в свой репозиторий как раньше — для переходного OTA
-      # старых установок и резерва.
       - name: Publish release (public releases repo)
         if: github.ref == 'refs/heads/main' && env.RELEASES_TOKEN != ''
         env:
@@ -166,7 +159,6 @@ jobs:
           files: Liry-Code-*.apk
           make_latest: true
 
-      # Сборки из рабочей ветки выходят как предрелизы: main и «latest» не трогаются
       - name: Publish pre-release (public releases repo)
         if: github.ref != 'refs/heads/main' && env.RELEASES_TOKEN != ''
         env:

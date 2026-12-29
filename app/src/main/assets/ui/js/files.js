@@ -135,14 +135,12 @@ function draw(){
     fr.append(row);if(isOpen)walk(n.path,depth+1)})};
   walk('.',0);treeEl.textContent='';treeEl.append(fr);
   if(!treeEl.firstChild)treeEl.append(h('div',{class:'mut',style:{padding:'24px',textAlign:'center'}},'Файлов пока нет'))}
-// нажатие — открыть, удержание — меню; мелкая дрожь пальца удержание не отменяет
 function press(row,n,tap){let lp=null,fired=false,x=0,y=0;const stop=()=>clearTimeout(lp);
   row.addEventListener('pointerdown',e=>{fired=false;x=e.clientX;y=e.clientY;stop();lp=setTimeout(()=>{fired=true;nodeActions(n)},480)});
   row.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-x)>10||Math.abs(e.clientY-y)>10)stop()});
   ['pointerup','pointerleave','pointercancel'].forEach(ev=>row.addEventListener(ev,stop));
   row.addEventListener('contextmenu',e=>e.preventDefault());
   row.addEventListener('click',()=>{if(!fired)tap()})}
-// поиск по всему проекту: раньше находились только файлы из уже открытых папок
 let searchT=0,searchSeq=0,found=null;
 function search(){clearTimeout(searchT);const q=filterQuery,seq=++searchSeq;found=null;draw();if(!q)return;
   searchT=setTimeout(async()=>{try{const r=await api('GET','/find/file?query='+encodeURIComponent(q)+'&limit=80');
@@ -162,7 +160,6 @@ async function newEntry(dirRel,isDir){const name=await O.ask(isDir?'Новая �
   const base=dirRel&&dirRel!=='.'?S.dir+'/'+dirRel:S.dir;const r=O.native.fs(isDir?'mkdir':'create',base+'/'+name);
   if(!r.ok)return O.toast(r.err||'Не удалось');if(dirRel)exp.add(dirRel);O.refreshFiles(true)}
 
-// ---- viewer / editor ----
 O.openFile=async n=>{const rel=typeof n==='string'?n:n.path,abs=typeof n==='string'?(O.isAbs(n)?n:S.dir+'/'+n):absOf(n);
   const body=h('div',{style:{display:'flex',flexDirection:'column',height:'100%',margin:'-10px -12px -16px'}},h('div',{class:'mut',style:{padding:'20px'}},'Загрузка...'));
   let text=null,editing=false,img=null,area=null,drop=false;
@@ -190,7 +187,6 @@ O.openFile=async n=>{const rel=typeof n==='string'?n:n.path,abs=typeof n==='stri
   catch(e){const r=O.native.readText(abs);if(r.ok)text=r.text;else body.textContent='Не удаётся открыть файл: '+(e.message||'')}
   paint()};
 
-// ---- changes ----
 let chEl,chMode='session',chList;
 O.changesInit=root=>{
   chList=h('div',{style:{flex:1,overflow:'auto',padding:'6px 8px'}});
@@ -200,7 +196,6 @@ O.changesInit=root=>{
   bus.on('diff',sid=>{if(sid===S.sid)O.refreshChanges(true)});bus.on('open',()=>O.refreshChanges(true));bus.on('files',O.debounce(()=>O.refreshChanges(false),800));
   const again=O.debounce(sid=>{if(sid===S.sid&&chMode==='session')O.refreshChanges(true)},600);
   bus.on('msg',again);bus.on('part',again)};
-// новое ядро не отдаёт правки всего чата одним списком — они лежат у каждого сообщения пользователя
 function sessionDiffs(){
   const whole=S.diffs[S.sid]||[];if(whole.length)return whole;
   const msgs=S.sid?O.visibleMsgs(S.sid):[],by=new Map();

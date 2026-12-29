@@ -6,9 +6,6 @@ const cfg={read(){const t=O.native.cfgRead();if(!t.trim())return{obj:{},raw:''};
 const restartBar=()=>h('button',{class:'btn wide',style:{marginTop:'12px'},onclick:()=>{OC.restartServer();O.toast('Перезапуск сервера...');O.back()}},O.icon('refresh'),'Перезапустить сервер для применения');
 const sub=(t,b,o)=>O.sheet(t,b,Object.assign({full:true},o));
 
-// ---- main ----
-// ---- main ----
-// Настройки: страница с группами, как на макете. Строка ведёт в свой подэкран.
 const SVG=d=>{const n=document.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('aria-hidden','true');n.innerHTML=d;return n};
 const IC={
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>',
@@ -45,7 +42,6 @@ const note=t=>h('div',{class:'lcs-note'},t);
 O.openSettings=()=>{
   const st=O.native.state(),fl=st.flags||{};
   const body=h('div',{class:'lcs'});
-  // поиск по названиям, значениям и ключевым словам строк
   const search=h('input',{class:'lcs-search',type:'search',placeholder:O.tr('Search settings','Поиск по настройкам'),autocapitalize:'off',spellcheck:false});
   const empty=h('p',{class:'lcs-empty hide'},O.tr('Nothing found','Ничего не найдено'));
   search.addEventListener('input',()=>{
@@ -103,10 +99,9 @@ O.openSettings=()=>{
     if(O.openSharedApi)sys.push(setRow('key',O.tr('Shared API','Общий API'),'',()=>O.openSharedApi(),'общий api админ модели'));
   }
   sys.push(setRow('info',O.tr('About','О приложении'),'',()=>openAbout(),'о приложении'));
-  sys.push(setRow('send',O.tr('Community','Сообщество'),'Telegram',()=>O.openUrl('https://t.me/OpenCodeMob'),'telegram сообщество'));
+  sys.push(setRow('send',O.tr('Community','Сообщество'),'Telegram',()=>O.openUrl('https://t.me/LiryCode'),'telegram сообщество'));
   body.append(group(...sys));
   if(O.desktopApp){
-    // только телефонное: голос, звуки, разрешения, локальные модели, обновления APK; джейлбрейки на компьютер не переносим
     const phone=/голос озвучка|звуки уведомления|разрешения файлы|локальные модели|обновления версия|джейлбрейк|профиль аккаунт/;
     body.querySelectorAll('.lcs-row').forEach(r=>{if(phone.test(r.dataset.kw||''))r.remove()});
     body.querySelectorAll('.lcs-grp:not(.lcs-head)').forEach(g=>{if(!g.querySelector('.lcs-row'))g.remove()});
@@ -143,7 +138,6 @@ O.openSettings=()=>{
   }
 };
 
-// ---- agents / rules upload ----
 function openAgents(){
   if(O.updateReadmeForModel) O.updateReadmeForModel();
   const T=t=>h('div',{class:'settings-section-title'},t);
@@ -172,10 +166,8 @@ function openAgents(){
       lists.append(T(t));
       if(!items.length){lists.append(h('div',{class:'empty-line'},empty));return}
       const rows=items.map(x=>{
-        // a skill can be a folder with SKILL.md: open that file, no delete (built-in skills are rewritten at start)
         if(x.dir){
           const f=CFG+'/'+d+'/'+x.name+'/SKILL.md';
-          // встроенные навыки приложение пишет заново при запуске, удалять можно только свои
           if((O.builtinSkills||[]).includes(x.name))return O.listRow('doc',x.name,'Встроенный навык',O.icon('chevR'),()=>editFile(f,x.name));
           const rm=h('button',{class:'ibtn s',onclick:async e=>{e.stopPropagation();if(await O.confirm('Удалить навык '+x.name+'?','','Удалить',true)){O.native.fs('delete',CFG+'/'+d+'/'+x.name);draw();O.loadMeta()}}},O.icon('trash'));
           return O.listRow('doc',x.name,'Навык',rm,()=>editFile(f,x.name));
@@ -192,11 +184,8 @@ function openAgents(){
 function editFile(path,title){const r=O.native.readText(path);const ta=h('textarea',{class:'mono',rows:18});ta.value=r.ok?r.text:'';let saved=ta.value;
   const s=O.sheet(title,h('div',null,ta,h('button',{class:'btn pri wide',style:{marginTop:'8px'},onclick:()=>{const w=O.native.fs('mkdir',O.dirname(path));const x=O.native.writeText(path,ta.value);if(x.ok){saved=ta.value;O.toast('Сохранено',1200);s.close();O.loadMeta()}else O.toast(x.err||'Не удалось')}},'Сохранить')),{full:true,guard:O.unsaved(()=>ta.value!==saved)})}
 
-// ---- MCP ----
 const MCP_ST={connected:['Подключён','ok'],needs_auth:['Нужна авторизация','warn'],needs_client_registration:['Нужен client ID','warn'],failed:['Ошибка','err'],disabled:['Отключён',''],pending:['Подключается','warn'],unknown:['Проверяется','warn']};
 const encN=n=>encodeURIComponent(n);
-// OAuth sign-in for a remote MCP server: the browser opens the provider page, the code returns to the local callback of opencode.
-// If the redirect does not reach the app, the address or the code can be pasted by hand.
 O.mcpLogin=async(name,done)=>{
   let r;
   try{r=await api('POST','/mcp/'+encN(name)+'/auth',{},{timeout:30000})}catch(e){return O.toast('Вход не начался: '+e.message)}
@@ -286,7 +275,6 @@ O.openMcp=async()=>{const body=h('div');const s=sub('Серверы MCP',body,{a
           draw()}catch(er){O.toast('Не удалось подключить: '+er.message,3000)}}},'Сохранить')),{full:true})};
   draw()};
 
-// ---- plugins ----
 O.openPlugins=()=>{const body=h('div');const s=sub('Плагины',body);
   const draw=()=>{body.textContent='';const c=cfg.read();if(!c.obj){body.append(h('div',{class:'errbox'},'Ошибки в конфигурации: '+c.err));return}
     const pl=c.obj.plugin||[];
@@ -301,16 +289,11 @@ O.openPlugins=()=>{const body=h('div');const s=sub('Плагины',body);
       h('div',{class:'note',style:{marginTop:'10px'}},'npm-плагины установятся автоматически при следующем запуске сервера.'),restartBar())};
   draw();const off=O.on('picked',()=>{if(s.root.isConnected)draw();else off()})};
 
-// ---- raw config ----
 function openConfig(){const c=cfg.read();const ta=h('textarea',{class:'mono',rows:20,spellcheck:'false'});ta.value=c.raw||'{\n}\n';let saved=ta.value;
   sub('opencode.json',h('div',null,c.err?h('div',{class:'errbox'},c.err):null,ta,h('button',{class:'btn pri wide',style:{marginTop:'8px'},onclick:()=>{try{O.parseJsonc(ta.value||'{}')}catch(e){return O.toast('Неверный JSON: '+e.message,4000)}
     const w=cfg.write(ta.value);if(w.ok)saved=ta.value;w.ok?O.toast('Сохранено',1200):O.toast(w.err||'Не удалось')}},'Сохранить'),restartBar()),{guard:O.unsaved(()=>ta.value!==saved)})}
 
-// ---- updates ----
 let updUI=null;
-// ---- automatic update check ----
-// Modes: off, on launch, every 6 / 12 / 24 hours. The check runs while the app is open (at start and by a timer);
-// nothing runs in the background when the app is closed.
 const UPD_MODES=[['off','Выключена'],['launch','При запуске'],['6h','Раз в 6 часов'],['12h','Раз в 12 часов'],['24h','Раз в сутки']];
 const UPD_MS={'6h':6*36e5,'12h':12*36e5,'24h':24*36e5};
 const updCfg=()=>Object.assign({mode:'off',last:0,seen:''},O.store.get('upd_auto',{}));
@@ -326,7 +309,6 @@ const updAuto=()=>{
   setTimeout(()=>{updAutoBusy=false},60000)};
 O.on('ready',()=>setTimeout(updAuto,3000));
 setInterval(updAuto,20000);
-// Result of any check: remember the time, tell the user once per version if the screen is not open.
 O.on('update',d=>{
   if(!d||d.error||d.pct!=null||d.coreDone)return;
   updSave({last:Date.now()});
@@ -362,14 +344,12 @@ O.on('update',d=>{if(!updUI)return;
   else if(d.coreDone){updUI.bar.style.width='0';updUI.info.textContent='Ядро обновлено до '+d.coreDone+'. Перезапуск сервера...'}
   else{updUI.draw(d);updUI.info.textContent=(d.app||d.core)?'Доступны обновления':'Всё актуально'}});
 
-// ---- permissions ----
 const PERMS=[['notifications','bell','Уведомления','Звуки и оповещения о завершении задач'],['microphone','mic','Микрофон','Голосовой чат и диктовка'],['files','folder','Доступ ко всем файлам','Работа с /storage/emulated/0 и Download'],['battery','bat','Работа в фоне','Игнорирование оптимизации батареи, чтобы сервер не отключался'],['install','down','Установка обновлений','Разрешить OTA-обновлениям устанавливать новый APK']];
 let permUI=null;
 O.permRows=()=>{const p=O.native.state().perms||{};return PERMS.map(([k,i,t,d])=>h('div',{class:'li'},O.icon(i),h('div',{class:'t'},h('b',null,t),h('span',null,d)),p[k]?h('span',{class:'mut s',style:{display:'inline-flex',alignItems:'center',gap:'4px'}},O.icon('check'),'Выдано'):h('button',{class:'btn sm',onclick:()=>OC.grant(k)},'Разрешить')))};
 function openPerms(){const box=h('div',null,...O.permRows());const s=sub('Разрешения',box,{onClose:()=>{permUI=null}});permUI=()=>{box.textContent='';box.append(...O.permRows())}}
 O.on('perms',()=>{if(permUI)permUI()});
 
-// ---- compatibility / about ----
 function openCompat(){const fl=O.native.state().flags||{};
   sub('Совместимость и логи',h('div',null,O.toggleRow('shield','Безопасный режим (без seccomp)','Медленнее, но помогает, если сервер не запускается на некоторых телефонах',fl.noseccomp,v=>OC.setFlag('noseccomp',v)),
     h('button',{class:'btn wide',style:{marginTop:'10px'},onclick:()=>{OC.restartServer();O.toast('Перезапуск сервера...')}},O.icon('refresh'),'Перезапустить сервер'),
@@ -402,10 +382,9 @@ Ubuntu Base — Canonical, свободные лицензии пакетов.`;
     h('div',{class:'note'},'Liry Code — ИИ-агент для программирования на телефоне. Чат с Лири, терминал, файлы проекта, голосовой режим и локальное Linux-окружение работают прямо на устройстве, без компьютера.'),
     O.listRow('key','Лицензия MIT','© 2026 Liry Code',O.icon('chevR'),()=>text(LIC,'Лицензия MIT')),
     O.listRow('code','Сторонние компоненты','Лицензии и авторы',O.icon('chevR'),()=>text(THIRD,'Сторонние компоненты')),
-    h('button',{class:'btn wide',style:{marginTop:'12px'},onclick:()=>O.openUrl('https://t.me/OpenCodeMob')},O.icon('tg'),'Telegram')))}
+    h('button',{class:'btn wide',style:{marginTop:'12px'},onclick:()=>O.openUrl('https://t.me/LiryCode')},O.icon('tg'),'Telegram')))}
 O.on('signedout',()=>location.reload());
 
-// ---- Community Jailbreaks & Custom Plugins System ----
 const getAuthorToken=()=>{
   let tok=O.store.get('author_token');
   if(!tok){tok='usr_'+Math.random().toString(36).slice(2)+Date.now().toString(36);O.store.set('author_token',tok)}
@@ -485,7 +464,6 @@ O.restoreCommunityState=()=>{
       }catch(_){}
     }
 
-    // Reconstruct custom plugin entries from CFG/plugins/*.js if localStorage was wiped by an update
     const diskDir=O.native.ls(CFG+'/plugins');
     if(diskDir&&Array.isArray(diskDir.items)){
       const mapP=new Map(curP.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
@@ -509,7 +487,6 @@ O.restoreCommunityState=()=>{
     O.store.set('custom_jailbreaks',curJ);
     O.store.set('active_jailbreak_ids',actJ);
 
-    // Ensure all enabled plugins exist on disk inside ~/.config/opencode/plugins
     const enSet=new Set(enP.map(String));
     O.native.fs('mkdir',CFG+'/plugins');
     curP.forEach(p=>{
@@ -691,14 +668,12 @@ At the very end of EVERY response, you MUST output a separate line with line add
 +N -M
 (If no files were edited, output: +0 -0)`;
 
-// Наш блок помечен, всё вокруг него — текст пользователя и переживает перезапуски.
 const RULES_BEGIN = '<!-- liry:begin -->', RULES_END = '<!-- liry:end -->';
 O.mergeRules = (old, content) => {
   const block = RULES_BEGIN + '\n' + content + '\n' + RULES_END;
   const text = String(old || '');
   const a = text.indexOf(RULES_BEGIN), b = text.indexOf(RULES_END);
   if (a >= 0 && b > a) return text.slice(0, a) + block + text.slice(b + RULES_END.length);
-  // пустой файл или прежняя версия целиком от приложения
   if (!text.trim() || /^# Liry Code (Environment|System Directives)/.test(text)) return block + '\n';
   return text.replace(/\s+$/, '') + '\n\n' + block + '\n';
 };
@@ -744,7 +719,6 @@ O.updateReadmeForModel = (modelID) => {
       content = O.desktopApp ? desktopInstructions() : BASE_SYSTEM_INSTRUCTIONS;
     }
 
-    // Только конфиг приложения: раньше сюда же попадали README.md и AGENTS.md открытого проекта и затирались.
     O.native.fs('mkdir', CFG);
     const path = CFG + '/AGENTS.md';
     const old = O.native.readText(path);
@@ -1016,7 +990,6 @@ function openJailbreaks(){
           draw();
         }},O.icon('trash')):null;
 
-        // Secret admin 6-click deletion on model name / title
         let secretClicks=0;
         let secretTimer=null;
         const onSecretClick=async(e)=>{
@@ -1061,7 +1034,6 @@ function openJailbreaks(){
           onclick:onSecretClick
         },jb.model||'Все модели');
 
-        // Likes / Dislikes voting
         const userVotes=O.store.get('jb_user_votes',{})||{};
         const key=String(jb.id);
         const myVote=userVotes[key]||null;
@@ -1337,7 +1309,6 @@ function openCustomPlugins(){
             }
           }
         });
-        // Never wipe user's own local or authored plugins if remote returns subset/empty
         O.store.set('custom_plugins',Array.from(map.values()));
         syncEnabledPluginsToDisk();
         O.backupCommunityState();
@@ -1496,7 +1467,6 @@ function openUploadPluginModal(onDone){
     saveBtn),{hud:true,full:true});
 }
 
-// Restore local/disk state immediately on startup, then non-destructively sync community catalog
 O.restoreCommunityState();
 O.syncAllCommunity=async()=>{
   O.restoreCommunityState();
@@ -1533,7 +1503,6 @@ O.syncAllCommunity=async()=>{
           mapP.set(k,mapP.has(k)?Object.assign({},mapP.get(k),r):r);
         }
       });
-      // Re-publish user's unsynced local custom plugins if needed, and NEVER delete local plugins
       for(const item of [...mapP.values()]){
         if(!item.cloudSynced&&item.author===myTok&&item.code&&!plugsRes.items.some(r=>r.name===item.name&&r.author===item.author)){
           try{await O.cloudDb.syncItem('plugins',item)}catch(_){}

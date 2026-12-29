@@ -20,7 +20,6 @@ class QuickActionsWidget : AppWidgetProvider() {
     private fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, widgetId: Int) {
         val views = RemoteViews(context.packageName, R.layout.widget_quick_actions)
 
-        // Launch app / focus composer on prompt bar click
         val promptIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("widget_action", "focus_composer")
@@ -34,7 +33,6 @@ class QuickActionsWidget : AppWidgetProvider() {
         views.setOnClickPendingIntent(R.id.widget_actions_root, promptPending)
         views.setOnClickPendingIntent(R.id.widget_prompt_input_bar, promptPending)
 
-        // Action: Voice
         val voiceIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("widget_action", "voice")
@@ -47,7 +45,6 @@ class QuickActionsWidget : AppWidgetProvider() {
         )
         views.setOnClickPendingIntent(R.id.btn_action_voice, voicePending)
 
-        // Action: New Code / Chat Session
         val chatIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("widget_action", "new_chat")
@@ -60,7 +57,6 @@ class QuickActionsWidget : AppWidgetProvider() {
         )
         views.setOnClickPendingIntent(R.id.btn_action_chat, chatPending)
 
-        // Action: Terminal
         val termIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("widget_action", "open_term")
@@ -73,7 +69,6 @@ class QuickActionsWidget : AppWidgetProvider() {
         )
         views.setOnClickPendingIntent(R.id.btn_action_term, termPending)
 
-        // Action: Files
         val filesIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("widget_action", "open_files")

@@ -1,11 +1,3 @@
-/* ==========================================================================
-   OCM · Liquid Glass design layer (загружается последним, переопределяет
-   app.css). Эталон: скриншоты мессенджер-чата с Лирой — светлая
-   монохромная палитра, плавающие стеклянные капсулы, крупные радиусы.
-   Плюс подключениеLiquidGlass через data-glass в app.js.
-   ========================================================================== */
-
-/* ---------- 1. Токены дизайна ---------- */
 :root {
   --gl-r-xl: 34px;
   --gl-r-lg: 28px;
@@ -65,7 +57,6 @@ html[data-theme="opencode"] {
   --gl-danger: #ff5c6c;
 }
 
-/* ---------- 2. Фон: мягкие пятна, чтобы стеклу было что преломлять ---------- */
 #app {
   background:
     radial-gradient(52vw 38vh at 88% -6%, var(--gl-blob-1) 0%, transparent 62%),
@@ -77,7 +68,6 @@ html[data-theme="opencode"] {
 .pane { background: transparent !important; }
 #top, #bottom-bar, #banner { background: transparent !important; }
 
-/* ---------- 3. Шапка: плавающие стеклянные капсулы ---------- */
 .liry { pointer-events: auto; cursor: pointer; }
 .liry-slot {
   display: grid;
@@ -108,7 +98,6 @@ html[data-theme="opencode"] {
 }
 .top-menu-btn .ic, .top-status-btn .ic, .top-right-pill .ic { width: 21px; height: 21px; }
 
-/* стеклянная капсула справа: голос + ещё */
 .top-right-pill {
   justify-self: end;
   display: inline-flex;
@@ -137,13 +126,10 @@ html[data-theme="opencode"] {
 .top-right-pill .pill-sep {
   width: 1px; height: 18px; background: var(--gl-line2); margin: 0 1px; flex: none;
 }
-/* бейджи активности поверх кнопки меню */
 .top-menu-btn.has-busy::after, .top-menu-btn.has-unread::after { top: 6px; right: 6px; }
 
-/* токены больше не в шапке (техно-мусор) — прячет любой остаток */
 .top-tokens-btn { display: none !important; }
 
-/* ---------- 4. Нижняя панель: стеклянная капсула-навигация ---------- */
 #bottom-bar {
   padding: 0 14px calc(var(--sai-b) + 12px) !important;
   gap: 0 !important;
@@ -207,7 +193,6 @@ html[data-theme="opencode"] {
   transition: opacity 0.2s, transform 0.3s var(--gl-spring);
 }
 .glass-tab .tab-badge.show { opacity: 1; transform: scale(1); }
-/* без LiquidGlass капля-индикатор всё равно есть — мягкая подсветка */
 .glass-tab.active::before {
   content: '';
   position: absolute;
@@ -217,7 +202,6 @@ html[data-theme="opencode"] {
   z-index: -1;
 }
 
-/* ---------- 5. Композер: стеклянная капсула ввода ---------- */
 #composer { padding: 0 12px calc(var(--sai-b) + 8px) !important; }
 .cbox {
   background: var(--gl-surface-2) !important;
@@ -272,7 +256,6 @@ html[data-theme="opencode"] {
 #send:disabled { opacity: 0.35; box-shadow: none; }
 #send .ic { width: 21px; height: 21px; }
 
-/* ---------- 6. Чат в формате мессенджера ---------- */
 #msgs { padding: 6px 14px 10px !important; }
 .msg { margin: 0 0 16px !important; animation: glMsgIn 0.34s var(--gl-ease) both; }
 .msg.assistant { display: flex; flex-direction: column; align-items: stretch; }
@@ -296,7 +279,6 @@ html[data-theme="opencode"] {
   padding: 14px 17px !important;
   box-shadow: var(--gl-shadow) !important;
 }
-/* остальные части ответа (тулзы, диффы, карточки) — мягкие карточки */
 .msg.assistant .m-body > .part:not(.p-text):not(.think) {
   background: var(--gl-assist-bubble);
   -webkit-backdrop-filter: var(--gl-blur);
@@ -310,7 +292,6 @@ html[data-theme="opencode"] {
 .msg.user .m-meta { justify-content: flex-end; }
 .m-meta { margin-top: 7px !important; padding: 0 6px; }
 
-/* ---------- 7. Листы, карточки настроек, тосты ---------- */
 .sheet {
   background: var(--gl-solid) !important;
   border-radius: var(--gl-r-xl) var(--gl-r-xl) 0 0 !important;
@@ -345,7 +326,6 @@ html[data-theme="opencode"] {
 .btn.pri { background: var(--gl-btn-dark) !important; color: var(--gl-btn-dark-fg) !important; }
 .btn.pri .ic { color: inherit; }
 
-/* ---------- 8. Лента новостей ---------- */
 #pane-news { padding: 0 0 8px; }
 .news-head {
   display: flex;
@@ -444,7 +424,6 @@ html[data-theme="opencode"] {
   line-height: 1.6;
 }
 .news-empty b { display: block; color: var(--gl-fg); font-size: 17px; margin-bottom: 6px; }
-/* форма поста */
 .news-form { display: flex; flex-direction: column; gap: 12px; }
 .news-form input[type="text"], .news-form textarea {
   width: 100%;
@@ -480,7 +459,6 @@ html[data-theme="opencode"] {
   max-width: none;
 }
 
-/* ---------- 9. Профиль/админка ---------- */
 .ava-circle {
   width: 44px; height: 44px;
   border-radius: 50%;
@@ -515,7 +493,6 @@ html[data-theme="light"] .admin-badge { background: rgba(27, 102, 242, 0.12); co
 .admin-sheet-title .ic { width: 22px; height: 22px; color: #1b66f2; }
 .admin-hint { font-size: 12.5px; color: var(--gl-mut); line-height: 1.5; margin: 2px 0 10px; }
 
-/* ---------- 10. Онбординг (boot) на стекле ---------- */
 #boot {
   background:
     radial-gradient(60vw 40vh at 90% 0%, var(--gl-blob-1) 0%, transparent 60%),
@@ -580,7 +557,6 @@ html[data-theme="light"] .admin-badge { background: rgba(27, 102, 242, 0.12); co
 }
 .boot-progress-label b { color: var(--gl-fg); font-weight: 650; }
 
-/* ---------- 11. Жестовая плашка и прочая мелочь ---------- */
 .stuck-banner {
   background: var(--gl-surface-2) !important;
   -webkit-backdrop-filter: var(--gl-blur) !important;
@@ -590,7 +566,6 @@ html[data-theme="light"] .admin-badge { background: rgba(27, 102, 242, 0.12); co
   box-shadow: var(--gl-shadow) !important;
 }
 
-/* ---------- 12. Анимации ---------- */
 @keyframes glRise {
   from { opacity: 0; transform: translateY(14px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -615,7 +590,6 @@ html[data-theme="light"] .admin-badge { background: rgba(27, 102, 242, 0.12); co
   0%, 100% { box-shadow: var(--gl-shadow); }
   50% { box-shadow: var(--gl-shadow-float); }
 }
-/* появление шапки и переключение вкладок */
 #top .top-menu-btn, #top .top-right-pill, #top .liry { animation: glRise 0.45s var(--gl-ease) both; }
 #top .top-right-pill { animation-delay: 0.05s; }
 #top .liry { animation-delay: 0.03s; }
@@ -629,7 +603,6 @@ html[data-theme="light"] .admin-badge { background: rgba(27, 102, 242, 0.12); co
   .pane.show > * { animation: none !important; }
 }
 
-/* ---------- 13. Широкий экран ---------- */
 @media (min-width: 820px) {
   .glass-tabs { max-width: 460px; }
   .news-list { max-width: 720px; align-self: center; width: 100%; }

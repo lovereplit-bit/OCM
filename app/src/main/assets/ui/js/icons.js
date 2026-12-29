@@ -69,7 +69,6 @@ phone:'<path d="M5.5 3.5h3l1.7 4.2-2 1.5a12.6 12.6 0 006.6 6.6l1.5-2 4.2 1.7v3a2
 lock:'<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/>',
 wave:'<path d="M4 10v4M8 7v10M12 4.5v15M16 7v10M20 10v4"/>'
 };
-// Значки нижней панели: контур в покое, заливка и своя анимация при входе и выходе.
 const TABS={
   chat:'<path class="sh" d="M12 3.6c-4.9 0-8.6 3.4-8.6 7.8 0 1.800.6 3.4 1.700 4.700L4 20.4l4.800-1.600c1 .4 2.100.6 3.200.6 4.900 0 8.600-3.500 8.600-8s-3.700-7.800-8.600-7.800z"/><circle class="dt d1" cx="8.200" cy="11.500" r="1.100"/><circle class="dt d2" cx="12" cy="11.500" r="1.100"/><circle class="dt d3" cx="15.800" cy="11.500" r="1.100"/>',
   news:'<rect class="sh" x="4" y="3.500" width="16" height="17" rx="4.500"/><path class="ln l1" pathLength="1" d="M8 8.500h8"/><path class="ln l2" pathLength="1" d="M8 12h8"/><path class="ln l3" pathLength="1" d="M8 15.500h4.500"/>',

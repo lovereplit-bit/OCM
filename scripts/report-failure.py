@@ -14,7 +14,6 @@ def main():
         content = f.read()
         lines = content.splitlines()
 
-    # If entire log is under 50KB, post the whole log
     if len(content) < 50000:
         summary_text = "### ❌ Complete Gradle Build Log:\n```\n" + content + "\n```\n"
     else:

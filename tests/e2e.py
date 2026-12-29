@@ -1,6 +1,3 @@
-# End-to-end checks of the redesigned UI (liquid glass shell, feed, admin,
-# messenger chat, voice screen) in headless Chromium against the fake server.
-# Needs: python3 + playwright (pip install playwright && playwright install chromium).
 import subprocess, time, sys, json, os
 UITEST_DIR=os.environ.get('UITEST_DIR','/tmp/uitest')
 from playwright.sync_api import sync_playwright
@@ -21,14 +18,12 @@ try:
     pg.on('response', lambda r: print('HTTP',r.status,r.url[:180]) if r.status>=400 else None)
     pg.on('console',lambda m:errs.append('console.'+str(m.location)+m.type+': '+m.text) if m.type=='error' else None)
     pg.add_init_script(mock)
-    # init-скрипты попадают и в песочницу превью, где localStorage запрещён — там они должны молча ничего не делать
     pg.add_init_script("try{localStorage.setItem('ocm.desktopSeen','true');localStorage.setItem('ocm.nickAsked','true');localStorage.setItem('ocm.aiCheck','false')}catch(e){}")
     pg.route('https://hub.test/**',lambda r:r.fulfill(status=200,content_type='application/json',headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},body='{"posts":[]}'))
     pg.goto('http://127.0.0.1:8765/index.html')
     pg.wait_for_selector('#top .top-menu-btn',timeout=8000)
     pg.wait_for_timeout(700)
 
-    # 1. Shell: header, glass bottom navigation with 5 tabs, panes
     chk('header menu button',pg.query_selector('#top .top-menu-btn') is not None)
     tabs=pg.query_selector_all('.glass-tabs > .glass-tab')
     chk('bottom nav has 5 glass tabs',len(tabs)==5)
@@ -41,11 +36,10 @@ try:
     chk('empty state shown',pg.query_selector('#msgs .empty') is not None)
     pg.screenshot(path=os.environ.get('SHOTS','/tmp')+'/s1_empty.png')
 
-    # 2. Messenger chat: send a prompt, assistant streams a reply
     pg.fill('#composer .cbox textarea','refactor main.py')
     pg.click('#send')
     pg.wait_for_selector('.msg.assistant .part.p-text',timeout=6000)
-    pg.wait_for_timeout(900)  # поток событий: тулзы/разрешение приходят пачкой чуть позже
+    pg.wait_for_timeout(900)
     sent=[c for c in pg.evaluate("__srv.calls") if c['p'].endswith('prompt_async')]
     chk('prompt_async posted',len(sent)==1)
     body=sent[0]['body'] if sent else {}
@@ -69,14 +63,12 @@ try:
     pg.wait_for_timeout(400)
     pg.screenshot(path=os.environ.get('SHOTS','/tmp')+'/s2_chat.png')
 
-    # 3. Feed: second tab opens the news pane; plus is hidden for non-admin
     pg.evaluate("OCM.setTab('news')")
     pg.wait_for_timeout(350)
     chk('news pane opens',pg.query_selector('#pane-news.show') is not None)
     chk('feed title rendered',pg.query_selector('#pane-news .news-title') is not None)
     chk('plus hidden for non-admin',pg.eval_on_selector('.news-plus','el=>getComputedStyle(el).display==="none"'))
 
-    # 4. Admin: 5 taps on the profile card in the drawer unlock the panel
     pg.evaluate("OCM.openSessions()")
     pg.wait_for_selector('.sh-root.on .lcd-prof',timeout=4000)
     row=pg.query_selector('.sh-root.on .lcd-prof')
@@ -98,11 +90,10 @@ try:
     pg.evaluate('OCM.store.set("admin",true);OCM.store.set("adminKeyOk",false)')
     chk('old flag without a key is not admin',pg.evaluate('!OCM.isAdmin()'))
     pg.evaluate('OCM.store.set("adminKeyOk",true)')
-    pg.evaluate('OCM.store.set("news_cfg",{url:"",token:""})')   # дальше лента локальная
+    pg.evaluate('OCM.store.set("news_cfg",{url:"",token:""})')
     close_sheets(pg);pg.wait_for_timeout(250)
     chk('plus visible for admin',pg.eval_on_selector('.news-plus','el=>getComputedStyle(el).display!=="none"'))
 
-    # 5. Create a post: title + text, publish
     pg.evaluate("document.querySelector('.news-plus')&&document.querySelector('.news-plus').click()")
     pg.wait_for_selector('.news-form input[type=text]',timeout=3000)
     pg.fill('.news-form input[type=text]','Релиз сборки 86')
@@ -114,9 +105,7 @@ try:
     pbody=pg.inner_text('#pane-news .news-card') if cards else ''
     chk('post title and text rendered','Релиз сборки 86' in pbody and 'жидким стеклом' in pbody)
 
-    # 6. Drawer: profile chip and feed item
     close_sheets(pg)
-    # солнце/луна в меню переключает тему, а не открывает настройки
     pg.evaluate("document.querySelectorAll('.sh-root').forEach(x=>x.remove());OCM.openSessions()"); pg.wait_for_timeout(300)
     t0=pg.evaluate("document.documentElement.dataset.theme"); pg.locator('.lcd-theme').last.click(); pg.wait_for_timeout(200)
     chk('theme button switches theme',pg.evaluate("document.documentElement.dataset.theme")!=t0)
@@ -130,7 +119,6 @@ try:
     chk('drawer has profile chip',pg.query_selector('.sh-root .lcd-prof') is not None)
     close_sheets(pg)
 
-    # 7. Voice screen opens over the app
     pg.evaluate("OCM.openVoiceChat&&OCM.openVoiceChat()")
     pg.wait_for_timeout(800)
     chk('voice chat overlay opens',pg.query_selector('.vc.open') is not None)
@@ -139,7 +127,6 @@ try:
     pg.wait_for_timeout(500)
     chk('voice chat closes cleanly',pg.query_selector('.vc.open') is None)
 
-    # 8. Slash menu and @ mentions still work
     pg.evaluate("OCM.setTab('chat')")
     pg.wait_for_timeout(250)
     pg.fill('#composer .cbox textarea','/')
@@ -153,7 +140,6 @@ try:
     pg.click('#pop .it:has-text("main.py")')
     chk('mention inserted',pg.input_value('#composer .cbox textarea').startswith('look at @main.py'))
 
-    # 9. Files / terminal / changes panes via the new navigation
     pg.evaluate("OCM.setTab('files')")
     pg.wait_for_selector('.tn',timeout=4000)
     chk('file tree rows',pg.locator('.tn').count()==3)
@@ -164,11 +150,9 @@ try:
     pg.wait_for_selector('#pane-side .li',timeout=4000)
     chk('changes list','main.py' in pg.inner_text('#pane-side'))
 
-    # 10. Model sheet still lists and selects models
     pg.evaluate("OCM.setTab('chat');OCM.openModels()")
     pg.wait_for_timeout(900)
     chk('model list','Big Pickle' in pg.inner_text('.sh-root'))
-    # 9b. Много шагов одного ответа: строка действия одна, просмотренное фото не попадает в чат
     pg.evaluate("""()=>{const sid=OCM.S.sid,P=p=>__push({type:'message.part.updated',properties:{part:Object.assign({sessionID:sid},p)}});
       const M=(id,extra)=>__push({type:'message.updated',properties:{info:Object.assign({id,sessionID:sid,role:'assistant',time:{created:Date.now()}},extra||{})}});
       for(let i=1;i<=6;i++){const id='msg_zz'+i;M(id,{time:{created:Date.now(),completed:Date.now()}});
@@ -193,14 +177,13 @@ try:
     chk('a step opens with its details',pg.locator('.al .stp-body:visible').count()==1)
     pg.evaluate("OCM.closeDetails()"); pg.wait_for_timeout(500)
 
-    # 9c. Прокрутка вверх во время работы агента с первого раза: новые кусочки ответа не тянут вниз
     pg.evaluate("""()=>{__push({type:'session.status',properties:{sessionID:OCM.S.sid,status:{type:'busy'}}});
       const long=Array.from({length:60},(_,i)=>'строка '+i).join('\\n\\n');
       __push({type:'message.part.updated',properties:{part:{id:'prt_long',sessionID:OCM.S.sid,messageID:'msg_zz7',type:'text',text:long}}});}""")
     pg.wait_for_timeout(700)
     before=pg.evaluate("()=>{const m=document.querySelector('#msgs');m.scrollTop=m.scrollHeight;return m.scrollTop}")
     pg.wait_for_timeout(200)
-    pg.evaluate("()=>{const m=document.querySelector('#msgs');m.scrollTop-=60}")  # чуть-чуть вверх, меньше старого порога 140px
+    pg.evaluate("()=>{const m=document.querySelector('#msgs');m.scrollTop-=60}")
     pg.wait_for_timeout(150)
     for i in range(4):
       pg.evaluate("i=>__push({type:'message.part.updated',properties:{part:{id:'prt_more'+i,sessionID:OCM.S.sid,messageID:'msg_zz7',type:'text',text:'ещё '+i}}})",i)
@@ -209,7 +192,6 @@ try:
     chk('small scroll up is not undone by new output',before>100 and abs(after-(before-60))<4)
     pg.evaluate("__push({type:'session.status',properties:{sessionID:OCM.S.sid,status:{type:'idle'}}})")
 
-    # 10b. Подписку Go не продаём и не показываем, входа в аккаунт нет; бесплатные модели Zen остаются
     pg.evaluate("OCM.store.set('onlyFreeModels',false)")
     close_sheets(pg); pg.evaluate("OCM.openModels()"); pg.wait_for_timeout(900)
     txt=pg.locator('.sh-root').last.inner_text()
@@ -222,7 +204,6 @@ try:
     pg.evaluate("OCM.store.set('onlyFreeModels',true)")
     close_sheets(pg)
 
-    # чат: теги Лири, схемы, реакции и меню сообщения (заглушка marked экранирует HTML, поэтому проверяем части по отдельности)
     r=pg.evaluate("""()=>{const t=OCM.chatPre('[react:❤️] [e:happy] [icon:list] Итог\\n[choices: Да | Нет]\\n```txt\\n[e:happy]\\n```');
       const v=OCM.chatViz('viz',JSON.stringify({type:'flow',steps:[{title:'<img src=x>'}]}));
       return {emo:t.split('lc-emo').length-1,choices:t.includes('lc-choices'),icon:t.includes('data-ic="list"'),react:t.includes('react:'),code:t.includes('```txt\\n[e:happy]\\n```'),inj:v.querySelectorAll('img').length}}""")
@@ -235,7 +216,6 @@ try:
         pg.locator('.mm .mm-r').first.click(); pg.wait_for_timeout(250)
         chk('reaction is shown on the message',pg.locator('#msgs .m-react').count()>=1 and pg.locator('.mm').count()==0)
 
-    # 11. LiquidGlass library initialized the bottom nav
     lg=pg.evaluate("()=>document.querySelectorAll('.glass-tabs lg-layer,canvas:not(#winter)').length===0&&!!document.querySelector('.glass-tab.active')")
     chk('bottom nav is plain CSS glass (no WebGL layers)',bool(lg))
 
@@ -273,7 +253,6 @@ try:
     pg.locator('.lc-catalog input[type=search]').fill('found'); pg.wait_for_timeout(1000)
     chk('Hugging Face search lists repositories','Found-Model-GGUF' in pg.inner_text('.lc-catalog'))
     close_sheets(pg)
-    # добавление по ссылке: модель появляется в списке, скачивание только после согласия
     chk('model links are recognised',pg.evaluate("""()=>{const f=OCM.parseModelLink;return f('https://huggingface.co/author/name').repo==='author/name'
       &&f('huggingface.co/author/name/blob/main/a.gguf?x=1').file==='a.gguf'&&f('author/name/').repo==='author/name'&&!f('https://example.com/a/b')}"""))
     pg.evaluate("window.__local=null;OCM.store.set('local_models',[]);OCM.openLocalModels()"); pg.wait_for_timeout(400)
@@ -286,7 +265,6 @@ try:
     chk('safetensors image model is added without its VAE file',bool(img) and img['id'].startswith('sdhf:author/image-ckpt:art_v1.safetensors:'))
     pg.get_by_text('Отмена',exact=True).last.click(); pg.wait_for_timeout(300)
     close_sheets(pg)
-    # офлайн: без сети включается скачанная модель
     pg.evaluate("window.__local=null;OCM.store.set('local_models',[{id:'hf:author/my-model:m.gguf:'+'a'.repeat(64),title:'m',mb:900,kind:'text',done:true}]);window.__offline=true;OCM.offlineCheck()")
     pg.wait_for_timeout(500)
     chk('offline starts the downloaded model',str(pg.evaluate('window.__local')).startswith('hf:author/my-model'))
@@ -295,7 +273,6 @@ try:
     pg.wait_for_timeout(400)
     chk('agent sheet does not show the phone agent','Liry-local' not in pg.locator('.sh-root').last.inner_text())
     close_sheets(pg)
-    # кадры уже подогнаны под круг в самих файлах: стили не должны их сдвигать, а клип обязан быть на месте
     pg.wait_for_timeout(600)
     chk('avatar clip is shown without extra transforms',pg.evaluate("(()=>{const v=[...document.querySelectorAll('.liry-video')].filter(v=>v.offsetWidth);return v.length>0&&v.every(v=>getComputedStyle(v).transform==='none')&&v.some(v=>!!v.getAttribute('src'))})()"))
     chk('typing has no interface sounds',pg.evaluate("(()=>{let n=0;const old=OCM._sfxCtx;OCM._sfxCtx={state:'running',currentTime:0,createGain(){n++;throw new Error('sound')}};['send','tab','post','voice-stop','voice-close'].forEach(k=>OCM.playSfx(k));const quiet=n===0;OCM.playSfx('error');OCM._sfxCtx=old;return quiet&&n===1})()"))
@@ -309,12 +286,10 @@ try:
     chk('image game mounts',pg.locator('.lc-play canvas').count()==1)
     pg.evaluate('document.querySelector(".lc-play button").click()')
     chk('image game dismissed',pg.locator('.lc-play').count()==0)
-    # ---- общий API (Liry Cloud) ----
     pg.evaluate('OCM.store.set("news_cfg",{url:"https://hub.test",token:"adm"});OCM.store.set("admin",false)')
     n=pg.evaluate('OCM.gateway.sync(true)')
     chk('shared models arrive for an ordinary user',n==1 and pg.evaluate('OCM.S.providers.some(p=>p.id==="liry-cloud")'))
     chk('provider is named Liry Cloud',pg.evaluate('OCM.provLabel("liry-cloud")')=='Liry Cloud')
-    # предпросмотр чужих страниц изолирован от приложения
     pg.evaluate("OCM.openPreview('.')"); pg.wait_for_timeout(300)
     chk('full preview is sandboxed',pg.evaluate("(()=>{const s=document.querySelector('.web-preview-frame').getAttribute('sandbox')||'';return s.includes('allow-scripts')&&!s.includes('allow-same-origin')})()"))
     close_sheets(pg)
@@ -343,7 +318,6 @@ try:
     close_sheets(pg)
     pg.evaluate('OCM.store.set("admin",false)')
 
-    # вход: ник и честная карточка ошибки (модели проверяет сервер, телефон их не опрашивает)
     c2=b.new_context(viewport={"width":390,"height":780},device_scale_factor=2,has_touch=True,is_mobile=True)
     q=c2.new_page()
     q.on('pageerror',lambda e:errs.append('pageerror: '+str(e)))

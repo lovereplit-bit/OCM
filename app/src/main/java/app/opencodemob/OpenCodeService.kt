@@ -15,7 +15,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
-/** Keeps `opencode serve` alive in the background and turns its events into sounds/notifications. */
 class OpenCodeService : Service() {
     private var proc: Process? = null
     private var worker: Thread? = null
@@ -48,7 +47,6 @@ class OpenCodeService : Service() {
             Runtime.stopActiveServer()
             val port = Runtime.stablePort(this)
             val pw = Runtime.stablePassword(this)
-            // two failed starts in a row -> retry without the seccomp fast path (slower, but works on odd kernels)
             val noSeccomp = Prefs.flag(this, "noseccomp", false) || attempt >= 2
             ServerState.ready = false
             val p = try { Runtime.startServer(this, uid, port, pw, noSeccomp, plain = attempt >= 1) } catch (e: Exception) {
@@ -57,7 +55,6 @@ class OpenCodeService : Service() {
             proc = p
             val log = File(filesDir, "server.log")
             thread(isDaemon = true) { try { p.inputStream.copyTo(FileOutputStream(log, false)) } catch (_: Exception) {} }
-            // первый запуск на телефоне может идти дольше минуты: пока процесс жив, не убиваем его
             val ok = Runtime.waitReady(p, port, pw, 180_000)
             if (ok) {
                 ServerState.port = port; ServerState.password = pw
@@ -74,7 +71,6 @@ class OpenCodeService : Service() {
                         if (lf.exists()) lf.readLines().takeLast(8).joinToString("\n") else ""
                     } catch (_: Exception) { "" }
                     ServerState.error = "Ядро завершилось с ошибкой ($code)" + (if (logTail.isNotEmpty()) ":\n$logTail" else "")
-                    // Sanitize broken/corrupt config without discarding valid plugins and providers
                     Runtime.sanitizeConfig(this, uid, forceReset = false)
                 }
                 p.destroy()
@@ -107,18 +103,14 @@ class OpenCodeService : Service() {
     }
 
     private val hidden = HashSet<String>()
-    private val helpers = HashSet<String>()   // дочерние сессии: их конец — ещё не конец задачи
+    private val helpers = HashSet<String>()
     private val quotaRe = Regex("(?i)quota|usage.?limit|rate.?limit|limit\\s+reached|insufficient|exceeded|credit|\\b429\\b")
 
     private fun onEvent(json: String) {
-        // Voice chat is open: the user hears the answer spoken, so done/action/quota
-        // notifications and chimes are dropped (Notifier.event gates again as the
-        // single point of truth for every caller). Nothing is queued for later.
         if (Notifier.voiceChatActive) return
         val root = try { JSONObject(json) } catch (_: Exception) { return }
         val o = root.optJSONObject("payload") ?: root
         val type = o.optString("type")
-        // служебные сессии «OCM: …» (проверка связи с ИИ) не должны присылать «Задача завершена»
         val props = o.optJSONObject("properties")
         val info = props?.optJSONObject("info")
         if (info != null && info.optString("title").startsWith("OCM:")) hidden.add(info.optString("id"))

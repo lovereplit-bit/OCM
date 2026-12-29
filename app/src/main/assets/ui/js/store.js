@@ -5,7 +5,6 @@ const bus=O.bus={h:{},on(n,f){(this.h[n]=this.h[n]||[]).push(f);return()=>this.o
 const S=O.S={dir:'',sessions:[],childSessions:{},sid:null,status:{},unread:O.store.get('session_unread',{}),perms:[],questions:[],todos:{},diffs:{},
   providers:[],defaults:{},agents:[],commands:[],cfg:{},agent:'build',model:null,variant:null,mcp:{},lsp:[],branch:'',
   offline:false,up:false,gstatus:{},account:{email:null,checked:false},opts:Object.assign({thinking:true,details:true,theme:'light',accent:'auto',immersive:true,fs:14,glass:true,anim:true,reveal:true,aura:true},O.store.get('opts',{}))};
-// тема по умолчанию идёт за временем телефона: днём светлая, с 21:00 до 7:00 тёмная
 if((S.opts.themeV||0)<4){S.opts.theme='auto';S.opts.themeV=4;delete S.opts.themeUntil}
 const activeWork=new Set(),seenUnreadMsgs=new Map();
 const rootSid=sid=>{let cur=sid,seen=new Set();while(cur&&S.childSessions&&S.childSessions[cur]&&!seen.has(cur)){seen.add(cur);cur=S.childSessions[cur].parentID}return cur||sid};
@@ -53,9 +52,7 @@ const relLum=c=>{
   const ch=v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};
   return 0.2126*ch(c.r)+0.7152*ch(c.g)+0.0722*ch(c.b);
 };
-// Ночь: с 21:00 до 07:00 по местному времени.
 O.isNight=()=>{const hr=new Date().getHours();return hr>=21||hr<7};
-// кнопка в меню меняет тему до следующей смены дня и ночи, потом тема снова идёт за часами
 const nextSwitch=()=>{const d=new Date(),h=d.getHours();d.setHours(h<7?7:h<21?21:31,0,0,0);return d.getTime()};
 O.setThemeTemp=t=>{S.opts.theme=t;S.opts.themeUntil=nextSwitch();O.saveOpts()};
 O.effectiveTheme=()=>{
@@ -74,7 +71,7 @@ O.applyAppearance=()=>{
   const isLight=theme==='light';
   const root=document.documentElement;
   root.dataset.theme=theme;
-  root.dataset.lcg='off';   // жидкое стекло убрано: все поверхности плотные
+  root.dataset.lcg='off';
   root.dataset.anim=S.opts.anim===false?'off':'on';root.dataset.aura=S.opts.aura===false?'off':'on';
   root.style.setProperty('--fs',((S.opts&&S.opts.fs)||14)+'px');
   const raw=parseHex(O.resolveAccentHex())||{r:161,g:161,b:170,hex:'#a1a1aa'};
@@ -83,7 +80,6 @@ O.applyAppearance=()=>{
   const custom=S.opts.accent!=='auto';
   root.style.setProperty('--lc-pr',custom?raw.hex:'');
   root.style.setProperty('--lc-op',custom?(lum>.179?'#08080a':'#fff'):'');
-  // Ensure primary fill contrast and legible accent text on both light and obsidian dark themes
   let textAcc=raw.hex;
   if(isLight&&lum>0.42)textAcc=mixHex(raw,{r:15,g:23,b:42},0.48);
   else if(!isLight&&lum<0.18)textAcc=mixHex(raw,{r:226,g:232,b:240},0.55);
@@ -95,11 +91,9 @@ O.applyAppearance=()=>{
   root.style.setProperty('--acc-soft',`rgba(${raw.r},${raw.g},${raw.b},${isLight?0.12:0.14})`);
   root.style.setProperty('--acc-border',`rgba(${raw.r},${raw.g},${raw.b},${isLight?0.34:0.32})`);
   root.style.setProperty('--acc-ring',`rgba(${raw.r},${raw.g},${raw.b},0.28)`);
-  // нативные панели и фон окна — под тему; полноэкранный режим по настройке
   try{if(window.OC&&OC.setTheme&&O._nativeTheme!==theme){O._nativeTheme=theme;OC.setTheme(!isLight)}}catch(e){}
   try{const im=S.opts.immersive!==false;if(window.OC&&OC.setImmersive&&O._nativeImm!==im){O._nativeImm=im;OC.setImmersive(im)}}catch(e){}
 };
-// Отступы системных панелей и выреза приходят из Android (edge-to-edge), в CSS это --sai-* и --kb
 O.setInsets=d=>{if(!d)return;const r=document.documentElement.style;
   r.setProperty('--sai-t',(d.t||0)+'px');r.setProperty('--sai-b',(d.b||0)+'px');
   r.setProperty('--sai-l',(d.l||0)+'px');r.setProperty('--sai-r',(d.r||0)+'px');r.setProperty('--kb',(d.kb||0)+'px')};
@@ -108,12 +102,10 @@ O.saveOpts=()=>{O.store.set('opts',S.opts);O.applyAppearance()};
 window.addEventListener('online',()=>bus.emit('conn'));
 window.addEventListener('offline',()=>bus.emit('conn'));
 
-// ---- IndexedDB key/value cache (cached reading) ----
 let dbp;const db=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('ocm',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
 O.kv={async get(k){try{const d=await db();return await new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(undefined)})}catch{return undefined}},
   async set(k,v){try{const d=await db();await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res;t.onabort=res})}catch{}}};
 
-// ---- message store ----
 const M=new Map();
 O.msgs=sid=>{let x=M.get(sid);if(!x){x={list:[],idx:new Map()};M.set(sid,x)}return x};
 const cmp=(a,b)=>a.info.id<b.info.id?-1:a.info.id>b.info.id?1:0;
@@ -126,7 +118,6 @@ O.upsertPart=part=>{const s=O.msgs(part.sessionID);let m=s.idx.get(part.messageI
   if(i>=0){
     const prev=m.parts[i];
     const done=Boolean(part.time&&part.time.end);
-    // Prevent stale/polling snapshots from truncating live streamed text or reasoning
     if(!done&&(part.type==='text'||part.type==='reasoning')){
       const prevTxt=String(prev.text||prev.reasoning||prev.thinking||'');
       const nextTxt=String(part.text||part.reasoning||part.thinking||'');
@@ -143,24 +134,17 @@ O.upsertPart=part=>{const s=O.msgs(part.sessionID);let m=s.idx.get(part.messageI
 O.visibleMsgs=sid=>{const s=O.msgs(sid),ses=S.sessions.find(x=>x.id===sid)||O.child(sid),rv=ses&&ses.revert&&ses.revert.messageID;
   return rv?s.list.filter(m=>m.info.id<rv):s.list};
 O.child=sid=>S.childSessions&&S.childSessions[sid];
-// отложенная запись своя для каждого чата: общий таймер терял кэш, когда отвечали два чата сразу
 const saveT=new Map();
 const saveMsgs=sid=>{clearTimeout(saveT.get(sid));saveT.set(sid,setTimeout(()=>{saveT.delete(sid);const l=O.msgs(sid).list.slice(-250).map(m=>({info:m.info,parts:m.parts}));O.kv.set('msgs:'+sid,l)},2000))};
 
-// ---- server events ----
 let liveSyncTimer=null;
 const syncing=new Set();
 O.syncSessionMessages=async(sid)=>{
-  // один запрос за раз: на длинной истории опросы раз в 3 секунды накладывались друг на друга
   if(!sid||sid!==S.sid||syncing.has(sid))return;
   syncing.add(sid);
   try{
-    // идущий ответ всегда в конце, всю историю ради него качать незачем
     const arr=await api('GET','/session/'+sid+'/message?limit=40',null,{timeout:15000});
     if(!Array.isArray(arr))return;
-    // Incremental update: touch only messages whose content really changed.
-    // (A full 'open' re-render every poll rebuilt the whole chat and replayed
-    // the message-in animation -> visible jitter after sending.)
     const changed=[];
     for(const m of arr){
       const mm=O.upsertMsg(m.info);
@@ -175,8 +159,6 @@ O.syncSessionMessages=async(sid)=>{
   }catch(e){}
   finally{syncing.delete(sid)}
 };
-// Сервер перечисляет только занятые сессии: всё, чего в ответе нет, уже свободно.
-// Без этого пропущенное событие оставляло чат «повторяющим» или «работающим» навсегда.
 O.applyStatus=map=>{
   if(!map||typeof map!=='object')return;
   const changed=[];
@@ -214,7 +196,7 @@ O.onServerEvent=raw=>{let o;try{o=JSON.parse(raw)}catch{return}
   const ev=o.payload||o,p=ev.properties||{};
   const targetSid=p.sessionID||(p.info&&p.info.sessionID)||(p.part&&p.part.sessionID);
   if(o.directory&&o.directory!=='global'&&S.dir&&o.directory!==S.dir&&targetSid!==S.sid&&!/^(permission|question)\./.test(ev.type))return;
-  if(O.hidden){                                        // служебные сессии «OCM: …» не показываем
+  if(O.hidden){
     const i=p.info;
     if(i&&/^session\./.test(ev.type)&&/^OCM:/.test(i.title||''))O.hidden.add(i.id);
     if(O.hidden.has(targetSid)||(i&&O.hidden.has(i.id)))return;
@@ -277,16 +259,12 @@ O.onServerEvent=raw=>{let o;try{o=JSON.parse(raw)}catch{return}
   case'pty.exited':case'pty.deleted':bus.emit('pty',p);break}};
 const normPerm=p=>({id:p.id,sessionID:p.sessionID,title:p.title||p.permission||p.type||'Разрешение',patterns:[].concat(p.patterns||p.pattern||[]),metadata:p.metadata||{},tool:p.tool,raw:p});
 
-// Brief SSE drops (app frozen in background for a second) must not flash the reconnect banner:
-// delay it, cancel when the stream comes back.
 let upT=null;
 O.on('sse',d=>{if(d.t==='data')O.onServerEvent(d.d);else if(d.t==='open'){if(upT){clearTimeout(upT);upT=null}S.up=true;bus.emit('conn')}
   else if(d.t==='close'){S.up=false;if(!upT)upT=setTimeout(()=>{upT=null;if(!S.up)bus.emit('conn')},5000)}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!S.up){try{OC.sseStart()}catch(e){}}if(isViewing(S.sid))O.markSessionRead(S.sid)}});
 
-// Подписка Go в приложении не продаётся и не показывается; бесплатные модели Zen — провайдер 'opencode'.
 const notGo=p=>p.id!=='opencode-go';
-// ---- loaders (network first, IndexedDB fallback) ----
 O.loadMeta=async()=>{
   const [cp,ag,cm,cf,pr,br]=await Promise.allSettled([api('GET','/config/providers'),api('GET','/agent'),api('GET','/command'),api('GET','/config'),api('GET','/project',null,{dir:false}),api('GET','/vcs')]);
   if(cp.status==='fulfilled'){S.providers=(cp.value.providers||[]).filter(notGo);S.defaults=cp.value.default||{};O.kv.set('providers',cp.value)}
@@ -311,7 +289,6 @@ O.saveProviderConfig=async(pid,provDef,apiKey)=>{
   const hadPrev=Boolean(obj.provider&&obj.provider[pid]);
   const fullObj=Object.assign({},obj,{provider:Object.assign({},obj.provider,{[pid]:provDef})});
 
-  // Remove previous entry on disk first so PATCH /global/config replaces models cleanly and invalidates cachedGlobal
   if(hadPrev){
     const cleanObj=Object.assign({},obj,{provider:Object.assign({},obj.provider)});
     delete cleanObj.provider[pid];
@@ -420,7 +397,6 @@ O.pickDefaults=()=>{
   if(!m&&ag&&ag.model&&ok(ag.model))m=ag.model;
   if(!m&&typeof S.cfg.model==='string'&&S.cfg.model.includes('/')){const[i,...r]=S.cfg.model.split('/');const c={providerID:i,modelID:r.join('/')};if(ok(c))m=c}
   if(!m){
-    // картиночная модель никогда не подставляется сама: только явный выбор пользователя выше
     const isImg=x=>O.imggen&&O.imggen.isImageEntry?O.imggen.isImageEntry(x):/(^|\/)liry-photo$/.test(x.mid||'');
     const all=O.allModels().filter(x=>(!O.modelOnline||O.modelOnline(x))&&!isImg(x));
     const onlyFree=O.store.get('onlyFreeModels',true);
@@ -490,14 +466,13 @@ O.openSession=async(sid,fresh)=>{
   bus.emit('meta');
   const s=O.msgs(sid);
   if(!s.list.length){const c=await O.kv.get('msgs:'+sid);if(c)c.forEach(m=>{s.list.push(m);s.idx.set(m.info.id,m)})}
-  if(S.sid!==sid)return;                       // пока читали кэш, открыли другой чат
+  if(S.sid!==sid)return;
   bus.emit('open',sid);
   if(fresh)return;
   try{const all='/session/'+sid+'/message';
-    // совсем огромный чат страница не разберёт: тогда показываем последние сообщения
     const arr=await api('GET',all,null,{timeout:120000}).catch(e=>{if(e.status!==413)throw e;return api('GET',all+'?limit=40',null,{timeout:120000})});
     s.list=[];s.idx=new Map();for(const m of arr){const x={info:m.info,parts:m.parts};s.list.push(x);s.idx.set(m.info.id,x)}
-    if(S.sid!==sid){saveMsgs(sid);return}       // ответ пришёл уже после переключения: модель чужому чату не меняем
+    if(S.sid!==sid){saveMsgs(sid);return}
     if(!sesSaved){
       const lastRemote=[...s.list].reverse().find(x=>x.info&&x.info.providerID&&x.info.modelID);
       if(lastRemote&&ok({providerID:lastRemote.info.providerID,modelID:lastRemote.info.modelID})){
@@ -518,7 +493,6 @@ O.setDir=async(dir)=>{
   await Promise.all([O.loadMeta(),O.loadSessions()]);
   const last=O.store.get('sid.'+dir);const pick=S.sessions.find(x=>x.id===last)||S.sessions[0];
   await O.openSession(pick?pick.id:null);bus.emit('files')};
-// Как провайдер называется в интерфейсе (id остаются техническими)
 O.provLabel=(id,name)=>({opencode:'Бесплатные','liry-cloud':'Liry Cloud','liry-device':'На телефоне'}[id]||name||id);
 O.sessionTitle=s=>s?(s.title&&!/^(New session|Child session|Новая сессия) - /.test(s.title)?s.title:'Новая сессия'):'Liry Code';
 O.contextUsage=sid=>{const l=O.visibleMsgs(sid);for(let i=l.length-1;i>=0;i--){const x=l[i].info;if(x.role==='assistant'&&x.tokens&&(x.tokens.input||x.tokens.output)){
