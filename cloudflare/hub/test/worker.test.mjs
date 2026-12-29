@@ -30,12 +30,12 @@ test('ротация: ключ с суточным лимитом отключа
     if (k === 'key-A') return new Response('{"error":{"message":"Rate limit on tokens per day (TPD) reached"}}', { status: 429, headers: { 'retry-after': '7200' } });
     return ok();
   });
-  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'key-A\nkey-B' } });
-  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'groq', model: 'llama', name: 'Llama' }] } });
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'key-A\nkey-B' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'llama', name: 'Llama' }] } });
   const list = await (await req(env, '/v1/models', { token: USER })).json();
-  assert.deepEqual(list.data.map(m => m.id), ['groq/llama']);
+  assert.deepEqual(list.data.map(m => m.id), ['mistral/llama']);
   for (let i = 0; i < 4; i++) {
-    const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/llama', messages: [{ role: 'user', content: 'hi' }] } });
+    const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'mistral/llama', messages: [{ role: 'user', content: 'hi' }] } });
     assert.equal(r.status, 200, 'пользователь не видит ошибку лимита');
   }
   const st = await (await req(env, '/admin/state')).json();
@@ -48,9 +48,9 @@ test('ротация: ключ с суточным лимитом отключа
 test('если все ключи провайдера исчерпаны, модели скрываются', async t => {
   const env = makeEnv();
   t.mock.method(globalThis, 'fetch', async () => new Response('daily quota', { status: 429 }));
-  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'only' } });
-  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'groq', model: 'llama' }] } });
-  const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/llama', messages: [] } });
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'only' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'llama' }] } });
+  const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'mistral/llama', messages: [] } });
   assert.equal(r.status, 403, 'суточную квоту приложение не повторяет по кругу');
   assert.match((await r.json()).message, /Квота этой модели исчерпана/);
   assert.deepEqual((await (await req(env, '/v1/models', { token: USER })).json()).data, []);
@@ -82,8 +82,8 @@ test('свой API: без ответа скрывается сразу, при�
 test('известные провайдеры не получают тестовых запросов', async t => {
   const env = makeEnv(); let calls = 0;
   t.mock.method(globalThis, 'fetch', async () => { calls++; return ok(); });
-  for (const provider of ['openrouter', 'groq', 'mistral']) await req(env, '/admin/keys', { method: 'POST', body: { provider, keys: 'k-' + provider } });
-  await req(env, '/admin/models', { method: 'PUT', body: { models: ['openrouter', 'groq', 'mistral'].map(provider => ({ provider, model: 'm' })) } });
+  for (const provider of ['openrouter', 'cerebras', 'mistral']) await req(env, '/admin/keys', { method: 'POST', body: { provider, keys: 'k-' + provider } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: ['openrouter', 'cerebras', 'mistral'].map(provider => ({ provider, model: 'm' })) } });
   const r = await (await req(env, '/admin/probe', { method: 'POST' })).json();
   await worker.scheduled({}, env, { waitUntil: p => p });
   assert.deepEqual([r.due, calls], [0, 0]);
@@ -126,15 +126,16 @@ test('прозвон своего API и защита от http-адресов',
 test('лимит пользователя в минуту', async t => {
   const env = makeEnv(); env.USER_PER_MIN = '2';
   t.mock.method(globalThis, 'fetch', async () => ok());
-  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'k' } });
-  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'groq', model: 'l' }] } });
-  const go = () => req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/l', messages: [] } }).then(r => r.status);
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'k' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'l' }] } });
+  const go = () => req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'mistral/l', messages: [] } }).then(r => r.status);
   assert.deepEqual([await go(), await go(), await go()], [200, 200, 429]);
 });
 
 test('ключи из секретов: сами попадают в пул, модели появляются без админки', async t => {
   const env = makeEnv();
-  env.GROQ_KEYS = 'gsk-1\ngsk-2';
+  env.MISTRAL_KEYS = 'msk-1\nmsk-2';
+  env.GROQ_KEYS = 'gsk-1\ngsk-2';   // секрет Groq вернулся — провайдер всё равно навсегда убран
   env.OPENROUTER_KEYS = 'or-1';
   env.CUSTOM_APIS = 'https://api.example.com/v1 my-key tiny-model';
   t.mock.method(globalThis, 'fetch', async url => String(url).endsWith('/models')
@@ -142,13 +143,14 @@ test('ключи из секретов: сами попадают в пул, м�
     : ok());
   await req(env, '/admin/probe', { method: 'POST', body: {} });
   const ids = (await (await req(env, '/v1/models', { token: USER })).json()).data.map(m => m.id);
-  assert.ok(ids.includes('groq/openai/gpt-oss-120b') && ids.includes('groq/qwen/qwen3.8-27b'), 'актуальный каталог Groq');
-  assert.ok(!ids.some(i => i.startsWith('groq/llama-')), 'ушедшие llama Groq в списке не висят');
+  assert.ok(ids.includes('mistral/mistral-small-latest') && ids.includes('mistral/codestral-latest'), 'каталог Mistral');
+  assert.ok(!ids.some(i => i.startsWith('groq/')), 'Groq в списке нет, даже с секретом GROQ_KEYS');
   assert.ok(ids.includes('openrouter/free/one') && !ids.includes('openrouter/paid/two'), 'берутся только бесплатные');
   assert.ok(ids.some(i => i.endsWith('/tiny-model')), 'свой API');
   const st = await (await req(env, '/admin/state')).json();
   assert.equal(st.keys.length, 4);
-  assert.ok(!JSON.stringify(st).includes('gsk-1') && !JSON.stringify(st).includes('my-key'), 'ключи не раскрываются');
+  assert.ok(!('groq' in st.providers), 'Groq нет в каталоге провайдеров');
+  assert.ok(!JSON.stringify(st).includes('msk-1') && !JSON.stringify(st).includes('my-key'), 'ключи не раскрываются');
 });
 
 test('лимит или запрет одной модели не выключает остальные модели того же ключа', async t => {
@@ -159,9 +161,9 @@ test('лимит или запрет одной модели не выключа
     if (model === 'mid') return new Response('{"error":{"message":"Rate limit reached: requests per minute"}}', { status: 429, headers: { 'retry-after': '40' } });
     return ok();
   });
-  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'one' } });
-  await req(env, '/admin/models', { method: 'PUT', body: { models: ['big', 'mid', 'small'].map(model => ({ provider: 'groq', model })) } });
-  const go = m => req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/' + m, messages: [] } });
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'one' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: ['big', 'mid', 'small'].map(model => ({ provider: 'mistral', model })) } });
+  const go = m => req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'mistral/' + m, messages: [] } });
   const big = await go('big');
   assert.equal(big.status, 403);
   assert.match((await big.json()).error.message, /не принял ключ для этой модели.*does not have access/);
@@ -175,9 +177,9 @@ test('лимит или запрет одной модели не выключа
 test('причина отказа не раскрывает ключи', async t => {
   const env = makeEnv();
   t.mock.method(globalThis, 'fetch', async () => new Response('{"error":{"message":"Incorrect API key provided: sk-abcdefghijklmnop123456"}}', { status: 401 }));
-  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'sk-abcdefghijklmnop123456' } });
-  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'groq', model: 'm' }] } });
-  const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'groq/m', messages: [] } });
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'sk-abcdefghijklmnop123456' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'm' }] } });
+  const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'mistral/m', messages: [] } });
   const text = await r.text();
   assert.equal(r.status, 403);
   assert.ok(!text.includes('abcdefghijklmnop'), text);
@@ -275,24 +277,24 @@ test('429 Provider rate limit на проверке: модель прячетс
   assert.equal(await count(env), 1, 'ответила на следующей проверке — снова видна');
 });
 
-test('429 на живом запросе: custom прячется, Groq с другим ключом остаётся, все ключи в лимите — прячется и возвращается', async t => {
+test('429 на живом запросе: custom прячется, Mistral с другим ключом остаётся, все ключи в лимите — прячется и возвращается', async t => {
   const env = makeEnv();
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const k = init.headers.Authorization.slice(7);
-    if (k === 'groq-good') return ok();
+    if (k === 'mistral-good') return ok();
     return new Response('{"error":{"message":"Provider rate limit"}}', { status: 429, headers: { 'retry-after': '30' } });
   });
   await addCustom(env, 'mini');
-  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'groq-bad\ngroq-good' } });
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'mistral-bad\nmistral-good' } });
   const st = await (await req(env, '/admin/state')).json();
   const customId = st.models[0].id;
   await req(env, '/admin/models', { method: 'PUT', body: { models: [
-    { provider: 'custom', base: BASE, model: 'mini' }, { provider: 'groq', model: 'llama' }] } });
+    { provider: 'custom', base: BASE, model: 'mini' }, { provider: 'mistral', model: 'llama' }] } });
   const ids = async () => (await (await req(env, '/v1/models', { token: USER })).json()).data.map(m => m.id);
-  assert.deepEqual((await ids()).sort(), [customId, 'groq/llama'].sort());
+  assert.deepEqual((await ids()).sort(), [customId, 'mistral/llama'].sort());
   const go = model => req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model, messages: [] } });
   assert.equal((await go(customId)).status, 429);
-  assert.deepEqual(await ids(), ['groq/llama'], 'custom после живого 429 скрыта');
-  assert.equal((await go('groq/llama')).status, 200, 'ротация на второй ключ Groq работает');
-  assert.deepEqual(await ids(), ['groq/llama'], 'Groq не спрятана: другой ключ отвечает');
+  assert.deepEqual(await ids(), ['mistral/llama'], 'custom после живого 429 скрыта');
+  assert.equal((await go('mistral/llama')).status, 200, 'ротация на второй ключ Mistral работает');
+  assert.deepEqual(await ids(), ['mistral/llama'], 'Mistral не спрятана: другой ключ отвечает');
 });

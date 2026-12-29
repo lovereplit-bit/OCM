@@ -3,37 +3,37 @@ import assert from 'node:assert/strict';
 import * as P from '../src/pool.js';
 
 const T0 = Date.UTC(2026, 11, 21, 10, 0, 0);
-const mk = (n, provider = 'groq') => { const s = P.emptyState(); P.addKeys(s, provider, Array.from({ length: n }, (_, i) => 'key-' + provider + '-' + i), {}, T0); return s; };
+const mk = (n, provider = 'mistral') => { const s = P.emptyState(); P.addKeys(s, provider, Array.from({ length: n }, (_, i) => 'key-' + provider + '-' + i), {}, T0); return s; };
 
 test('ключи не дублируются, секреты скрыты в публичном состоянии', () => {
   const s = mk(2);
-  assert.deepEqual(P.addKeys(s, 'groq', ['key-groq-0', 'new'], {}, T0), { added: 1, dup: 1 });
+  assert.deepEqual(P.addKeys(s, 'mistral', ['key-mistral-0', 'new'], {}, T0), { added: 1, dup: 1 });
   const pub = JSON.stringify(P.publicState(s, T0));
-  assert.ok(!pub.includes('key-groq-0'));
+  assert.ok(!pub.includes('key-mistral-0'));
 });
 
 test('нагрузка делится поровну между ключами', () => {
   const s = mk(3), hits = new Map(), cnt = {};
-  for (let i = 0; i < 30; i++) { const k = P.lease(s, hits, 'groq', T0 + i * 100); cnt[k.id] = (cnt[k.id] || 0) + 1; }
+  for (let i = 0; i < 30; i++) { const k = P.lease(s, hits, 'mistral', T0 + i * 100); cnt[k.id] = (cnt[k.id] || 0) + 1; }
   assert.deepEqual(Object.values(cnt).sort(), [10, 10, 10]);
 });
 
 test('ключи разных провайдеров не смешиваются', () => {
-  const s = mk(1, 'groq'); P.addKeys(s, 'mistral', ['m1'], {}, T0);
+  const s = mk(1, 'mistral'); P.addKeys(s, 'mistral', ['m1'], {}, T0);
   assert.equal(P.lease(s, new Map(), 'mistral', T0).provider, 'mistral');
   assert.equal(P.lease(s, new Map(), 'cerebras', T0), null);
 });
 
 test('лимит в минуту: короткая пауза и возврат без участия админа', () => {
   const s = mk(2), hits = new Map();
-  const a = P.lease(s, hits, 'groq', T0);
-  const cls = P.classify({ status: 429, retryAfter: '20', body: 'Rate limit reached: requests per minute (RPM)' }, 'groq', T0);
+  const a = P.lease(s, hits, 'mistral', T0);
+  const cls = P.classify({ status: 429, retryAfter: '20', body: 'Rate limit reached: requests per minute (RPM)' }, 'mistral', T0);
   assert.equal(cls.kind, 'cooldown');
   P.applyResult(s, a.id, cls, T0);
   assert.equal(s.keys[a.id].status, 'cooldown');
-  const b = P.lease(s, hits, 'groq', T0 + 1000);
+  const b = P.lease(s, hits, 'mistral', T0 + 1000);
   assert.notEqual(b.id, a.id, 'запрос уходит на другой ключ');
-  const again = P.lease(s, new Map(), 'groq', T0 + 21000 + 1);
+  const again = P.lease(s, new Map(), 'mistral', T0 + 21000 + 1);
   assert.ok(again); assert.equal(s.keys[a.id].status, 'ok');
 });
 
@@ -43,12 +43,12 @@ test('суточная квота: ключ отключается до сбро
   assert.equal(cls.kind, 'exhausted');
   assert.equal(new Date(cls.until).getUTCHours(), 8, 'Gemini сбрасывается в 08:01 UTC');
   P.applyResult(s, a.id, cls, T0);
-  assert.equal(P.lease(s, new Map(), 'groq', T0 + 3600e3), null, 'до сброса ключ не выдаётся');
-  assert.ok(P.lease(s, new Map(), 'groq', cls.until + 1), 'после сброса выдаётся');
+  assert.equal(P.lease(s, new Map(), 'mistral', T0 + 3600e3), null, 'до сброса ключ не выдаётся');
+  assert.ok(P.lease(s, new Map(), 'mistral', cls.until + 1), 'после сброса выдаётся');
 });
 
-test('Groq: время ожидания берётся из Retry-After', () => {
-  const cls = P.classify({ status: 429, retryAfter: '3600', body: 'tokens per day (TPD): Limit 100000' }, 'groq', T0);
+test('Mistral: время ожидания берётся из Retry-After', () => {
+  const cls = P.classify({ status: 429, retryAfter: '3600', body: 'tokens per day (TPD): Limit 100000' }, 'mistral', T0);
   assert.equal(cls.kind, 'exhausted');
   assert.equal(cls.until, T0 + 3600e3 + 5e3);
 });
@@ -63,10 +63,10 @@ test('повторный лимит сразу после включения о�
 });
 
 test('401 помечает ключ недействительным, 400 не трогает ключ', () => {
-  assert.equal(P.classify({ status: 401, body: 'Invalid API key' }, 'groq', T0).kind, 'invalid');
-  assert.equal(P.classify({ status: 400, body: 'bad param' }, 'groq', T0).kind, 'client');
+  assert.equal(P.classify({ status: 401, body: 'Invalid API key' }, 'mistral', T0).kind, 'invalid');
+  assert.equal(P.classify({ status: 400, body: 'bad param' }, 'mistral', T0).kind, 'client');
   assert.equal(P.classify({ status: 402, body: '' }, 'openrouter', T0).kind, 'exhausted');
-  assert.equal(P.classify({ network: true }, 'groq', T0).kind, 'transient');
+  assert.equal(P.classify({ network: true }, 'mistral', T0).kind, 'transient');
 });
 
 test('три сбоя сервера подряд дают короткую паузу', () => {
@@ -86,16 +86,16 @@ test('модель скрывается после первой неудачно
 });
 
 test('модели провайдера без живых ключей не показываются', () => {
-  const s = mk(1); P.setModels(s, [{ provider: 'groq', model: 'llama' }]);
+  const s = mk(1); P.setModels(s, [{ provider: 'mistral', model: 'llama' }]);
   P.applyResult(s, Object.values(s.keys)[0].id, { kind: 'exhausted', until: T0 + DAYS }, T0);
-  assert.ok(!P.visible(s, s.models['groq/llama']));
+  assert.ok(!P.visible(s, s.models['mistral/llama']));
 });
 const DAYS = 86400e3;
 
 test('пробы: только свои API, раз в 5 минут, живой запрос засчитывается', () => {
   const s = mk(1), base = 'https://api.example.com/v1';
   P.addKeys(s, 'custom', ['c1'], { base }, T0); P.addKeys(s, 'openrouter', ['o1'], {}, T0);
-  P.setModels(s, [{ provider: 'custom', base, model: 'a' }, { provider: 'openrouter', model: 'b' }, { provider: 'groq', model: 'c' }]);
+  P.setModels(s, [{ provider: 'custom', base, model: 'a' }, { provider: 'openrouter', model: 'b' }, { provider: 'mistral', model: 'c' }]);
   const id = P.modelId('custom', base, 'a');
   assert.equal(P.dueProbes(s, T0).map(m => m.id).join(), id);
   P.applyProbe(s, id, true, T0 + 2000);
@@ -107,9 +107,9 @@ test('пробы: только свои API, раз в 5 минут, живой 
 
 test('старая неудачная проверка не прячет модели известных провайдеров', () => {
   const s = mk(1);
-  P.setModels(s, [{ provider: 'groq', model: 'a' }]);
-  s.models['groq/a'].fails = 2;
-  assert.ok(P.visible(s, s.models['groq/a'], T0));
+  P.setModels(s, [{ provider: 'mistral', model: 'a' }]);
+  s.models['mistral/a'].fails = 2;
+  assert.ok(P.visible(s, s.models['mistral/a'], T0));
 });
 
 test('свои API с разными адресами — разные группы', () => {
@@ -131,30 +131,30 @@ test('лимит пользователя: в минуту и в сутки', ()
 test('секрет убрали: ключ из секретов удаляется, ручной остаётся', async () => {
   const P = await import('../src/pool.js');
   const s = P.emptyState();
-  P.addKeys(s, 'groq', ['manual'], {});
-  P.syncEnv(s, { GROQ_KEYS: 'from-secret' });
+  P.addKeys(s, 'mistral', ['manual'], {});
+  P.syncEnv(s, { MISTRAL_KEYS: 'from-secret' });
   assert.equal(Object.keys(s.keys).length, 2);
   P.syncEnv(s, {});
   assert.deepEqual(Object.values(s.keys).map(k => k.secret), ['manual']);
 });
 
-test('смена каталога Groq: syncEnv при неизменных секретах убирает llama и добавляет новые', () => {
+test('смена каталога известного провайдера: syncEnv при неизменных секретах убирает ушедшие и добавляет новые', () => {
   const s = P.emptyState();
-  const env = { GROQ_KEYS: 'gsk-1', OPENROUTER_KEYS: 'or-1', CUSTOM_APIS: 'https://api.example.com/v1 ck custom-model' };
+  const env = { MISTRAL_KEYS: 'msk-1', OPENROUTER_KEYS: 'or-1', CUSTOM_APIS: 'https://api.example.com/v1 ck custom-model' };
   P.syncEnv(s, env, T0);
-  const groq = () => Object.values(s.models).filter(m => m.group === 'groq').map(m => m.model).sort();
-  assert.deepEqual(groq(), ['allam-2-7b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
+  const mistral = () => Object.values(s.models).filter(m => m.group === 'mistral').map(m => m.model).sort();
+  assert.deepEqual(mistral(), ['codestral-latest', 'mistral-small-latest', 'open-mistral-nemo']);
   // состояние до смены каталога: старые llama в пуле, одной новой нет, envModels уже стоит
   const put = (provider, base, model) => { const id = P.modelId(provider, base, model);
     s.models[id] = { id, provider, base, group: P.groupOf(provider, base), model, name: model, kind: 'text', enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' }; };
-  put('groq', '', 'llama-3.3-70b-versatile'); put('groq', '', 'llama-3.1-8b-instant');
+  put('mistral', '', 'mistral-old-1'); put('mistral', '', 'mistral-old-2');
   put('openrouter', '', 'free/one');
-  delete s.models[P.modelId('groq', '', 'qwen/qwen3.8-27b')];
-  s.models[P.modelId('groq', '', 'allam-2-7b')].enabled = false;   // выключенную админом не включаем обратно
-  assert.equal(s.envModels.groq, true);
+  delete s.models[P.modelId('mistral', '', 'codestral-latest')];
+  s.models[P.modelId('mistral', '', 'open-mistral-nemo')].enabled = false;   // выключенную админом не включаем обратно
+  assert.equal(s.envModels.mistral, true);
   assert.equal(P.syncEnv(s, env, T0), true, 'каталог применился, хотя сигнатура секретов та же');
-  assert.deepEqual(groq(), ['allam-2-7b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'], 'llama вычищены, новая модель добавлена');
-  assert.equal(s.models[P.modelId('groq', '', 'allam-2-7b')].enabled, false);
+  assert.deepEqual(mistral(), ['codestral-latest', 'mistral-small-latest', 'open-mistral-nemo'], 'ушедшие вычищены, новая модель добавлена');
+  assert.equal(s.models[P.modelId('mistral', '', 'open-mistral-nemo')].enabled, false);
   assert.ok(Object.values(s.models).some(m => m.model === 'custom-model'), 'custom не тронут');
   assert.ok(Object.values(s.models).some(m => m.model === 'free/one'), 'провайдер без каталога не тронут');
   assert.equal(P.syncEnv(s, env, T0), false, 'повторная синхронизация без изменений');
@@ -262,4 +262,31 @@ test('денайлист iishko: три модели навсегда убран
   assert.deepEqual(names(base), ['iishko-auto'], 'setModels денайлист не возвращает');
   P.addModels(s, 'custom', base, ['iishko-fast']);
   assert.deepEqual(names(base), ['iishko-auto'], 'addModels денайлист не возвращает');
+});
+
+test('Groq навсегда убран: секрет, ручные ключи и модели не попадают в пул, старые записи вычищаются', () => {
+  const s = P.emptyState();
+  // состояние до удаления: ключи и модели Groq уже в пуле, плюс Groq как custom-адрес
+  const putKey = (provider, base, secret) => { const id = provider.slice(0, 3) + '_old' + secret;
+    s.keys[id] = { id, provider, group: P.groupOf(provider, base), base, secret, label: '', status: 'ok', until: 0, reason: '', used: 0, dayUsed: 0, day: '', fails: 0, strikes: 0, lastLease: 0, lastOk: 0, reenabledAt: 0, added: T0, env: true }; };
+  const putModel = (provider, base, model) => { const id = P.modelId(provider, base, model);
+    s.models[id] = { id, provider, base, group: P.groupOf(provider, base), model, name: model, kind: 'text', enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' }; };
+  putKey('groq', '', 'gsk-old'); putModel('groq', '', 'openai/gpt-oss-120b');
+  putKey('custom', 'https://api.groq.com/openai/v1', 'gsk-custom'); putModel('custom', 'https://api.groq.com/openai/v1', 'llama');
+  s.envModels = { groq: true };
+  assert.ok(!P.visible(s, s.models['groq/openai/gpt-oss-120b'], T0), 'Groq не видна пользователям даже до чистки');
+  // секрет GROQ_KEYS вернулся и Groq прописан своим API — в пул всё равно не попадает
+  const env = { GROQ_KEYS: 'gsk-1\ngsk-2', CUSTOM_APIS: 'https://api.groq.com/openai/v1 gsk-3 llama', MISTRAL_KEYS: 'msk-1' };
+  P.syncEnv(s, env, T0);
+  assert.ok(!Object.values(s.keys).some(k => k.provider === 'groq' || k.base.includes('api.groq.com')), 'ключи Groq вычищены и не добавились');
+  assert.ok(!Object.values(s.models).some(m => m.provider === 'groq' || m.base.includes('api.groq.com')), 'модели Groq вычищены и не добавились');
+  assert.ok(!P.publicState(s, T0).models.some(m => m.provider === 'groq'), 'в публичном состоянии Groq нет');
+  assert.ok(Object.values(s.models).some(m => m.provider === 'mistral'), 'остальные провайдеры не тронуты');
+  // ручное добавление тоже закрыто
+  assert.deepEqual(P.addKeys(s, 'groq', ['gsk-manual'], {}, T0), { added: 0, dup: 0 });
+  assert.deepEqual(P.addKeys(s, 'custom', ['gsk-manual'], { base: 'https://api.groq.com/openai/v1' }, T0), { added: 0, dup: 0 });
+  P.setModels(s, [{ provider: 'groq', model: 'llama' }, { provider: 'mistral', model: 'mistral-small-latest' }], T0);
+  assert.deepEqual(Object.values(s.models).map(m => m.id), ['mistral/mistral-small-latest'], 'setModels Groq не возвращает');
+  P.addModels(s, 'groq', '', ['llama']);
+  assert.ok(!Object.values(s.models).some(m => m.provider === 'groq'), 'addModels Groq не возвращает');
 });
