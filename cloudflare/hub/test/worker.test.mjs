@@ -142,7 +142,8 @@ test('ключи из секретов: сами попадают в пул, м�
     : ok());
   await req(env, '/admin/probe', { method: 'POST', body: {} });
   const ids = (await (await req(env, '/v1/models', { token: USER })).json()).data.map(m => m.id);
-  assert.ok(ids.includes('groq/llama-3.3-70b-versatile'));
+  assert.ok(ids.includes('groq/openai/gpt-oss-120b') && ids.includes('groq/qwen/qwen3.8-27b'), 'актуальный каталог Groq');
+  assert.ok(!ids.some(i => i.startsWith('groq/llama-')), 'ушедшие llama Groq в списке не висят');
   assert.ok(ids.includes('openrouter/free/one') && !ids.includes('openrouter/paid/two'), 'берутся только бесплатные');
   assert.ok(ids.some(i => i.endsWith('/tiny-model')), 'свой API');
   const st = await (await req(env, '/admin/state')).json();

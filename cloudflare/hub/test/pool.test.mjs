@@ -138,6 +138,28 @@ test('секрет убрали: ключ из секретов удаляетс
   assert.deepEqual(Object.values(s.keys).map(k => k.secret), ['manual']);
 });
 
+test('смена каталога Groq: syncEnv при неизменных секретах убирает llama и добавляет новые', () => {
+  const s = P.emptyState();
+  const env = { GROQ_KEYS: 'gsk-1', OPENROUTER_KEYS: 'or-1', CUSTOM_APIS: 'https://api.example.com/v1 ck custom-model' };
+  P.syncEnv(s, env, T0);
+  const groq = () => Object.values(s.models).filter(m => m.group === 'groq').map(m => m.model).sort();
+  assert.deepEqual(groq(), ['allam-2-7b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
+  // состояние до смены каталога: старые llama в пуле, одной новой нет, envModels уже стоит
+  const put = (provider, base, model) => { const id = P.modelId(provider, base, model);
+    s.models[id] = { id, provider, base, group: P.groupOf(provider, base), model, name: model, kind: 'text', enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' }; };
+  put('groq', '', 'llama-3.3-70b-versatile'); put('groq', '', 'llama-3.1-8b-instant');
+  put('openrouter', '', 'free/one');
+  delete s.models[P.modelId('groq', '', 'qwen/qwen3.8-27b')];
+  s.models[P.modelId('groq', '', 'allam-2-7b')].enabled = false;   // выключенную админом не включаем обратно
+  assert.equal(s.envModels.groq, true);
+  assert.equal(P.syncEnv(s, env, T0), true, 'каталог применился, хотя сигнатура секретов та же');
+  assert.deepEqual(groq(), ['allam-2-7b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'], 'llama вычищены, новая модель добавлена');
+  assert.equal(s.models[P.modelId('groq', '', 'allam-2-7b')].enabled, false);
+  assert.ok(Object.values(s.models).some(m => m.model === 'custom-model'), 'custom не тронут');
+  assert.ok(Object.values(s.models).some(m => m.model === 'free/one'), 'провайдер без каталога не тронут');
+  assert.equal(P.syncEnv(s, env, T0), false, 'повторная синхронизация без изменений');
+});
+
 test('cleanBase: без https и с хвостами эндпоинтов', async () => {
   const { cleanBase, parseModelList } = await import('../src/providers.js');
   assert.equal(cleanBase('api.example.com/v1'), 'https://api.example.com/v1');
