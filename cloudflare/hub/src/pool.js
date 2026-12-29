@@ -198,10 +198,10 @@ export function parseEnvKeys(env) {
   }
   return out;
 }
-/** Навсегда убраны владельцем: только этот адрес, другие провайдеры с теми же именами не трогаем. */
-const DENIED_MODELS = { 'https://iishko.com/v1': new Set(['iishko-code', 'iishko-fast', 'iishko-pro']) };
+/** Навсегда убраны владельцем: эти три имени у любого custom-провайдера (в пуле они лежат под адресом reformboss). */
+const DENIED_MODELS = new Set(['iishko-code', 'iishko-fast', 'iishko-pro']);
 export const deniedModel = (provider, base, model) =>
-  provider === 'custom' && !!DENIED_MODELS[cleanBase(base)]?.has(model);
+  provider === 'custom' && DENIED_MODELS.has(model);
 /** Вычищает уже сохранённые записи денайлиста; true, если что-то удалилось. */
 export function purgeDenied(state) {
   let changed = false;
