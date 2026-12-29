@@ -215,11 +215,34 @@ function putModel(state, provider, base, model, kind) {
   if (state.models[id]) { state.models[id].kind = modelKind(model, kind || state.models[id].kind); return; }
   state.models[id] = { id, provider, base, group: groupOf(provider, base), model, name: model, kind: modelKind(model, kind), enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' };
 }
+/** Каталог известного провайдера из кода — источник правды для его группы в пуле:
+ *  актуальные модели добавляются, ушедшие из каталога вычищаются. Custom и провайдеры
+ *  без каталога (список приходит от провайдера) не трогаются. true, если что-то изменилось. */
+function syncCatalog(state, list) {
+  let changed = false;
+  for (const provider of new Set(list.map(e => e.provider))) {
+    const names = PROVIDERS[provider]?.models || [];
+    if (provider === 'custom' || !names.length) continue;
+    const group = groupOf(provider, ''), keep = new Set(names);
+    for (const m of Object.values(state.models))
+      if (m.group === group && !keep.has(m.model)) { delete state.models[m.id]; changed = true; }
+    for (const n of names) {
+      if (!state.models[modelId(provider, '', n)]) changed = true;
+      putModel(state, provider, '', n);
+    }
+    state.envModels ||= {};
+    if (!state.envModels[group]) { state.envModels[group] = true; changed = true; }
+  }
+  return changed;
+}
 /** Приводит пул в соответствие с секретами: добавляет новые ключи, убирает удалённые из секретов. */
 export function syncEnv(state, env, now = Date.now()) {
   const purged = purgeDenied(state);
   const list = parseEnvKeys(env), sig = hash(JSON.stringify(list));
-  if (state.envSig === sig || (!list.length && !state.envSig)) return purged;
+  // Каталог сверяем до проверки сигнатуры: секреты могли не меняться, а каталог в коде — да,
+  // иначе деплой с новым списком моделей не применится (envModels флаг этому тоже не мешает).
+  const catalog = syncCatalog(state, list);
+  if (state.envSig === sig || (!list.length && !state.envSig)) return purged || catalog;
   state.envSig = sig; state.envModels ||= {};
   const keep = new Set();
   for (const e of list) {
