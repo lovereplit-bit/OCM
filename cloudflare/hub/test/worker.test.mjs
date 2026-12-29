@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { Pool, News, wakeSpace, pingSpaces, isHfSpace } from '../src/worker.js';
+import worker, { Pool, News } from '../src/worker.js';
 
 function makeEnv() {
   const mem = () => { const m = new Map(); return { get: async k => m.get(k), put: async (k, v) => void m.set(k, structuredClone(v)), delete: async k => void m.delete(k),
@@ -194,6 +194,7 @@ test('картиночная модель: без probe, proxy /images/generatio
     }
     return new Response('chat must not be called for image models', { status: 500 });
   });
+  // адрес без https и с хвостом /models нормализуется
   await req(env, '/admin/keys', { method: 'POST', body: { provider: 'custom', base: 'img.example.com/v1/models', keys: 'img-key' } });
   await req(env, '/admin/models', { method: 'PUT', body: { models: [
     { provider: 'custom', base: 'https://img.example.com/v1', model: 'nsfw-high' },
@@ -255,23 +256,42 @@ test('edit: фото пробрасываются в upstream, http-URL и тр�
   assert.equal(r.status, 200); assert.equal(bodies[2].images, undefined, 'без фото запрос как раньше');
 });
 
-test('HF Space: wakeSpace дёргает /models, пока спящий Space не проснётся', async t => {
-  let calls = 0;
-  t.mock.method(globalThis, 'fetch', async url => {
-    assert.equal(url, 'https://owner-space.hf.space/v1/models');
-    return ++calls < 3 ? new Response('sleeping', { status: 503 }) : Response.json({ data: [{ id: 'liry-photo' }] });
-  });
-  const key = { provider: 'custom', base: 'https://owner-space.hf.space/v1', secret: 'hf_x' };
-  assert.equal(isHfSpace(key), true);
-  assert.equal(isHfSpace({ provider: 'custom', base: 'https://api.example.com/v1' }), false);
-  assert.equal(await wakeSpace(key, 5000, 1), true);
-  assert.equal(calls, 3);
+test('429 Provider rate limit на проверке: модель прячется до успешной следующей проверки', async t => {
+  const env = makeEnv(); let healthy = false;
+  t.mock.method(globalThis, 'fetch', async () => healthy ? ok()
+    : new Response('{"error":{"message":"Provider rate limit"}}', { status: 429, headers: { 'retry-after': '30' } }));
+  await addCustom(env, 'gpt-5.4-mini');
+  assert.equal(await count(env), 1);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await req(env, '/admin/probe', { method: 'POST' });
+  assert.equal(await count(env), 0, 'после 429 на probe модель скрыта');
+  assert.match((await (await req(env, '/admin/state')).json()).models[0].note, /HTTP 429: Provider rate limit/);
+  t.mock.timers.tick(60e3);   // пауза лимита истекла, но успешной проверки ещё не было
+  assert.equal(await count(env), 0, 'сама по истечении паузы не возвращается');
+  healthy = true;
+  t.mock.timers.tick(5 * 60e3);
+  await req(env, '/admin/probe', { method: 'POST' });
+  assert.equal(await count(env), 1, 'ответила на следующей проверке — снова видна');
 });
 
-test('HF Space: pingSpaces дёргает только hf.space провайдеров из секретов', async t => {
-  const urls = [];
-  t.mock.method(globalThis, 'fetch', async url => { urls.push(url); return Response.json({ data: [] }); });
-  const env = { CUSTOM_APIS: 'https://api.example.com/v1 k1 model-a', CUSTOM_APIS_2: 'https://owner-space.hf.space/v1 hf_x liry-photo' };
-  assert.equal(await pingSpaces(env), 1);
-  assert.deepEqual(urls, ['https://owner-space.hf.space/v1/models']);
+test('429 на живом запросе: custom прячется, Groq с другим ключом остаётся, все ключи в лимите — прячется и возвращается', async t => {
+  const env = makeEnv();
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const k = init.headers.Authorization.slice(7);
+    if (k === 'groq-good') return ok();
+    return new Response('{"error":{"message":"Provider rate limit"}}', { status: 429, headers: { 'retry-after': '30' } });
+  });
+  await addCustom(env, 'mini');
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'groq', keys: 'groq-bad\ngroq-good' } });
+  const st = await (await req(env, '/admin/state')).json();
+  const customId = st.models[0].id;
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [
+    { provider: 'custom', base: BASE, model: 'mini' }, { provider: 'groq', model: 'llama' }] } });
+  const ids = async () => (await (await req(env, '/v1/models', { token: USER })).json()).data.map(m => m.id);
+  assert.deepEqual((await ids()).sort(), [customId, 'groq/llama'].sort());
+  const go = model => req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model, messages: [] } });
+  assert.equal((await go(customId)).status, 429);
+  assert.deepEqual(await ids(), ['groq/llama'], 'custom после живого 429 скрыта');
+  assert.equal((await go('groq/llama')).status, 200, 'ротация на второй ключ Groq работает');
+  assert.deepEqual(await ids(), ['groq/llama'], 'Groq не спрятана: другой ключ отвечает');
 });

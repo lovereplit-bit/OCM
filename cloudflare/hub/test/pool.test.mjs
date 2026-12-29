@@ -168,7 +168,7 @@ test('UTIM: проверяется как обычный custom, молчаща�
   const um = s.models[P.modelId('custom', utim, 'utim/glm-5.3-flash-free')];
   assert.deepEqual(P.dueProbes(s, T0 + 60 * P.MIN).map(m => m.model).sort(), ['a', 'utim/glm-5.3-flash-free'], 'UTIM попадает в dueProbes как остальные custom');
   assert.ok(P.visible(s, um, T0), 'до проверки модель видна');
-  P.applyProbe(s, um.id, false, T0 + 60 * P.MIN, { note: 'timeout' });
+  P.applyProbe(s, um.id, false, T0 + 60 * P.MIN, { note: 'timeout' });   // молчит дольше лимита проверки
   assert.ok(!P.answering(um), 'answering обычная: fails>=2 прячет');
   assert.ok(!P.visible(s, um, T0 + 60 * P.MIN), 'молчащая UTIM-модель скрыта из списка');
   P.applyProbe(s, um.id, true, T0 + 65 * P.MIN, { ms: 900 });
@@ -218,4 +218,26 @@ test('квота другого custom API: поведение как раньш
   const cls2 = P.classify({ status: 402, body: '' }, 'custom', T0, 'https://api.example.com/v1');
   assert.equal(cls2.kind, 'exhausted');
   assert.notEqual(cls2.until, T0 + P.DAY, '402 у другого custom — до сброса провайдера, как раньше');
+});
+
+test('денайлист iishko: три модели навсегда убраны только на iishko.com, остальные остались', () => {
+  const s = P.emptyState(), base = 'https://iishko.com/v1', other = 'https://api.example.com/v1';
+  const env = { CUSTOM_APIS: `${base} k1 iishko-auto,iishko-code,iishko-fast,iishko-pro,gpt-5.4-mini\n${other} k2 iishko-code,iishko-fast,iishko-pro` };
+  P.syncEnv(s, env, T0);
+  const names = b => Object.values(s.models).filter(m => m.base === b).map(m => m.model).sort();
+  assert.deepEqual(names(base), ['gpt-5.4-mini', 'iishko-auto'], 'из секрета три модели не добавились, остальные iishko на месте');
+  assert.deepEqual(names(other), ['iishko-code', 'iishko-fast', 'iishko-pro'], 'другой провайдер с теми же именами не заблокирован');
+  // уже сохранённые записи вычищаются при синхронизации даже без изменения секретов
+  for (const n of ['iishko-code', 'iishko-fast', 'iishko-pro']) {
+    const id = P.modelId('custom', base, n);
+    s.models[id] = { id, provider: 'custom', base, group: P.groupOf('custom', base), model: n, name: n, kind: 'text', enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' };
+    assert.ok(!P.visible(s, s.models[id], T0), n + ' не видна и в чат не попадёт');
+  }
+  assert.equal(P.syncEnv(s, env, T0), true, 'syncEnv сообщил об изменении при неизменном секрете');
+  assert.deepEqual(names(base), ['gpt-5.4-mini', 'iishko-auto']);
+  assert.ok(!P.publicState(s, T0).models.some(m => m.base === base && ['iishko-code', 'iishko-fast', 'iishko-pro'].includes(m.model)));
+  P.setModels(s, [{ provider: 'custom', base, model: 'iishko-pro' }, { provider: 'custom', base, model: 'iishko-auto' }], T0);
+  assert.deepEqual(names(base), ['iishko-auto'], 'setModels денайлист не возвращает');
+  P.addModels(s, 'custom', base, ['iishko-fast']);
+  assert.deepEqual(names(base), ['iishko-auto'], 'addModels денайлист не возвращает');
 });
