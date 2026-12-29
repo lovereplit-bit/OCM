@@ -298,3 +298,70 @@ test('429 на живом запросе: custom прячется, Mistral с д
   assert.equal((await go('mistral/llama')).status, 200, 'ротация на второй ключ Mistral работает');
   assert.deepEqual(await ids(), ['mistral/llama'], 'Mistral не спрятана: другой ключ отвечает');
 });
+
+test('502 на проверке: одна ошибка сразу прячет модель, успешная проверка возвращает', async t => {
+  const env = makeEnv(); let healthy = false;
+  t.mock.method(globalThis, 'fetch', async () => healthy ? ok()
+    : new Response('{"error":{"message":"bad gateway"}}', { status: 502 }));
+  await addCustom(env, 'mini');
+  assert.equal(await count(env), 1);
+  await req(env, '/admin/probe', { method: 'POST' });
+  assert.equal(await count(env), 0, 'после одной 502 на probe модель скрыта');
+  assert.match((await (await req(env, '/admin/state')).json()).models[0].note, /HTTP 502/);
+  healthy = true;
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.tick(5 * 60e3);
+  await req(env, '/admin/probe', { method: 'POST' });
+  assert.equal(await count(env), 1, 'ответила на следующей проверке — снова видна');
+});
+
+test('502 на живом запросе: custom прячется сразу до успешной проверки', async t => {
+  const env = makeEnv(); let healthy = false;
+  t.mock.method(globalThis, 'fetch', async () => healthy ? ok()
+    : new Response('{"error":{"message":"bad gateway"}}', { status: 502 }));
+  await addCustom(env, 'mini');
+  const id = (await (await req(env, '/admin/state')).json()).models[0].id;
+  const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: id, messages: [] } });
+  assert.equal(r.status, 503);
+  assert.equal(await count(env), 0, 'после одной живой 502 модель скрыта');
+  healthy = true;
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.tick(5 * 60e3);
+  assert.equal(await count(env), 0, 'сама по времени не возвращается, нужна проверка');
+  await req(env, '/admin/probe', { method: 'POST' });
+  assert.equal(await count(env), 1, 'успешная проверка вернула модель');
+});
+
+test('ошибка генерации: image прячется сразу и сама возвращается через 5 минут', async t => {
+  const env = makeEnv(); let healthy = false;
+  t.mock.method(globalThis, 'fetch', async () => healthy ? Response.json({ data: [{ b64_json: 'aGVsbG8=' }] })
+    : new Response('{"error":{"message":"bad gateway"}}', { status: 502 }));
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'custom', base: BASE, keys: 'k1' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'custom', base: BASE, model: 'paint-x', kind: 'image' }] } });
+  const id = (await (await req(env, '/admin/state')).json()).models[0].id;
+  assert.equal(await count(env), 1);
+  const r = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'cat' } });
+  assert.equal(r.status, 503);
+  assert.equal(await count(env), 0, 'после ошибки генерации image скрыта');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.tick(5 * 60e3 + 1e3);
+  assert.equal(await count(env), 1, 'probe у image нет — вернулась сама по истечении скрытия');
+  healthy = true;
+  const r2 = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'cat' } });
+  assert.equal(r2.status, 200);
+  assert.equal(await count(env), 1, 'успешная генерация оставила модель в списке');
+});
+
+test('502 у известного провайдера на всех ключах: прячется и возвращается по истечении скрытия', async t => {
+  const env = makeEnv();
+  t.mock.method(globalThis, 'fetch', async () => new Response('bad gateway', { status: 502 }));
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'mistral', keys: 'only' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'mistral', model: 'llama' }] } });
+  assert.equal(await count(env), 1);
+  const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: { model: 'mistral/llama', messages: [] } });
+  assert.equal(r.status, 503);
+  assert.equal(await count(env), 0, 'все ключи упали с 502 — модель скрыта сразу');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.tick(5 * 60e3 + 1e3);
+  assert.equal(await count(env), 1, 'probe нет — вернулась сама по истечении скрытия');
+});
