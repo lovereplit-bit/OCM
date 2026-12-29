@@ -92,7 +92,8 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          PASS="${KEYSTORE_PASSWORD:-opencodemob}"
+          PASS="${KEYSTORE_PASSWORD}"
+          mkdir -p keystore
           if [ -n "$KEYSTORE_BASE64" ]; then echo "$KEYSTORE_BASE64" | base64 -d > keystore/release.jks; fi
           if [ ! -f keystore/release.jks ]; then
             echo "::error::Нет ключа подписи: задайте секреты KEYSTORE_BASE64 и KEYSTORE_PASSWORD"
