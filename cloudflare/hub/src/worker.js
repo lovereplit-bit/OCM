@@ -56,6 +56,14 @@ async function toResult(up) {
   return { status: r.status, retryAfter: r.headers.get('retry-after'), body };
 }
 
+/** Пустой успешный ответ — тоже ошибка: чат без choices, генерация без data. Стрим не трогаем. */
+async function emptyOk(up, kind) {
+  const j = await up.response.clone().json().catch(() => null);
+  if (!j) return true;
+  return kind === 'image' ? !(Array.isArray(j.data) && j.data.some(d => d && (d.b64_json || d.url)))
+    : !(Array.isArray(j.choices) && j.choices.length);
+}
+
 /* ---------- честная причина отказа ---------- */
 const span = ms => ms < 90e3 ? Math.max(1, Math.ceil(ms / 1000)) + ' сек' : ms < 90 * 60e3 ? Math.ceil(ms / 60e3) + ' мин' : Math.ceil(ms / 3600e3) + ' ч';
 /** Текст ошибки провайдера без ключей и длинных токенов. */
@@ -119,8 +127,9 @@ async function chat(req, env, user) {
       const r2 = await toResult(again);
       if (r2.status !== 400 && r2.status !== 422) { up = again; res = r2; }
     }
-    const cls = classify(res, l.key.provider, Date.now(), l.key.base);
-    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : upstreamNote(res) });
+    let cls = classify(res, l.key.provider, Date.now(), l.key.base);
+    if (cls.kind === 'ok' && !body.stream && await emptyOk(up, 'text')) cls = { kind: 'transient', reason: 'empty' };
+    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : cls.reason === 'empty' ? 'пустой ответ' : upstreamNote(res) });
     if (cls.kind === 'ok') {
       const h = up.response.headers;
       return new Response(up.response.body, { headers: { ...CORS, 'Content-Type': h.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } });
@@ -170,8 +179,9 @@ async function images(req, env, user) {
     if (edit.length) out.images = edit;
     const up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);   // таймаут до начала ответа, тело с b64 не обрываем
     const res = await toResult(up);
-    const cls = classify(res, l.key.provider, Date.now(), l.key.base);
-    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : upstreamNote(res) });
+    let cls = classify(res, l.key.provider, Date.now(), l.key.base);
+    if (cls.kind === 'ok' && await emptyOk(up, 'image')) cls = { kind: 'transient', reason: 'empty' };
+    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : cls.reason === 'empty' ? 'пустой ответ' : upstreamNote(res) });
     if (cls.kind === 'ok') {
       const h = up.response.headers;
       return new Response(up.response.body, { headers: { ...CORS, 'Content-Type': h.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } });

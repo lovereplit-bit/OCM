@@ -1,6 +1,6 @@
 // Durable Objects: Pool хранит ключи и модели, News хранит ленту. Оба на бесплатном SQLite-хранилище.
 import * as P from './pool.js';
-import { isProvider, cleanBase, modelKind } from './providers.js';
+import { isProvider, cleanBase } from './providers.js';
 
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
 
@@ -61,16 +61,11 @@ export class Pool {
       }
       case 'report': {
         P.applyResult(s, q.keyId, q.cls, now, q.upstream || '');
-        if (q.cls.kind === 'ok' && q.model && s.models[q.model]) { const m = s.models[q.model]; m.lastOk = now; m.fails = 0; m.note = ''; }
-        // Лимит/квота провайдера на живом запросе: свой API прячем до успешной следующей проверки,
-        // как при таймауте. У известных провайдеров проверок нет — там модель прячут блоки ключей
-        // в visible() и она сама возвращается по истечении паузы; успешная ротация на другой ключ
-        // следом сбросит fails через ветку ok выше.
-        if ((q.cls.kind === 'cooldown' || q.cls.kind === 'exhausted') && q.model && s.models[q.model]) {
-          const m = s.models[q.model];
-          if (P.probed(m.provider) && modelKind(m.model, m.kind) !== 'image') { m.fails = Math.max(2, m.fails + 1); if (q.note) m.note = q.note; }
-        }
-        if (q.cls.kind !== 'ok' && q.cls.kind !== 'client') await this.save();   // сохраняем только смену состояния
+        // Любая ошибка живого запроса сразу прячет модель (см. markModelResult в pool.js):
+        // текстовый custom — до успешной проверки, image и известные провайдеры — на HIDE_MS
+        // или до успешного запроса. Успешная ротация на другой ключ следом сбросит скрытие.
+        if (q.model) P.markModelResult(s, q.model, q.cls, now, q.note || '');
+        if (q.cls.kind !== 'ok') await this.save();   // сохраняем только смену состояния
         else if (q.cls.kind === 'ok' && (this.dirty = (this.dirty || 0) + 1) % 25 === 0) await this.save();
         return J({ ok: true });
       }

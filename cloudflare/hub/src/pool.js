@@ -221,7 +221,7 @@ function putModel(state, provider, base, model, kind) {
   if (deniedModel(provider, base, model)) return;
   const id = modelId(provider, base, model);
   if (state.models[id]) { state.models[id].kind = modelKind(model, kind || state.models[id].kind); return; }
-  state.models[id] = { id, provider, base, group: groupOf(provider, base), model, name: model, kind: modelKind(model, kind), enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' };
+  state.models[id] = { id, provider, base, group: groupOf(provider, base), model, name: model, kind: modelKind(model, kind), enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '', hiddenUntil: 0 };
 }
 /** Каталог известного провайдера из кода — источник правды для его группы в пуле:
  *  актуальные модели добавляются, ушедшие из каталога вычищаются. Custom и провайдеры
@@ -299,7 +299,7 @@ export function setModels(state, list, now = Date.now()) {
     const id = modelId(m.provider, base, m.model);
     const old = state.models[id];
     next[id] = { id, provider: m.provider, base, group: groupOf(m.provider, base), model: m.model, kind: modelKind(m.model, m.kind || old?.kind),
-      name: m.name || old?.name || m.model, enabled: m.enabled !== false, fails: old?.fails || 0, checked: old?.checked || 0, lastOk: old?.lastOk || 0, ms: old?.ms || 0, note: old?.note || '' };
+      name: m.name || old?.name || m.model, enabled: m.enabled !== false, fails: old?.fails || 0, checked: old?.checked || 0, lastOk: old?.lastOk || 0, ms: old?.ms || 0, note: old?.note || '', hiddenUntil: old?.hiddenUntil || 0 };
   }
   state.models = next;
 }
@@ -309,13 +309,31 @@ export function groupUsable(state, group) {
 }
 /** Тестовые запросы получают только свои API: у известных провайдеров они зря съедали бы бесплатную квоту. */
 export const probed = provider => !!PROVIDERS[provider]?.custom;
-/** Картиночные модели не проверяем вообще: владелец уверен в своём генераторе, а проверка только прятала бы модель при сне хостинга. */
-export const answering = m => modelKind(m.model, m.kind) === 'image' || !probed(m.provider) || m.fails < 2;
+/** Одна любая ошибка сразу прячет модель. Текстовый свой API возвращается только после успешной
+ *  проверки (probe идёт по расписанию и скрытую модель проверяет). Картиночные модели probe не
+ *  трогает, у известных провайдеров probe нет — им скрытие ставят на HIDE_MS, иначе вернуться
+ *  было бы некому: успешный запрос сбрасывает раньше, по истечении срока модель снова в списке
+ *  и следующая ошибка прячет её опять. */
+export const HIDE_MS = 5 * MIN;
+export const answering = (m, now = Date.now()) =>
+  !(m.hiddenUntil > now) && (modelKind(m.model, m.kind) === 'image' || !probed(m.provider) || !m.fails);
+/** Результат живого запроса по модели: успех сбрасывает скрытие, любая ошибка (502/503/429/
+ *  таймаут/404/client/transient/invalid) прячет сразу. Ротация на другой ключ следом придёт
+ *  сюда с ok и вернёт модель до того, как пользователь что-то заметит. */
+export function markModelResult(state, id, cls, now, note = '') {
+  const m = state.models[id];
+  if (!m || !cls) return false;
+  if (cls.kind === 'ok') { m.lastOk = now; m.fails = 0; m.note = ''; m.hiddenUntil = 0; return true; }
+  m.fails = (m.fails || 0) + 1;
+  if (note) m.note = note;
+  if (modelKind(m.model, m.kind) === 'image' || !probed(m.provider)) m.hiddenUntil = now + HIDE_MS;
+  return true;
+}
 /** Модель видна пользователям: включена, есть ключ, который прямо сейчас может её обслужить
  *  (не на паузе лимита/квоты ни целиком, ни по этой модели), а свой API ещё и отвечает на проверки.
  *  Если лимит только на одном ключе, а другой свободен — модель остаётся в списке (ротация). */
 export function visible(state, m, now = Date.now()) {
-  return !deniedModel(m.provider, m.base, m.model) && m.enabled && answering(m) && Object.values(state.keys).some(k => {
+  return !deniedModel(m.provider, m.base, m.model) && m.enabled && answering(m, now) && Object.values(state.keys).some(k => {
     if (k.group !== m.group || k.status !== 'ok') return false;   // refresh() вернёт ключ в ok по истечении паузы
     const b = k.blocks?.[m.model];
     return !b || !b.until || b.until <= now;
@@ -338,7 +356,9 @@ export function applyProbe(state, id, ok, now, { ms = 0, note = '' } = {}) {
   const m = state.models[id];
   if (!m) return;
   m.checked = now; m.ms = ok ? ms : 0; m.note = ok ? '' : note;
-  if (ok) { m.fails = 0; m.lastOk = now; } else m.fails = Math.max(2, m.fails + 1);   // скрыта сразу, до удачной проверки
+  if (ok) { m.fails = 0; m.lastOk = now; m.hiddenUntil = 0; }
+  else { m.fails = (m.fails || 0) + 1;   // одна ошибка — скрыта сразу, до удачной проверки
+    if (modelKind(m.model, m.kind) === 'image' || !probed(m.provider)) m.hiddenUntil = now + HIDE_MS; }
 }
 
 /* ---------- лимиты пользователей ---------- */
@@ -363,7 +383,7 @@ export function publicState(state, now) {
       status: k.status, until: k.until, reason: k.reason, used: k.used, dayUsed: k.dayUsed, lastOk: k.lastOk,
       blocks: Object.entries(k.blocks || {}).filter(([, b]) => b.until > now).map(([model, b]) => ({ model, kind: b.kind, until: b.until })) })),
     models: Object.values(state.models).map(m => ({ id: m.id, provider: m.provider, base: m.base, model: m.model, name: m.name, kind: modelKind(m.model, m.kind), enabled: m.enabled,
-      online: answering(m), fails: m.fails, checked: m.checked, lastOk: m.lastOk, ms: m.ms || 0, note: m.note || '', available: visible(state, m, now) })),
+      online: answering(m, now), fails: m.fails, checked: m.checked, lastOk: m.lastOk, ms: m.ms || 0, note: m.note || '', available: visible(state, m, now) })),
     settings: state.settings
   };
 }
