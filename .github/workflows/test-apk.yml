@@ -10,7 +10,7 @@ permissions:
   actions: read
 
 env:
-  VERSION_NAME: "2.5.0"
+  VERSION_NAME: "2.5.1"
   SHERPA_VERSION: "1.12.14"
 
 jobs:
