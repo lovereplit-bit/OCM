@@ -56,7 +56,7 @@ try:
       card=pg.locator('.ig-card').last
       a=pct(pg)
       chk(name+': prep has dots and percent',card.locator('canvas.ig-dots').count()==1 and a>=0)
-      chk(name+': prep has no status text',card.inner_text().strip()=='%d%%'%pct(pg) and pg.locator('.msg.assistant .st-line, .status-line .typing, .lc-play').count()==0)
+      chk(name+': prep has no status text',card.evaluate("e=>e.innerText.trim()===e.querySelector('.ig-pct').innerText.trim()") and pg.locator('.msg.assistant .st-line, .status-line .typing, .lc-play').count()==0)
       box_prep=card.bounding_box()
       pg.screenshot(path=SHOTS+'/img_%s_1_prep.png'%name)
 

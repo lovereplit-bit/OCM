@@ -46,7 +46,8 @@ for f in sorted(os.listdir(os.path.dirname(KT))):
     src = open(os.path.join(os.path.dirname(KT), f), encoding='utf-8').read()
     if src.count('{') != src.count('}'):
         fail.append(f'{f}: unbalanced braces {{ {src.count("{")} }} {src.count("}")}')
-    if re.sub(r'\\.', '', src).count('"') % 2:
+    # A Kotlin character literal can contain a double quote.
+    if re.sub(r'\\.', '', src.replace("'\"'", '')).count('"') % 2:
         fail.append(f'{f}: odd number of double quotes')
 
 print(f'bridge methods used by UI: {len(used)}; @JavascriptInterface in Kotlin: {len(kt_methods)}')

@@ -21,6 +21,29 @@ O.basename=p=>String(p||'').replace(/[\\/]+$/,'').split(/[\\/]/).pop();
 O.dirname=p=>{p=String(p||'').replace(/[\\/]+$/,'');const i=Math.max(p.lastIndexOf('/'),p.lastIndexOf('\\'));return i<0?'.':i===0?'/':p.slice(0,i)};
 O.isAbs=p=>/^([\\/]|[A-Za-z]:[\\/])/.test(String(p||''));
 O.desktopApp=!!window.LiryNative;
+O.joinPath=(base,name)=>{
+  const win=window.LiryDesktop?.platform==='win32';
+  const sep=win?'\\':'/';
+  return base.replace(/[\\/]+$/,'')+sep+(win?name.replace(/\//g,sep):name);
+};
+O.fileUrl=path=>{
+  const win=window.LiryDesktop?.platform==='win32';
+  let p=win?path.replace(/\\/g,'/'):path;
+  if(win&&/^[A-Za-z]:\//.test(p))p='/'+p;
+  if(win&&p.startsWith('//'))p=p.slice(2);
+  return 'file://'+p.split('/').map(x=>/^[A-Za-z]:$/.test(x)?x:encodeURIComponent(x)).join('/');
+};
+O.filePath=raw=>{
+  if(!/^file:\/\//i.test(raw))return raw;
+  let p=raw.replace(/^file:\/\//i,'').split(/[?#]/)[0];
+  try{p=decodeURIComponent(p)}catch{}
+  if(window.LiryDesktop?.platform==='win32'){
+    if(/^\/[A-Za-z]:\//.test(p))p=p.slice(1);
+    else if(!/^[A-Za-z]:/.test(p)&&!p.startsWith('/'))p='//'+p;
+    p=p.replace(/\//g,'\\');
+  }
+  return p;
+};
 O.ext=p=>{const b=O.basename(p).toLowerCase();const i=b.lastIndexOf('.');return i>0?b.slice(i+1):(i===0?b.slice(1):'')};
 O.ago=ts=>{if(!ts)return'';const s=Math.max(0,(Date.now()-ts)/1000);if(s<60)return'сейчас';if(s<3600)return Math.floor(s/60)+' мин';if(s<86400)return Math.floor(s/3600)+' ч';if(s<604800)return Math.floor(s/86400)+' д';return new Date(ts).toLocaleDateString()};
 O.fmtK=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+'k':String(n||0);
@@ -95,7 +118,10 @@ O.ask=(title,label,val,multiline)=>new Promise(res=>{let done=false;
   const fin=v=>{if(done)return;done=true;s.close();res(v)};
   const s=O.sheet(title,h('div',null,h('div',{class:'field'},label?h('label',null,label):null,inp),h('div',{style:{display:'flex',gap:'8px'}},
     h('button',{class:'btn grow',onclick:()=>fin(null)},O.tr('Cancel','Отмена')),h('button',{class:'btn pri grow',onclick:()=>fin(inp.value)},O.tr('OK','ОК')))),{hud:true,onClose:()=>{if(!done){done=true;res(null)}}});
-  setTimeout(()=>inp.focus(),200)});
+  if(multiline!==true)inp.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();fin(inp.value)}
+  };
+  setTimeout(()=>{if(!done)inp.focus()},O.desktopApp?0:200)});
 
 O.actions=(title,items)=>{const s=O.sheet(title,h('div',null,items.filter(Boolean).map(it=>h('button',{class:'settings-row',onclick:()=>{s.close();it.fn()}},
   O.icon(it.icon||'dots'),h('div',{class:'settings-row-text'},h('b',{class:it.danger?'err':''},it.label),it.sub?h('span',null,it.sub):null)))),{hud:true});return s};

@@ -4,9 +4,7 @@ const IMG = /\.(png|jpe?g|webp|gif|bmp|avif|ico)$/i;
 O.isImagePath = s => IMG.test(String(s || '').split(/[?#]/)[0]);
 
 const toAbs = raw => {
-  let p = String(raw || '').trim().replace(/^file:\/\//i, '');
-  try { p = decodeURIComponent(p); } catch (_) {}
-  p = p.split(/[?#]/)[0];
+  let p = O.filePath(String(raw || '').trim());
   if (!p) return '';
   if (!O.isAbs(p)) p = ((O.S && O.S.dir) || '/root').replace(/\/+$/, '') + '/' + p.replace(/^\.\//, '');
   return p;

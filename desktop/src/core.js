@@ -2,7 +2,6 @@ const { spawn, spawnSync } = require('child_process');
 const http = require('http');
 const net = require('net');
 const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
 
 module.exports = function createCore({ binary, dirs, emit, log }) {
@@ -45,7 +44,9 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
   async function launch() {
     const my = ++gen;
     kill();
-    port = await freePort();
+    const nextPort = await freePort();
+    if (my !== gen) return;
+    port = nextPort;
     password = crypto.randomBytes(24).toString('hex');
     for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
     if (!fs.existsSync(binary)) throw new Error('Не найдено ядро: ' + binary);
@@ -74,7 +75,8 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
       if (failed) throw new Error(failed);
       if (child.exitCode !== null) throw new Error('Ядро не запустилось, подробности в журнале');
       const r = await request('GET', '/global/health', null, 2500);
-      if (r.status >= 200 && r.status < 500) { ready = true; emit('server', { ready: true }); emit('ready', {}); return; }
+      if (my !== gen) return;
+      if (r.status === 200) { ready = true; emit('server', { ready: true }); emit('ready', {}); return; }
       await new Promise((ok) => setTimeout(ok, 300));
     }
     throw new Error('Ядро не отвечает');
@@ -82,11 +84,18 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
 
   function start() {
     if (ready) { emit('ready', {}); return Promise.resolve(); }
-    if (!starting) starting = launch().catch((e) => emit('boot', { error: e.message })).finally(() => { starting = null; });
+    if (!starting) {
+      const job = launch().catch((e) => {
+        if (starting !== job) return;
+        kill();
+        emit('boot', { error: e.message });
+      }).finally(() => { if (starting === job) starting = null; });
+      starting = job;
+    }
     return starting;
   }
   async function restart() {
-    gen++; starting = null; kill();
+    stop();
     emit('server', { ready: false });
     await start();
   }
@@ -97,13 +106,21 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
     const g = sseGen;
     const connect = () => {
       if (g !== sseGen) return;
-      const again = () => { if (g !== sseGen) return; emit('sse', { t: 'close' }); setTimeout(connect, 1500); };
+      let closed = false;
+      const again = () => {
+        if (closed || g !== sseGen) return;
+        closed = true;
+        emit('sse', { t: 'close' });
+        setTimeout(connect, 1500);
+      };
       sseReq = http.get({ host: '127.0.0.1', port, path: '/global/event', headers: { Authorization: auth(), Accept: 'text/event-stream' } }, (r) => {
+        if (g !== sseGen) { r.destroy(); return; }
         if (r.statusCode !== 200) { r.resume(); again(); return; }
         emit('sse', { t: 'open' });
         let buf = '';
         r.setEncoding('utf8');
         r.on('data', (c) => {
+          if (g !== sseGen) return;
           buf += c;
           let i;
           while ((i = buf.indexOf('\n')) >= 0) {
@@ -139,7 +156,7 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
   }
   const wsSend = (id, text) => { const s = sockets.get(id); if (s && s.readyState === 1) s.send(text); };
 
-  function stop() { gen++; sseStop(); for (const id of [...sockets.keys()]) wsClose(id); kill(); }
+  function stop() { gen++; starting = null; sseStop(); for (const id of [...sockets.keys()]) wsClose(id); kill(); }
 
   return { start, restart, stop, request, sseStart, sseStop, wsOpen, wsSend, wsClose, isReady: () => ready };
 };

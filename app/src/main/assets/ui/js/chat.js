@@ -8,7 +8,12 @@ const selfCheck=()=>!O.voiceChatActive&&O.store.get('selfCheck',true)&&S.agent==
 const msgEls=new Map(),partEls=new Map(),timers=new Map();
 const limitShown=new Set();
 let atts=[],pathAtts=[],mentions=[],stick=true,revKey='',trail=[],lastModelKey='',wdNudges=0,attSeq=0;
-O.rel=p=>{p=String(p||'');return S.dir&&p.startsWith(S.dir+'/')?p.slice(S.dir.length+1):p};
+O.rel=p=>{
+  const norm=s=>window.LiryDesktop?.platform==='win32'?s.replace(/\\/g,'/'):s;
+  const dir=norm(S.dir||'').replace(/\/+$/,'')+'/';
+  p=norm(String(p||''));
+  return S.dir&&p.startsWith(dir)?p.slice(dir.length):p;
+};
 const cur=()=>S.sessions.find(x=>x.id===S.sid)||O.child(S.sid);
 const modelStr=()=>S.model?S.model.providerID+'/'+S.model.modelID:undefined;
 const busy=()=>{const s=S.status[S.sid];return !!s&&s.type!=='idle'};
@@ -49,7 +54,7 @@ O.chatInit=root=>{
   const pickFiles=(accept,capture,any)=>{
     const mi=S.model&&O.modelInfo(S.model.providerID,S.model.modelID);
     const routed=!!(O.native&&O.native.attachMode&&O.native.attachMode(!(mi&&mi.attachment===false)));
-    fileIn.accept=routed&&any?'':accept;if(capture)fileIn.setAttribute('capture','environment');else fileIn.removeAttribute('capture');fileIn.click()};
+    fileIn.accept=(routed||O.desktopApp)&&any?'':accept;if(capture)fileIn.setAttribute('capture','environment');else fileIn.removeAttribute('capture');fileIn.click()};
   const plusBtn=h('button',{class:'attach-btn',title:O.tr('Attach a file','Прикрепить файл'),onclick:()=>{
     if(plusMenu){closePlus();return}
     const md=O.chatModes?O.chatModes():{};
@@ -79,14 +84,27 @@ O.chatInit=root=>{
   comp=h('div',{id:'composer'},popEl,h('div',{class:'cbox'},nokeyEl,attsEl,ta,cbarRow),fileIn);
   const wrap=h('div',{class:'chat-msgs-wrap',style:{position:'relative',flex:1,minHeight:0,display:'flex',flexDirection:'column'}},msgsEl,jumpEl,floatEl);wrapEl=wrap;
   root.append(wrap,revEl,todoEl,statusEl,dockEl,comp);
+  const drafts=new Map();
+  let draftKey='';
+  const switchAttachments=()=>{
+    const key=JSON.stringify([S.dir,S.sid]);
+    if(key===draftKey)return;
+    if(draftKey&&(atts.length||pathAtts.length||mentions.length))drafts.set(draftKey,{atts,pathAtts,mentions});
+    const draft=drafts.get(key);
+    drafts.delete(key);draftKey=key;
+    atts=draft?.atts||[];pathAtts=draft?.pathAtts||[];mentions=draft?.mentions||[];
+    clearTimeout(atTimer);hidePop();renderAtts();updateSend();
+  };
+  bus.on('selection',switchAttachments);
+  bus.on('dir',switchAttachments);
   bus.on('open',()=>{renderAll();if(pending)showPending()});
   O.sendQuick=text=>{if(busy()||pending){O.toast(O.tr('Wait, Liry is still answering','Подождите, Лири ещё отвечает'));return false}
     keepingDraft(()=>{ta.value=text;onSend({quick:true})});return true};
   O.chatBar&&setTimeout(O.chatBar,0);
   bus.on('msg',(sid,m)=>{if(sid!==S.sid)return;if(!m){renderAll();return;}const was=stick;ensureMsg(m);if(was)scrollEnd()});
   bus.on('part',(sid,m)=>{if(sid!==S.sid)return;const was=stick;ensureMsg(m);if(busy()||statusEl._k)renderStatus();if(was)scrollEnd()});
-  bus.on('msg-removed',(sid,id)=>{const e=msgEls.get(id);if(e){e.remove();msgEls.delete(id)}});
-  bus.on('part-removed',(sid,m,pid)=>{const e=partEls.get(pid);if(e){e.remove();partEls.delete(pid)}});
+  bus.on('msg-removed',(sid,id)=>{if(sid!==S.sid)return;const e=msgEls.get(id);if(e){e.remove();msgEls.delete(id)}});
+  bus.on('part-removed',(sid,m,pid)=>{if(sid!==S.sid)return;const e=partEls.get(pid);if(e){e.remove();partEls.delete(pid)}});
   bus.on('status',sid=>{if(sid===S.sid){renderStatus();updateSend();refreshStatusLine()}});
   let game;
   const syncGame=()=>{
@@ -700,7 +718,7 @@ function renderStatus(){const s=S.status[S.sid];
   typingFloat(typing);
   statusEl.classList.toggle('hide',!retry);
   if(!retry){statusEl.textContent='';statusEl._k=typing?'typing':'';return}
-  const key='r'+s.attempt+'|'+(s.message||'');
+  const key=S.sid+'|r'+s.attempt+'|'+(s.message||'');
   if(statusEl._k===key)return;statusEl._k=key;statusEl.textContent='';
   const why=O.humanError(s.message),sid=S.sid;
   statusEl.append(h('div',{class:'retry-card'},
@@ -1094,13 +1112,13 @@ function onInput(){autosize();updateSend();const v=ta.value,pos=ta.selectionStar
   if(am){const q=am[1];clearTimeout(atTimer);atTimer=setTimeout(async()=>{
     const ags=O.subagents().filter(a=>a.name.startsWith(q)).map(a=>({t:'@'+a.name,d:a.description||'Субагент',icon:O.icon('bot'),pick:()=>insertMention('@'+a.name,{type:'agent',name:a.name},pos-q.length-1,pos)}));
     let files=[];try{files=await api('GET','/find/file?query='+encodeURIComponent(q)+'&limit=30')}catch{}
-    const fi=(files||[]).map(f=>{const dir=f.endsWith('/');return{t:O.basename(f),d:f,icon:O.fileIcon(O.basename(f),dir),pick:()=>insertMention('@'+f,{type:'file',mime:dir?'application/x-directory':'text/plain',url:'file://'+S.dir+'/'+f.replace(/\/$/,''),filename:O.basename(f),source:{type:'file',path:S.dir+'/'+f.replace(/\/$/,''),text:{value:'@'+f,start:0,end:0}}},pos-q.length-1,pos)}});
+    const fi=(files||[]).map(f=>{const dir=f.endsWith('/');return{t:O.basename(f),d:f,icon:O.fileIcon(O.basename(f),dir),pick:()=>insertMention('@'+f,{type:'file',mime:dir?'application/x-directory':'text/plain',url:O.fileUrl(O.joinPath(S.dir,f.replace(/\/$/,''))),filename:O.basename(f),source:{type:'file',path:O.joinPath(S.dir,f.replace(/\/$/,'')),text:{value:'@'+f,start:0,end:0}}},pos-q.length-1,pos)}});
     if(ta.value.slice(0,pos)===before)showPop([...ags,...fi])},160);return}
   hidePop()}
 O.subagents=()=>(S.agents||[]).filter(a=>a.mode==='subagent'||a.mode==='all');
 function insertMention(tok,part,from,to){ta.value=ta.value.slice(0,from)+tok+' '+ta.value.slice(to);const p=from+tok.length+1;ta.setSelectionRange(p,p);mentions.push({tok,part});hidePop();ta.focus();onInput()}
-O.addMention=(path,isDir)=>{const rel=O.rel(path);const tok='@'+rel;const abs=O.isAbs(path)?path:S.dir+'/'+path;
-  ta.value=(ta.value?ta.value+' ':'')+tok+' ';mentions.push({tok,part:{type:'file',mime:isDir?'application/x-directory':'text/plain',url:'file://'+abs,filename:O.basename(path),source:{type:'file',path:abs,text:{value:tok,start:0,end:0}}}});O.setTab('chat');ta.focus();onInput()};
+O.addMention=(path,isDir)=>{const rel=O.rel(path);const tok='@'+rel;const abs=O.isAbs(path)?path:O.joinPath(S.dir,path);
+  ta.value=(ta.value?ta.value+' ':'')+tok+' ';mentions.push({tok,part:{type:'file',mime:isDir?'application/x-directory':'text/plain',url:O.fileUrl(abs),filename:O.basename(path),source:{type:'file',path:abs,text:{value:tok,start:0,end:0}}}});O.setTab('chat');ta.focus();onInput()};
 const PATH_HEAD=`Attached files (paths on the ${window.LiryNative?'computer':'phone'}, content not included):`;
 const PATH_RE=/\n*Attached files \(paths on the (?:phone|computer)[^)]*\):\n((?:- [^\n]+\n?)+)/;
 O.attachPath=(path,name,size)=>{if(!path)return;const abs=O.isAbs(path)?String(path):'/'+path;
@@ -1226,7 +1244,9 @@ async function onSend(opts){
   }catch(_){}
   let sendText=pathAtts.length?(text?text+'\n\n':'')+PATH_HEAD+'\n'+pathAtts.map(a=>'- '+a.path).join('\n'):text;
   if(!voice&&sendText&&O.takeQuote)sendText=O.takeQuote(sendText);
-  const savedPaths=pathAtts.slice(),savedFiles=atts.slice();
+  const savedPaths=pathAtts.slice(),savedFiles=atts.slice(),savedMentions=mentions.slice();
+  let owner=S.sid;
+  const dir=S.dir;
   if(sendText)parts.push({type:'text',text:sendText});
   mentions.filter(m=>text.includes(m.tok)).forEach(m=>{const p=JSON.parse(JSON.stringify(m.part));if(p.source&&p.source.text){p.source.text.start=sendText.indexOf(m.tok);p.source.text.end=p.source.text.start+m.tok.length}parts.push(p)});
   atts.forEach(a=>parts.push(a));
@@ -1237,22 +1257,27 @@ async function onSend(opts){
     renderAll();showPending();
   }
   try{const sid=await sess();
+    owner=sid;
     if(!sid)throw new Error(O.tr('Could not create session','Не удалось создать сессию'));
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));pending=null;bus.emit('msg',sid,m);hidePending();scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),O.chatSystem?O.chatSystem():'','You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),O.chatSystem?O.chatSystem():'',O.desktopApp?'You are Liry, the coding assistant in Liry Code for '+window.LiryDesktop.platform+'. Use the user’s language. Work in the active project directory. Verify edits with available checks and report failures.':'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
     return true;
   }catch(e){
     pending=null;hidePending();if(!S.sid)renderAll();
-    const s=O.msgs(S.sid);s.list=s.list.filter(x=>x.info.id!==mid);s.idx.delete(mid);const el=msgEls.get(mid);if(el){el.remove();msgEls.delete(mid)}
+    const s=O.msgs(owner);s.list=s.list.filter(x=>x.info.id!==mid);s.idx.delete(mid);const el=msgEls.get(mid);if(el){el.remove();msgEls.delete(mid)}
     if(/quota|usage.?limit|rate.?limit|limit\s+reached|insufficient|exceeded|credit|\b429\b/i.test(String(e.message))){
       O.notifyLimit(O.tr('Limit Reached','Лимит исчерпан'),O.tr('Free quota limit reached.','Бесплатные лимиты закончились.'));
       O.showQuotaAccountModal(e.message);
     }else{
       O.toast(e.message,4000);
     }
-    if(!voice&&!quick){ta.value=text;pathAtts=savedPaths;atts=savedFiles;renderAtts();onInput()}
+    if(!voice&&!quick&&S.sid===owner&&S.dir===dir){
+      ta.value=[text,ta.value].filter(Boolean).join('\n');
+      pathAtts=savedPaths.concat(pathAtts);atts=savedFiles.concat(atts);mentions=savedMentions.concat(mentions);
+      renderAtts();onInput();
+    }
     return false;
   }}
 let sending=false;

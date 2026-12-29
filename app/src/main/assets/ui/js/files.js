@@ -2,7 +2,7 @@
 const O=window.OCM,h=O.h,S=O.S,api=O.api,bus=O.bus;
 let treeEl,titleEl,exp=new Set(),cache=new Map(),gst={},filterQuery='';
 const sortN=a=>a.sort((x,y)=>(x.type===y.type?0:x.type==='directory'?-1:1)||x.name.localeCompare(y.name));
-const absOf=n=>n.absolute||(S.dir+'/'+n.path);
+const absOf=n=>n.absolute||O.joinPath(S.dir,n.path);
 const DK=window.LiryDesktop;
 const PRESET_DIRS=DK?[
   {label:'Мои проекты',icon:'folder',path:DK.projects},
@@ -54,7 +54,11 @@ O.filesInit=root=>{
     const home=DK?DK.home:'/root';
     if(!target)target=home;
     if(target.startsWith('~/'))target=home+'/'+target.slice(2);
-    target=target.replace(/[\\/]+$/,'')||'/';
+    if(DK?.platform==='win32'){
+      target=target.replace(/\//g,'\\');
+      if(!/^[A-Za-z]:\\|^\\\\/.test(target)){O.toast('Укажите полный путь к папке');return}
+      if(!/^[A-Za-z]:\\$/.test(target))target=target.replace(/\\+$/,'');
+    }else target=target.replace(/\/+$/,'')||'/';
     if(!O.isAbs(target))target='/'+target;
     const probe=O.native.ls&&O.native.ls(target);
     if(probe&&probe.ok===false){O.toast('Нет такой папки: '+target,3000);return}
@@ -73,7 +77,7 @@ O.filesInit=root=>{
       titleEl,
       h('button',{class:'ibtn s',title:'Поиск',onclick:toggleSearch},O.icon('search')),
       h('button',{class:'ibtn s',title:'Веб-предпросмотр',onclick:()=>O.openPreview&&O.openPreview(S.dir)},O.icon('globe')),
-      h('button',{class:'ibtn s',title:'Новый файл',onclick:()=>newEntry('',false)},O.icon('plus')),
+      h('button',{class:'ibtn s',title:'Создать файл или папку',onclick:()=>O.actions('Создать',[{icon:'plus',label:'Новый файл',fn:()=>newEntry('',false)},{icon:'folder',label:'Новая папка',fn:()=>newEntry('',true)}])},O.icon('plus')),
       h('button',{class:'ibtn s',title:'Обновить',onclick:()=>O.refreshFiles(true)},O.icon('refresh'))
     ),
     pathBar,
@@ -81,17 +85,39 @@ O.filesInit=root=>{
     treeEl
   );
   bus.on('files',O.debounce(()=>O.refreshFiles(false),600));
-  bus.on('dir',()=>{exp.clear();cache.clear();treeEl.textContent='';syncPathUi()});
+  bus.on('dir',()=>{
+    exp.clear();cache.clear();gst={};S.gstatus=gst;treeEl.textContent='';
+    searchInp.value=filterQuery='';found=null;searchSeq++;clearTimeout(searchT);
+    searchWrap.classList.add('hide');syncPathUi();
+  });
   bus.on('idle',()=>O.refreshFiles(false))};
+let refreshId=0;
 async function list(p){
-  const tries=p==='.'?['.','']:[p];
-  for(const t of tries){try{const n=await api('GET','/file?path='+encodeURIComponent(t));cache.set(p,sortN(n));O.kv.set('files:'+S.dir+':'+p,n);return}catch(e){}}
-  const c=await O.kv.get('files:'+S.dir+':'+p);if(c)cache.set(p,sortN(c))}
-O.refreshFiles=async force=>{titleEl.textContent=O.basename(S.dir)||'/';
+  const dir=S.dir,key='files:'+dir+':'+p;
+  for(const t of p==='.'?['.','']:[p]){
+    try{
+      const n=await api('GET','/file?path='+encodeURIComponent(t),null,{dir});
+      if(dir!==S.dir)return;
+      cache.set(p,sortN(n));O.kv.set(key,n);return;
+    }catch(e){}
+  }
+  const c=await O.kv.get(key);
+  if(dir===S.dir&&c)cache.set(p,sortN(c));
+}
+O.refreshFiles=async force=>{
+  const id=++refreshId,dir=S.dir;
+  titleEl.textContent=O.basename(dir)||'/';
   if(force)cache.clear();
-  await list('.');for(const p of exp)if(!cache.has(p)||force)await list(p);
-  try{const st=await api('GET','/file/status');gst={};(st||[]).forEach(f=>gst[f.path]=f.status);S.gstatus=gst}catch{}
-  draw()};
+  await Promise.all(['.',...exp].map(list));
+  if(dir!==S.dir||id!==refreshId)return;
+  draw();
+  try{
+    const st=await api('GET','/file/status');
+    if(dir!==S.dir||id!==refreshId)return;
+    gst={};(st||[]).forEach(f=>gst[f.path]=f.status);S.gstatus=gst;
+    draw();
+  }catch{}
+};
 function draw(){
   const fr=document.createDocumentFragment();
   if(filterQuery){
@@ -136,10 +162,18 @@ function draw(){
   walk('.',0);treeEl.textContent='';treeEl.append(fr);
   if(!treeEl.firstChild)treeEl.append(h('div',{class:'mut',style:{padding:'24px',textAlign:'center'}},'Файлов пока нет'))}
 function press(row,n,tap){let lp=null,fired=false,x=0,y=0;const stop=()=>clearTimeout(lp);
-  row.addEventListener('pointerdown',e=>{fired=false;x=e.clientX;y=e.clientY;stop();lp=setTimeout(()=>{fired=true;nodeActions(n)},480)});
+  row.addEventListener('pointerdown',e=>{fired=false;if(e.pointerType==='mouse')return;x=e.clientX;y=e.clientY;stop();lp=setTimeout(()=>{fired=true;nodeActions(n)},480)});
   row.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-x)>10||Math.abs(e.clientY-y)>10)stop()});
   ['pointerup','pointerleave','pointercancel'].forEach(ev=>row.addEventListener(ev,stop));
-  row.addEventListener('contextmenu',e=>e.preventDefault());
+  row.addEventListener('contextmenu',e=>{e.preventDefault();stop();if(!fired)nodeActions(n);fired=true});
+  if(DK){
+    row.tabIndex=0;
+    row.onkeydown=e=>{
+      if(e.target!==row)return;
+      if(e.key==='Enter'){e.preventDefault();tap()}
+      if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();nodeActions(n)}
+    };
+  }
   row.addEventListener('click',()=>{if(!fired)tap()})}
 let searchT=0,searchSeq=0,found=null;
 function search(){clearTimeout(searchT);const q=filterQuery,seq=++searchSeq;found=null;draw();if(!q)return;
@@ -154,37 +188,63 @@ function nodeActions(n){const isDir=n.type==='directory',abs=absOf(n);
     isDir?{label:'Новый файл здесь',icon:'plus',fn:()=>newEntry(n.path,false)}:null,
     isDir?{label:'Новая папка здесь',icon:'folder',fn:()=>newEntry(n.path,true)}:null,
     {label:'Переименовать',icon:'edit',fn:async()=>{const v=await O.ask('Переименование',null,n.name);if(!v||v===n.name)return;const r=O.native.fs('rename',abs,v);r.ok?O.refreshFiles(true):O.toast(r.err||'Не удалось')}},
+    DK?{label:'Показать в проводнике',icon:'folder',fn:()=>window.LiryNative.send('showItem',[abs])}:null,
     {label:'Копировать путь',icon:'copy',fn:()=>O.native.copy(abs)},
     {label:'Удалить',icon:'trash',danger:true,fn:async()=>{if(await O.confirm('Удалить '+n.name+'?','Это действие нельзя отменить.','Удалить',true)){const r=O.native.fs('delete',abs);r.ok?O.refreshFiles(true):O.toast(r.err||'Не удалось')}}}].filter(Boolean))}
 async function newEntry(dirRel,isDir){const name=await O.ask(isDir?'Новая папка':'Новый файл','Название');if(!name)return;
-  const base=dirRel&&dirRel!=='.'?S.dir+'/'+dirRel:S.dir;const r=O.native.fs(isDir?'mkdir':'create',base+'/'+name);
-  if(!r.ok)return O.toast(r.err||'Не удалось');if(dirRel)exp.add(dirRel);O.refreshFiles(true)}
+  if(!name.trim()||/^(\.|\.\.)$|[\\/]/.test(name))return O.toast('Укажите имя без пути');
+  const base=dirRel&&dirRel!=='.'?O.joinPath(S.dir,dirRel):S.dir;
+  const abs=O.joinPath(base,name);
+  if(O.native.ls(base).items?.some(x=>x.name===name))return O.toast('Такое имя уже занято');
+  const r=O.native.fs(isDir?'mkdir':'create',abs);
+  if(!r.ok)return O.toast(r.err||'Не удалось');if(dirRel)exp.add(dirRel);O.refreshFiles(true);if(!isDir)O.openFile(abs,true)}
 
-O.openFile=async n=>{const rel=typeof n==='string'?n:n.path,abs=typeof n==='string'?(O.isAbs(n)?n:S.dir+'/'+n):absOf(n);
+O.openFile=async (n,create=false)=>{const rel=typeof n==='string'?n:n.path,abs=typeof n==='string'?(O.isAbs(n)?n:O.joinPath(S.dir,n)):absOf(n);
   const body=h('div',{style:{display:'flex',flexDirection:'column',height:'100%',margin:'-10px -12px -16px'}},h('div',{class:'mut',style:{padding:'20px'}},'Загрузка...'));
-  let text=null,editing=false,img=null,area=null,drop=false;
+  let text=null,editing=create,img=null,area=null,drop=false,error='',original=null;
   const actions=h('span',{style:{display:'flex'}});
   const dirty=()=>editing&&area&&area.value!==text;
   const s=O.sheet(O.basename(abs),body,{full:true,actions,guard:sheet=>{
     if(drop||!dirty())return true;
     O.confirm('Выйти без сохранения?','Изменения в файле пропадут.','Выйти',true).then(ok=>{if(ok){drop=true;sheet.close()}});
     return false}});
-  const save=()=>{const r=O.native.writeText(abs,area.value);
-    if(r.ok){text=area.value;editing=false;O.toast('Сохранено',1200);paint();O.refreshFiles(false)}else O.toast(r.err||'Не удалось сохранить')};
+  s.box.classList.add('file-sheet');
+  const save=async(keepEditing=false)=>{
+    if(!area)return;
+    if(original!==null){
+      const disk=O.native.readText(abs);
+      if((!disk.ok||disk.text!==original)&&!await O.confirm('Файл изменился на диске','Перезаписать внешние изменения?','Перезаписать',true))return;
+    }
+    const value=original?.includes('\r\n')?area.value.replace(/\n/g,'\r\n'):area.value;
+    const r=O.native.writeText(abs,value);
+    if(r.ok){original=value;text=area.value;editing=keepEditing;O.toast('Сохранено',1200);if(!editing)paint();O.refreshFiles(false)}else O.toast(r.err||'Не удалось сохранить')};
   const stopEdit=async()=>{if(dirty()&&!await O.confirm('Отменить правки?','Изменения в файле пропадут.','Отменить',true))return;editing=false;paint()};
   const paint=()=>{body.textContent='';actions.textContent='';area=null;
-    if(text==null){body.append(img?h('div',{style:{padding:'12px',overflow:'auto'}},h('img',{src:img,style:{maxWidth:'100%'}})):h('div',{class:'mut',style:{padding:'20px'}},'Бинарный файл — не отображается'));return}
+    if(text==null){body.append(img?h('div',{style:{padding:'12px',overflow:'auto'}},h('img',{src:img,style:{maxWidth:'100%'}})):h('div',{class:'mut',style:{padding:'20px'}},error||'Бинарный файл — не отображается'));return}
     const isHtml=abs.endsWith('.html')||abs.endsWith('.htm');
     if(isHtml){
       actions.append(h('button',{class:'ibtn',title:'Веб-предпросмотр',onclick:()=>O.openPreview(abs)},O.icon('globe')));
     }
     actions.append(h('button',{class:'ibtn',title:'Спросить агента',onclick:()=>{O.addMention(abs,false);s.close()}},O.icon('at')),h('button',{class:'ibtn',title:'Копировать',onclick:()=>{O.native.copy(area?area.value:text);O.toast('Скопировано',1200)}},O.icon('copy')),
       h('button',{class:'ibtn',title:editing?'Сохранить':'Редактировать',onclick:()=>{if(editing)save();else{editing=true;paint()}}},O.icon(editing?'check':'edit')));
-    if(editing){area=h('textarea',{class:'editor',spellcheck:'false'});area.value=text;body.append(area,h('div',{class:'cmdline'},h('button',{class:'btn grow',onclick:stopEdit},'Отмена'),h('button',{class:'btn pri grow',onclick:save},'Сохранить')))}
+    if(editing){area=h('textarea',{class:'editor',spellcheck:'false'});area.value=text;
+      if(DK){
+        area.onkeydown=e=>{
+          if((e.ctrlKey||e.metaKey)&&e.code==='KeyS'){e.preventDefault();if(!e.repeat&&dirty())save(true)}
+          if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();document.execCommand('insertText',false,'  ')}
+        };
+        requestAnimationFrame(()=>area?.focus());
+      }
+      body.append(area,h('div',{class:'cmdline'},h('button',{class:'btn grow',onclick:stopEdit},'Отмена'),h('button',{class:'btn pri grow',onclick:()=>save()},'Сохранить')))}
     else body.append(O.codeView(text,abs))};
-  try{const r=await api('GET','/file/content?path='+encodeURIComponent(rel));
-    if(r.type==='text'||typeof r.content==='string'&&r.encoding!=='base64')text=r.content;else if(r.encoding==='base64'&&(r.mimeType||'').startsWith('image/'))img='data:'+r.mimeType+';base64,'+r.content}
-  catch(e){const r=O.native.readText(abs);if(r.ok)text=r.text;else body.textContent='Не удаётся открыть файл: '+(e.message||'')}
+  const local=O.native.readText(abs);
+  if(local.ok&&!local.text.includes('\0')&&!local.text.includes('\ufffd')){
+    original=local.text;text=original.replace(/\r\n/g,'\n');paint();return;
+  }
+  try{const r=await api('GET','/file/content?path='+encodeURIComponent(O.rel(rel)));
+    if(r.encoding==='base64'&&(r.mimeType||'').startsWith('image/'))img='data:'+r.mimeType+';base64,'+r.content;
+    else if(!local.ok&&typeof r.content==='string'&&r.type==='text'&&r.encoding!=='base64')text=r.content}
+  catch(e){error='Не удаётся открыть файл: '+(e.message||'')}
   paint()};
 
 let chEl,chMode='session',chList;
@@ -207,12 +267,15 @@ function sessionDiffs(){
   return O.toolDiffs?O.toolDiffs(msgs):[];
 }
 O.changesCount=()=>sessionDiffs().length;
-O.refreshChanges=async local=>{chList.textContent='';
+let changeId=0;
+O.refreshChanges=async local=>{const id=++changeId;chList.textContent='';
   if(chMode==='session'){const d=sessionDiffs();
     if(!d.length)chList.append(h('div',{class:'mut',style:{padding:'24px',textAlign:'center'}},'В этой сессии пока нет изменений'));
     d.forEach(f=>chList.append(h('button',{class:'li',onclick:()=>showDiff(f)},O.fileIcon(O.basename(f.file)),h('div',{class:'t'},h('b',null,O.basename(f.file)),h('span',null,O.dirname(f.file)==='.'?'':O.dirname(f.file))),
       h('span',{class:'s ok'},'+'+(f.additions||0)),h('span',{class:'s err'},'-'+(f.deletions||0)))))}
-  else{let st=[];try{st=await api('GET','/file/status')}catch{}
+  else{let st=[];try{st=await api('GET','/file/status')}catch(e){
+      if(id===changeId)chList.append(h('div',{class:'mut'},'Не удалось получить статус Git: '+e.message));return}
+    if(id!==changeId)return;
     if(!st.length)chList.append(h('div',{class:'mut',style:{padding:'24px',textAlign:'center'}},'Рабочее дерево чистое'));
     st.forEach(f=>chList.append(h('button',{class:'li',onclick:()=>showGit(f)},O.fileIcon(O.basename(f.path)),h('div',{class:'t'},h('b',null,O.basename(f.path)),h('span',null,f.status+'  '+O.dirname(f.path))),
       h('span',{class:'s ok'},'+'+(f.added||0)),h('span',{class:'s err'},'-'+(f.removed||0)))))}

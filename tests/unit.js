@@ -172,6 +172,15 @@ ok('liry pickState: voice > error > activity > thinking > done > idle', () => {
   assert.deepStrictEqual(L.deriveStatus({ a: { type: 'busy' }, b: { type: 'idle' } }, 'a'),
     { busy: true, retry: false, busyHere: true });
 });
+ok('activity belongs to the selected chat and its children', () => {
+  const status = { a: { type: 'busy' }, child: { type: 'retry' }, b: { type: 'idle' } };
+  const opts = { children: { child: { parentID: 'a' } } };
+  const idle = { busy: false, retry: false, busyHere: false };
+  assert.deepStrictEqual(L.deriveStatus(status, 'b', opts), idle);
+  assert.deepStrictEqual(L.deriveStatus(status, null, opts), idle);
+  assert.deepStrictEqual(L.deriveStatus(status, 'a', opts), { busy: true, retry: true, busyHere: true });
+  assert.deepStrictEqual(L.deriveStatus(status, 'a', { hidden: new Set(['a', 'child']) }), idle);
+});
 ok('liry activityFromMessages: latest running tool wins', () => {
   const list = [
     { info: { role: 'user' }, parts: [{ type: 'text', text: 'найди' }] },

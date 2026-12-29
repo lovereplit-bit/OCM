@@ -103,7 +103,7 @@ function syncTabs(){
 }
 
 function layout(){
-  if(O.desktop){O.desktop.show(tab);return}
+  if(O.desktop)return;
   const app=O.$('#app');
   const w=wide();
   app.dataset.mode=w?'wide':'narrow';
@@ -124,6 +124,13 @@ function layout(){
 O.getTab=()=>tab;
 O.setTab=t=>{
   if(t!=='news'&&t!=='chat'&&t!=='files'&&t!=='term'&&t!=='changes')return;
+  if(O.desktop){
+    if(t==='chat'||t==='news')tab=t;
+    O.desktop.show(t);
+    if(t==='chat'&&S.sid)O.markSessionRead(S.sid);
+    if(t==='news'&&O.refreshNews)O.refreshNews();
+    return;
+  }
   tab=t;
   if(t==='term'||t==='changes')sideTab=t;
   layout();

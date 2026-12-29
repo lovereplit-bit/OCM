@@ -57,10 +57,10 @@
   }
   const focusInput = () => { const t = document.querySelector('#composer textarea'); if (t) t.focus(); };
 
-  const recent = () => O.store.get('dk.recent', []);
+  const recent = () => O.store.get('recent', []);
   async function openDir(dir) {
     if (!dir) return;
-    if (!N.sync('stat', [dir])) { O.toast(tr('Folder not found: ', 'Папка не найдена: ') + dir); return; }
+    if (!N.sync('stat', [dir])?.dir) { O.toast(tr('Folder not found: ', 'Папка не найдена: ') + dir); return; }
     try { await O.setDir(dir); O.setTab('chat'); } catch (e) { O.toast(e.message); }
   }
   const pickFolder = async () => openDir(await N.invoke('pickFolder'));
@@ -78,12 +78,16 @@
     app.classList.toggle('no-right', !open);
     O.store.set('dk.right', open);
     if (open && rtab === 'term' && O.termShown) O.termShown();
+    if (open && rtab === 'files') O.refreshFiles(false);
+    if (open && rtab === 'changes') O.refreshChanges();
     renderWork();
   }
   function setRightTab(id) {
     rtab = id;
-    for (const [k] of TABS) { R[k].classList.toggle('on', k === id); RB[k].classList.toggle('on', k === id); }
+    for (const [k] of TABS) { R[k].classList.toggle('on', k === id); RB[k].classList.toggle('on', k === id); RB[k].setAttribute('aria-selected', String(k === id)); }
     if (id === 'term' && O.termShown) O.termShown();
+    if (id === 'files') O.refreshFiles(false);
+    if (id === 'changes') O.refreshChanges();
     renderWork();
   }
 
@@ -91,10 +95,11 @@
     let part = null;
     const msgs = S.sid ? O.visibleMsgs(S.sid) : [];
     for (let i = msgs.length - 1; i >= 0 && !part; i--) {
+      if (msgs[i].info.role === 'user') break;
       const parts = msgs[i].parts;
       for (let k = parts.length - 1; k >= 0; k--) if (parts[k].type === 'tool' && parts[k].tool === 'bash') { part = parts[k]; break; }
-      if (msgs[i].info.role === 'user') break;
     }
+    if (!part) { term.textContent = ''; term._t = ''; }
     term.hidden = !part;
     if (!part) return;
     const st = part.state || {}, cmd = String((st.input || {}).command || '');
@@ -104,7 +109,7 @@
     term.classList.toggle('run', st.status === 'running' || st.status === 'pending');
   }
   function renderWork() {
-    if (!steps || app.classList.contains('no-right') || rtab !== 'work') return;
+    if (!steps) return;
     steps.render();
     renderTerm();
   }
@@ -128,7 +133,7 @@
 
   function build() {
     const saved = O.store.get('dir');
-    if (!saved || !N.sync('stat', [saved])) O.store.set('dir', DK.projects);
+    if (!saved || !N.sync('stat', [saved])?.dir) O.store.set('dir', DK.projects);
     N.sync('fs', ['mkdir', DK.projects, '']);
 
     app = O.$('#app');
@@ -146,6 +151,7 @@
       query,
       h('button', { class: 'dk-new', title: mod + 'N', onclick: newChat }, O.icon('plus'), h('span', null, tr('New chat', 'Новый чат'))),
       nav('news', tr('Feed', 'Лента'), () => O.setTab(view === 'news' ? 'chat' : 'news'), 'dk-nav-news'),
+      nav('folder', tr('Open folder', 'Открыть папку'), pickFolder),
       nav('layout', tr('Projects', 'Проекты'), () => O.openProjects()),
       O.openConnectors ? nav('plug', tr('Connectors', 'Коннекторы'), () => O.openConnectors()) : null,
       list,
@@ -154,7 +160,11 @@
         ibtn('sliders', tr('Settings', 'Настройки') + ' · ' + mod + ',', () => O.openSettings())));
 
     const top = h('div', { id: 'top', class: 'liry-top' },
-      h('div', { class: 'dk-tl' }, ibtn('menu', tr('Sidebar', 'Боковая панель') + ' · ' + mod + 'B', () => { app.classList.toggle('no-side'); O.store.set('dk.side', !app.classList.contains('no-side')); })),
+      h('div', { class: 'dk-tl' }, ibtn('menu', tr('Sidebar', 'Боковая панель') + ' · ' + mod + 'B', () => {
+          if (innerWidth < 1080 && !app.classList.contains('no-right')) {
+            setRight(false);
+            app.classList.remove('no-side');
+          } else app.classList.toggle('no-side'); O.store.set('dk.side', !app.classList.contains('no-side')); })),
       h('div', { class: 'liry-slot', 'aria-hidden': 'true' }),
       h('div', { class: 'dk-tr' },
         ibtn('search', tr('Commands', 'Команды') + ' · ' + mod + 'K', palette),
@@ -168,6 +178,7 @@
 
     for (const [id] of TABS) R[id] = h('div', { class: 'dk-rp dk-rp-' + id });
     const tabs = h('div', { class: 'dk-tabs', role: 'tablist' });
+    tabs.append(ibtn('chevL', tr('Back to chat','К чату'), () => { setRight(false); O.setTab('chat'); }, 'dk-back'));
     for (const [id, icon, label] of TABS) { RB[id] = h('button', { role: 'tab', title: label(), onclick: () => setRightTab(id) }, O.icon(icon), h('span', null, label())); tabs.append(RB[id]); }
     const work = h('div', { class: 'dk-work' });
     steps = O.stepsPanel(work, () => {}, () => {});
@@ -176,6 +187,10 @@
     R.files.append(h('div', { id: 'pane-files', class: 'pane show' }));
     R.term.append(h('div', { class: 'side-pane show' }));
     R.changes.append(h('div', { class: 'side-pane show' }));
+    const context = h('div', { class: 'dk-context' },
+      h('button', { id: 'dk-branch', onclick: () => setRightTab('changes'), title: tr('Changes','Изменения') }),
+      h('button', { id: 'dk-usage', onclick: () => O.openTokensModal(), title: tr('Session tokens','Токены сессии') }));
+    R.work.prepend(context);
     right = h('aside', { class: 'dk-right' }, h('div', { class: 'dk-drag' }), tabs, ...TABS.map(([id]) => R[id]));
 
     app.append(side, grip('side'), center, grip('right'), right, h('div', { class: 'dk-drop' }, h('div', null, tr('Drop files here', 'Отпусти файлы сюда'))));
@@ -190,10 +205,12 @@
     O.changesInit(R.changes.firstChild);
 
     const redraw = O.debounce(() => { drawList(); syncProject(); }, 80);
-    ['sessions', 'open', 'status', 'dir', 'idle', 'msg', 'conn'].forEach((n) => bus.on(n, redraw));
+    ['sessions', 'open', 'status', 'dir', 'idle', 'msg', 'conn', 'meta', 'vcs', 'diff'].forEach((n) => bus.on(n, redraw));
     let queued = 0;
-    ['msg', 'part', 'status', 'open'].forEach((n) => bus.on(n, () => { if (!queued) queued = setTimeout(() => { queued = 0; renderWork(); }, 150); }));
-    setInterval(() => { if (busySid()) renderWork(); }, 1000);
+    ['selection', 'open'].forEach(n => bus.on(n, renderWork));
+    ['msg', 'part', 'status', 'msg-removed', 'part-removed'].forEach((n) => bus.on(n, (sid) => {
+      if (sid !== S.sid || rtab !== 'work' || app.classList.contains('no-right')) return;
+      if (!queued) queued = setTimeout(() => { queued = 0; renderWork(); }, 150); }));
     redraw();
     bindInput();
     setTimeout(focusInput, 400);
@@ -204,7 +221,10 @@
     if (!S.dir) return;
     projName.textContent = O.basename(S.dir) || S.dir;
     projName.parentNode.parentNode.title = S.dir;
-    if (recent()[0] !== S.dir) O.store.set('dk.recent', [S.dir, ...recent().filter((d) => d !== S.dir)].slice(0, 8));
+    const branch = S.branch || O.basename(S.dir) || S.dir;
+    const usage = S.sid && O.contextUsage(S.sid);
+    O.$('#dk-branch').replaceChildren(O.icon(S.branch ? 'branch' : 'folder'), h('span', null, branch));
+    O.$('#dk-usage').replaceChildren(O.icon('cpu'), h('span', null, usage?.pct != null ? usage.pct + '%' : O.fmtK(usage?.tot || 0) + ' tok'));
   }
 
   let shown = '';
@@ -221,16 +241,23 @@
     drawList();
   }
 
-  O.desktop = { build, addFiles: (f) => addDropped(f), show: (t) => { if (t === 'files' || t === 'term' || t === 'changes') shown = ''; show(t); } };
+  O.desktop = { build, pickFolder, addFiles: (f) => addDropped(f), show: (t) => { if (t === 'files' || t === 'term' || t === 'changes') shown = ''; show(t); } };
   O.liryOpenDetails = () => { setRight(true); setRightTab('work'); right.classList.remove('flash'); void right.offsetWidth; right.classList.add('flash'); };
 
   let pal = null;
-  function closePalette() { if (pal) { pal.remove(); pal = null; } }
-  function palette() {
+  function closePalette() {
+    if (!pal) return;
+    const previous = pal.previousFocus;
+    pal.remove(); pal = null;
+    if (previous?.isConnected) previous.focus();
+  }
+  function palette(files = false) {
+    files = files === true;
     if (pal) { closePalette(); return; }
     const cmds = [
       [tr('New chat', 'Новый чат'), 'plus', mod + 'N', newChat],
       [tr('Open folder…', 'Открыть папку…'), 'folder', mod + 'O', pickFolder],
+      [tr('Go to file', 'Открыть файл'), 'file', mod + 'P', () => palette(true)],
       [tr('Model', 'Выбрать модель'), 'chip', mod + 'M', () => O.openModels()],
       [tr('Agent', 'Выбрать агента'), 'bot', '', () => O.openAgents()],
       [tr('Files', 'Файлы'), 'folder', mod + 'E', () => O.setTab('files')],
@@ -245,30 +272,48 @@
       [tr('Settings', 'Настройки'), 'sliders', mod + ',', () => O.openSettings()],
     ];
     for (const x of (S.sessions || []).slice(0, 200)) cmds.push([O.sessionTitle(x), 'chat', '', () => { O.setTab('chat'); O.openSession(x.id); }]);
-    const input = h('input', { placeholder: tr('Command or chat…', 'Команда или чат…'), spellcheck: false });
+    const input = h('input', { placeholder: files ? tr('File name…', 'Имя файла…') : tr('Command or chat…', 'Команда или чат…'), spellcheck: false });
     const out = h('div', { class: 'dk-pl' });
-    let found = [], at = 0;
+    let found = [], at = 0, results = [], timer;
     const run = (c) => { closePalette(); c[3](); };
     function draw() {
       const q = input.value.trim().toLowerCase();
-      found = cmds.filter((c) => c[0].toLowerCase().includes(q)).slice(0, 12);
+      found = files ? results : cmds.filter((c) => c[0].toLowerCase().includes(q));
       at = Math.min(at, Math.max(0, found.length - 1));
       out.textContent = '';
       found.forEach((c, i) => out.append(h('button', { class: i === at ? 'on' : '', onclick: () => run(c), onpointermove: () => { if (at !== i) { at = i; [...out.children].forEach((b, k) => b.classList.toggle('on', k === i)); } } },
         O.icon(c[1]), h('span', null, c[0]), c[2] ? h('kbd', null, c[2]) : null)));
       if (!found.length) out.append(h('div', { class: 'dk-none' }, tr('Nothing found', 'Ничего не найдено')));
     }
-    input.oninput = () => { at = 0; draw(); };
+    input.oninput = () => {
+      at = 0;
+      out.scrollTop = 0;
+      if (!files) return draw();
+      clearTimeout(timer);
+      const q = input.value.trim(), dir = S.dir;
+      out.replaceChildren(h('div', { class: 'dk-none' }, tr('Searching…', 'Поиск…')));
+      found = [];
+      timer = setTimeout(async () => {
+        try {
+          const paths = await O.api('GET', '/find/file?type=file&limit=50&query=' + encodeURIComponent(q));
+          if (!input.isConnected || input.value.trim() !== q || dir !== S.dir) return;
+          results = paths.filter(p => !p.endsWith('/')).map(p => [p, 'file', '', () => O.openFile(p)]);
+          draw();
+        } catch (e) { if (input.isConnected && input.value.trim() === q) out.textContent = e.message; }
+      }, 120);
+    };
     input.onkeydown = (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (found.length) at = (at + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length; draw(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (found.length) at = (at + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length; draw(); out.children[at]?.scrollIntoView({ block: 'nearest' }); }
       else if (e.key === 'Enter' && found[at]) { e.preventDefault(); run(found[at]); }
     };
     pal = h('div', { class: 'dk-pal', onpointerdown: (e) => { if (e.target === pal) closePalette(); } }, h('div', null, input, out));
+    pal.previousFocus = document.activeElement;
     document.body.append(pal);
-    draw(); input.focus();
+    input.oninput(); input.focus();
   }
 
   function addDropped(files) {
+    O.setTab('chat');
     const inline = [];
     for (const f of files) {
       const p = N.pathFor(f), st = p ? N.sync('stat', [p]) : null;
@@ -293,12 +338,13 @@
       }
       if (e.key === 'Escape' && !(t.closest && t.closest('.xterm'))) {
         if (pal) closePalette();
+        else if (document.querySelector('#pop:not(.hide)')) document.querySelector('#pop').classList.add('hide');
         else if (!O.back() && busySid()) O.api('POST', '/session/' + S.sid + '/abort', {}).catch((err) => O.toast(err.message));
         e.preventDefault(); return;
       }
-      if (!key || e.altKey) return;
+      if (!key || e.altKey || e.shiftKey || O.sheets.length || pal) return;
       const act = {
-        KeyN: newChat, KeyK: palette, KeyO: pickFolder, KeyM: () => O.openModels(), KeyE: () => O.setTab('files'),
+        KeyN: newChat, KeyK: palette, KeyP: () => palette(true), KeyO: pickFolder, KeyM: () => O.openModels(), KeyE: () => O.setTab('files'),
         KeyG: () => O.setTab('changes'), Backquote: () => O.setTab('term'), Comma: () => O.openSettings(),
         KeyB: () => document.querySelector('.dk-tl .dk-ib').click(), KeyJ: () => setRight(app.classList.contains('no-right')),
       }[e.code];
@@ -319,7 +365,7 @@
     });
     document.addEventListener('paste', (e) => {
       const files = [...(e.clipboardData ? e.clipboardData.files : [])];
-      if (files.length) { e.preventDefault(); addDropped(files); }
+      if (files.length && !pal && !O.sheets.length && !e.target.closest('.xterm')) { e.preventDefault(); addDropped(files); }
     });
   }
 })();

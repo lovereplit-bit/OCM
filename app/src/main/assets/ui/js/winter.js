@@ -17,8 +17,11 @@ const STEP=3;
 const FAST=15000,SLOW=285000;
 const WIND_AFTER=540000;
 const season=()=>{const d=new Date(),m=d.getMonth(),n=d.getDate();return window.__winter===true||m===11||(m===0&&n<=14)};
-const wanted=()=>season()&&S.opts.winter!==false;
+const wanted=()=>O.desktopApp
+  ? S.opts.winter??(season()&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  : season()&&S.opts.winter!==false;
 const TARGETS=[['.top-menu-btn',10],['.top-right-pill',10],['.liry-ring',10],['.liry-pill',6],['#composer .cbox',15],['.hub-card',11]];
+if(O.desktopApp)TARGETS.push(['.dk-search',6],['.dk-tabs',8],['.dk-proj',7]);
 const piles=new Map();
 let cv=null,cx=null,W=0,H=0,visH=0,flakes=[],loose=[],boxes=[],wind=0,raf=0,last=0,age=0,tiltAt=0,drift=0,tilt={since:null,dir:0};
 const radCache=new WeakMap();
@@ -28,7 +31,7 @@ const viewH=()=>{const vv=window.visualViewport;return vv?vv.height+vv.offsetTop
 function size(){
   if(!cv)return;const d=Math.min(1.5,window.devicePixelRatio||1);
   W=window.innerWidth;H=window.innerHeight;visH=viewH();cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);
-  flakes=Array.from({length:Math.round(Math.min(64,W*H/5500))},()=>flake(false));
+  flakes=Array.from({length:Math.round(Math.min(O.desktopApp?115:64,W*H/(O.desktopApp?10000:5500)))},()=>flake(false));
 }
 const edge=(b,x)=>{const r=b.rad,dx=x<b.l+r?b.l+r-x:x>b.l+b.w-r?x-(b.l+b.w-r):0;return b.t+r-Math.sqrt(Math.max(0,r*r-dx*dx))};
 function measure(){
@@ -62,7 +65,7 @@ function measure(){
     if(a.el!==b.el||Math.abs(a.l-b.l)>.5||Math.abs(a.t-b.t)>.5||Math.abs(a.w-b.w)>.5)return true}
   return false;
 }
-const OVER='.plus-menu,#pop:not(.hide),.mm-react,.mm-msg,.mm-card';
+const OVER='.plus-menu,#pop:not(.hide),.mm-react,.mm-msg,.mm-card,.dk-rp-term.on,.dk-rp-changes.on,.dk-pal>div';
 let over=[];
 const under=(x,y)=>over.some(q=>x>=q.l&&x<=q.r&&y>=q.t&&y<=q.b);
 function overlays(){
@@ -106,6 +109,7 @@ function blow(vx,vy){
 }
 function frame(t){
   raf=requestAnimationFrame(frame);
+  if(O.desktopApp&&t-last<32)return;
   const moved=measure();
   if(t-last<32&&!moved&&!wind&&!loose.length)return;
   const dt=Math.min(.08,(t-last)/1000||.033);last=t;
@@ -212,7 +216,7 @@ function start(){
   if(cv)return;
   cv=document.createElement('canvas');cv.id='winter';cv.setAttribute('aria-hidden','true');document.body.append(cv);
   cx=cv.getContext('2d');size();last=0;tilt={since:null,dir:0};
-  window.addEventListener('devicemotion',motion,{passive:true});
+  if(!O.desktopApp)window.addEventListener('devicemotion',motion,{passive:true});
   EVENTS.forEach(([n,f])=>window.addEventListener(n,f,{capture:true,passive:true}));
   raf=requestAnimationFrame(frame);
 }
@@ -222,7 +226,7 @@ window.addEventListener('resize',resized);
 if(window.visualViewport){visualViewport.addEventListener('resize',resized);visualViewport.addEventListener('scroll',resized)}
 document.addEventListener('visibilitychange',sync);
 const fill=()=>{let a=0,n=0;for(const b of boxes)for(let k=0;k<b.p.n;k++){a+=b.p.h[k]/b.p.top[k];n++}return n?a/n:0};
-O.winter={sync,season,state:()=>({on:!!cv,level:fill(),boxes:boxes.length,wind,tiltSince:tilt.since}),
+O.winter={sync,season,wanted,state:()=>({on:!!cv,level:fill(),boxes:boxes.length,wind,tiltSince:tilt.since}),
   syncError:()=>{let m=0;for(const b of boxes){const r=b.el.getBoundingClientRect();m=Math.max(m,Math.abs(r.left-b.l),Math.abs(r.top-b.t))}return m},
   covered:()=>{let n=0;for(const b of boxes)for(let k=0;k<b.p.n;k++){const x=b.x0+k*STEP;if(b.p.h[k]>.7&&under(x,edge(b,x)))n++}return n},
   fill:v=>{measure();for(const b of boxes)for(let k=0;k<b.p.n;k++)b.p.h[k]=b.p.top[k]*v},shake:()=>blow(60,0)};

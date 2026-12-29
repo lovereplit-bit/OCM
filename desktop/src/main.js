@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, protocol, net, shell, dialog, clipboard, No
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
 const createCore = require('./core');
 const createFiles = require('./files');
@@ -47,7 +48,6 @@ function indexHtml() {
   let html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8');
   html = html.replace('frame-src \'self\'', 'frame-src \'self\' liry:')
     .replace('<script src="js/gate.js"></script>', '<script src="desktop/bridge.js"></script>')
-    .replace('<script src="js/winter.js"></script>\n', '')
     .replace('</head>', '<link rel="stylesheet" href="desktop/desktop.css">\n</head>')
     .replace('<script src="js/app.js"></script>', '<script src="desktop/shell.js"></script>\n<script src="js/app.js"></script>');
   return html.replace('<html lang="ru"', '<html class="desktop" lang="ru"');
@@ -59,10 +59,21 @@ function serve(root, rel) {
   if (!inside(root, f) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return new Response('not found', { status: 404 });
   return net.fetch(pathToFileURL(f).toString());
 }
+const images = new Map();
+function imageUrl(p) {
+  const file = files.real(p);
+  if (!/\.(?:png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(file)) return '';
+  for (const [url, f] of images) if (f === file) return url;
+  const url = 'liry://app/media/' + randomUUID();
+  if (images.size >= 1000) images.delete(images.keys().next().value);
+  images.set(url, file);
+  return url;
+}
 function handleProtocol() {
   protocol.handle('liry', (req) => {
     const url = new URL(req.url);
     const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+    if (images.has(req.url)) return net.fetch(pathToFileURL(images.get(req.url)).toString());
     if (url.host === 'preview') return previewRoot ? serve(previewRoot, rel || 'index.html') : new Response('', { status: 404 });
     if (!rel || rel === 'index.html') return new Response(indexHtml(), { headers: { 'content-type': 'text/html; charset=utf-8' } });
     if (VENDOR[rel]) return net.fetch(pathToFileURL(require.resolve.paths('marked').map((d) => path.join(d, VENDOR[rel])).find((p) => fs.existsSync(p))).toString());
@@ -74,12 +85,13 @@ function handleProtocol() {
 function preparePreview(p) {
   let target = files.real(p && p !== '.' ? p : '/root/projects');
   if (fs.existsSync(target) && fs.statSync(target).isDirectory()) target = path.join(target, 'index.html');
-  if (!fs.existsSync(target)) return '';
+  if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return '';
   previewRoot = path.dirname(target);
   return 'liry://preview/' + encodeURIComponent(path.basename(target));
 }
 
 async function mediaBytes(src) {
+  if (images.has(src)) return fs.promises.readFile(images.get(src));
   const m = /^data:[^;,]*(;base64)?,([\s\S]*)$/.exec(src);
   if (m) return m[1] ? Buffer.from(m[2], 'base64') : Buffer.from(decodeURIComponent(m[2]));
   if (/^https?:/i.test(src)) { const r = await net.fetch(src); if (!r.ok) throw new Error('HTTP ' + r.status); return Buffer.from(await r.arrayBuffer()); }
@@ -93,6 +105,7 @@ const state = () => JSON.stringify({
 });
 
 const SYNC = {
+  imageUrl,
   paths: () => ({ home: os.homedir(), projects: dirs.projects }),
   state,
   ls: (p) => JSON.stringify(files.ls(p)),
@@ -102,7 +115,7 @@ const SYNC = {
   cfgRead: () => { const r = files.readText('/root/.config/opencode/opencode.json'); return r.ok ? r.text : ''; },
   cfgWrite: (t) => JSON.stringify(files.writeText('/root/.config/opencode/opencode.json', t)),
   readLog: () => { try { return fs.readFileSync(path.join(app.getPath('userData'), 'server.log'), 'utf8').slice(-60000); } catch (_) { return ''; } },
-  preparePreview,
+  preparePreview: (p) => { try { return preparePreview(p); } catch { return ''; } },
   isOnline: () => net.isOnline(),
   pasteText: () => clipboard.readText(),
   stat: (p) => { try { const st = fs.statSync(p); return { dir: st.isDirectory(), size: st.size }; } catch (_) { return null; } },

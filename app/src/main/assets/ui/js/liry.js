@@ -93,10 +93,10 @@ function deriveStatus(statusMap, sid, opts) {
       var st = statusMap[k];
       if (!st || st.type === 'idle' || !st.type) continue;
       if (hidden && hidden.has(k)) continue;
+      if (!sid || (k !== sid && parents[k]?.parentID !== sid)) continue;
       busy = true;
-      var mine = !sid || k === sid || !!(parents[k] && parents[k].parentID === sid);
-      if (st.type === 'retry' && mine) retry = true;
-      if (sid && k === sid) busyHere = true;
+      if (st.type === 'retry') retry = true;
+      if (k === sid) busyHere = true;
     }
   }
   return { busy: busy, retry: retry, busyHere: busyHere };
@@ -184,7 +184,7 @@ var videos = [], activeVideo = 0, currentMedia = '', currentState = '', currentL
 var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
 var inView = true, covered = false;
 var shownActivity = null, activitySince = 0, activityRawGoneAt = 0;
-var prevBusy = null, prevBusyHere = false, doneUntil = 0, errorUntil = 0, suppressDone = false;
+var activitySid, prevBusy = null, doneUntil = 0, errorUntil = 0, suppressDone = false;
 var fadeTimer = 0;
 function el(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
 
@@ -491,12 +491,16 @@ function refresh() {
   var S = O.S || {};
   var now = Date.now();
   var d = deriveStatus(S.status, S.sid, { hidden: O.hidden, children: S.childSessions });
-  if (prevBusy === null) { prevBusy = d.busy; prevBusyHere = d.busyHere; }
-  var finishedHere = prevBusyHere && !d.busyHere;
-  var finishedAll = !S.sid && prevBusy && !d.busy;
-  if ((finishedHere || finishedAll) && !suppressDone && now >= errorUntil) doneUntil = now + DONE_MS;
+  if (activitySid !== S.sid) {
+    activitySid = S.sid;
+    prevBusy = null;
+    shownActivity = behav = null;
+    activitySince = activityRawGoneAt = doneUntil = errorUntil = typingUntil = 0;
+    suppressDone = false;
+  }
+  if (prevBusy && !d.busy && !suppressDone && now >= errorUntil) doneUntil = now + DONE_MS;
   if (!d.busy) suppressDone = false;
-  prevBusy = d.busy; prevBusyHere = d.busyHere;
+  prevBusy = d.busy;
 
   document.documentElement.dataset.busy = d.busy ? '1' : '0';
   var vc = document.querySelector('.vc');
@@ -595,10 +599,11 @@ function init() {
   }, 650);
   if (O.bus && O.bus.on) {
     ['status', 'idle', 'msg', 'part', 'open', 'sessions', 'conn'].forEach(function (e) { O.bus.on(e, queueRefresh); });
+    O.bus.on('selection', refresh);
     O.bus.on('serror', function (p) {
+      if (p && p.sessionID && p.sessionID !== O.S.sid) return;
       var name = p && p.error && p.error.name;
       if (name === 'MessageAbortedError') { suppressDone = true; return; }
-      if (p && p.sessionID && O.S && O.S.sid && p.sessionID !== O.S.sid) return;
       errorUntil = Date.now() + ERROR_MS;
       doneUntil = 0;
       playClip(CLIPS.error, false);

@@ -120,7 +120,7 @@ O.openAppChooser=async function(){
 };
 
 O.openPreview=function(relPath){
-  const target=relPath&&relPath!=='.'?(O.isAbs(relPath)?relPath:(S.dir+'/'+relPath)):(S.dir||'/root');
+  let target=relPath&&relPath!=='.'?(O.isAbs(relPath)?relPath:(S.dir+'/'+relPath)):(S.dir||'/root');
   let previewUrl='https://appassets.androidplatform.net/_preview/index.html';
   try{
     if(O.native&&O.native.preparePreview){
@@ -129,7 +129,8 @@ O.openPreview=function(relPath){
     }
   }catch(e){console.error('preparePreview error:',e)}
 
-  let isMobile=true;
+  if(O.desktopApp&&!previewUrl.startsWith('liry://preview/'))return O.toast('Не найден HTML-файл. Выберите страницу или папку с index.html');
+  let isMobile=!O.desktopApp;
   const frame=h('iframe',{
     sandbox:'allow-scripts allow-forms allow-modals allow-pointer-lock',
     class:'web-preview-frame',
@@ -154,10 +155,12 @@ O.openPreview=function(relPath){
       if(e.key==='Enter'){
         const v=e.target.value.trim();
         if(v.startsWith('http://')||v.startsWith('https://')){
-          O.native.openLink(v);
+          O.native.open(v);
         }else if(O.native&&O.native.preparePreview){
-          const p=O.native.preparePreview(v);
-          if(p)frame.src=p;
+          const next=O.isAbs(v)?v:O.joinPath(S.dir,v);
+          const p=O.native.preparePreview(next);
+          if(!p)return O.toast('Не удалось открыть страницу');
+          target=next;titleTxt.textContent=O.basename(next);previewUrl=p;frame.src=p;
         }
       }
     }
@@ -169,7 +172,7 @@ O.openPreview=function(relPath){
     viewToggleBtn.textContent='';
     viewToggleBtn.append(O.icon(isMobile?'smartphone':'monitor'));
     O.toast(isMobile?O.tr('Mobile View (390px)','Мобильный вид (390px)'):O.tr('Desktop View (100%)','Широкий вид (100%)'),1000);
-  }},O.icon('smartphone'));
+  }},O.icon(isMobile?'smartphone':'monitor'));
   const refreshBtn=h('button',{class:'ibtn s',title:O.tr('Reload','Обновить'),onclick:()=>{
     try{
       if(O.native&&O.native.preparePreview)O.native.preparePreview(target);
@@ -183,14 +186,15 @@ O.openPreview=function(relPath){
 
   const bar=h('div',{class:'web-preview-bar'},
     h('div',{class:'preview-bar-left'},O.icon('globe'),titleTxt,pathInput),
-    h('div',{class:'preview-bar-right'},viewToggleBtn,refreshBtn,externalBtn));
+    h('div',{class:'preview-bar-right'},viewToggleBtn,refreshBtn,O.desktopApp?null:externalBtn));
 
-  const frameWrap=h('div',{class:'web-preview-frame-wrap mobile-mode'},frame);
+  const frameWrap=h('div',{class:'web-preview-frame-wrap'+(isMobile?'':' desktop-mode')},frame);
   const container=h('div',{class:'web-preview-container'},bar,frameWrap);
   if(O._activePreviewSheet&&O._activePreviewSheet.root&&O._activePreviewSheet.root.isConnected){
     try{O._activePreviewSheet.close()}catch(_){}
   }
   const s=O.sheet(O.tr('Project Web Preview','Предпросмотр проекта'),container,{full:true});
+  s.box.classList.add('preview-sheet');
   O._activePreviewSheet=s;
 };
 

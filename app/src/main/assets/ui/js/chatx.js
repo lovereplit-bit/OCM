@@ -225,7 +225,7 @@ O.openFavorites=()=>{
 let menu=null;
 function closeMenu(){if(!menu)return false;menu.remove();menu=null;return true}
 const back=O.back;O.back=()=>closeMenu()||(back?back():false);
-O.on&&O.on('open',closeMenu);
+O.bus.on('selection',()=>{closeMenu();quote='';paintBar()});
 const plain=t=>String(t||'')
   .replace(/```(viz|svg)[\s\S]*?(```|$)/g,'[схема]')
   .replace(/\[(?:react|icon|choices|sticker|стикер|e|эмодзи)\s*:[^\]\n]*\]/gi,'')
@@ -267,15 +267,18 @@ O.msgMenu=(el,m,a)=>{
 })();
 
 (()=>{
-const O=window.OCM,S=O.S,key=()=>'draft.'+(S.sid||'new');
+const O=window.OCM,S=O.S,key=()=>'draft.'+(S.sid||'new.'+S.dir);
 const box=()=>document.querySelector('#composer textarea');
 let last=key();
 document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('#composer textarea')){last=key();O.store.set(last,e.target.value.slice(0,4000))}});
 O.bus.on('send',()=>{O.store.set(key(),'');O.store.set(last,'')});
-O.bus.on('open',()=>{
-  const ta=box(),k=key();if(!ta||k===last){last=k;return}
-  const mine=O.store.get(k,'')||'',other=ta.value&&ta.value===O.store.get(last,'');
+function switchDraft(){
+  const ta=box(),k=key();if(!ta||k===last)return;
+  if(last)O.store.set(last,ta.value.slice(0,4000));
   last=k;
-  if(other||(!ta.value&&mine)){ta.value=mine;ta.dispatchEvent(new Event('input',{bubbles:true}))}
-});
+  ta.value=O.store.get(k,'')||'';
+  ta.dispatchEvent(new Event('input',{bubbles:true}));
+}
+O.bus.on('selection',switchDraft);
+O.bus.on('dir',switchDraft);
 })();

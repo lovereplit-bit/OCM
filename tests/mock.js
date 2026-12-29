@@ -31,7 +31,7 @@ const route=(method,path,body)=>{const u=new URL('http://x'+path),p=u.pathname;c
  if(p==='/project')return[{id:'p1',worktree:'/root/app'}];
  if(p==='/vcs')return{branch:'main'};
  if(p==='/session'&&method==='GET')return srv.sessions;
- if(p==='/session'&&method==='POST'){srv.seq=(srv.seq||0)+1;const s={id:'ses_'+srv.seq,title:(parsedBody&&parsedBody.title)||'New session - 2026',time:{created:Date.now(),updated:Date.now()},directory:'/root'};srv.sessions.unshift(s);srv.msgs[s.id]=[];return s}
+ if(p==='/session'&&method==='POST'){srv.seq=(srv.seq||0)+1;const s={id:'ses_'+srv.seq,title:(parsedBody&&parsedBody.title)||'New session - 2026',time:{created:Date.now(),updated:Date.now()},directory:u.searchParams.get('directory')||'/root'};srv.sessions.unshift(s);srv.msgs[s.id]=[];return s}
  if(p==='/session/status')return window.__sessionStatus||{};
  if(method==='DELETE'&&/^\/session\/[^/]+$/.test(p)){const id=p.split('/')[2];srv.sessions=srv.sessions.filter(s=>s.id!==id);delete srv.msgs[id];return true}
  if(method==='POST'&&/^\/session\/[^/]+\/message$/.test(p)){
@@ -74,6 +74,9 @@ window.__push=ev=>OCEvent('sse',{t:'data',d:JSON.stringify({directory:'/root',pa
 window.__st=Object.assign({},DEF);
 window.__mkSt=o=>Object.assign({},DEF,o);
 window.OC={
+ insets:()=>JSON.stringify({t:0,b:0,l:0,r:0,kb:0}),
+ setTheme:dark=>srv.dark=dark,setImmersive:on=>srv.immersive=on,
+ keepAwake:on=>srv.awake=on,attachMode:accepts=>srv.accepts=accepts,
  state:()=>JSON.stringify(window.__st),
  signIn(){window.__signIn=1},signInEmail(v){window.__st=window.__mkSt({user:v,name:String(v).split('@')[0],guest:false});setTimeout(()=>OCEvent('signin',{ok:true}),5)},
  signInGuest(fresh){window.__guestCalls=(window.__guestCalls||0)+1;window.__st=window.__mkSt(Object.assign({},window.__st,{user:'guest-7f3a9c21@device.local',name:'Гость-7F3A',guest:true,pw:'Xy12Ab34Cd56Ef78'}));setTimeout(()=>OCEvent('signin',{ok:true,guest:true}),5)},

@@ -26,7 +26,11 @@ O.termInit=root=>{
   new ResizeObserver(O.debounce(()=>{if(sub==='shell')doFit()},120)).observe(xhost)};
 function setSub(s){sub=s;subBtns.agent.classList.toggle('on',s==='agent');subBtns.shell.classList.toggle('on',s==='shell');
   aPane.style.display=s==='agent'?'flex':'none';sPane.style.display=s==='shell'?'flex':'none';if(s==='shell'){if(term)term.options&&(term.options.theme=theme());Promise.resolve(startPty()).then(()=>setTimeout(focusTerm,80))}}
-O.termShown=()=>{if(sub==='shell')setTimeout(()=>{doFit();focusTerm()},60)};
+O.termShown=()=>{if(sub==='shell')setTimeout(()=>{
+  if(!xhost.offsetParent)return;
+  if(!pty)startPty();else doFit();
+  focusTerm();
+},60)};
 function focusTerm(){if(O.desktopApp&&term&&xhost.offsetParent)term.focus()}
 function emptyMark(){if(!logEl.children.length)logEl.append(h('div',{class:'log-empty'},'Здесь появятся команды, которые запускает агент, и ваши собственные.'))}
 function rebuildLog(){logEl.textContent='';logEls.clear();if(!S.sid){emptyMark();return}
@@ -42,21 +46,45 @@ function upsertEntry(p,quiet){const st=p.state||{},i=st.input||{},md=st.metadata
 function theme(){const c=getComputedStyle(document.documentElement),g=n=>c.getPropertyValue(n).trim();return{background:g('--code'),foreground:g('--fg'),cursor:g('--acc'),selectionBackground:g('--bg3')}}
 function doFit(){if(!fit||!term||!xhost.offsetParent)return;try{fit.fit()}catch{}
   if(pty)api('PUT','/pty/'+pty.id,{size:{cols:term.cols,rows:term.rows}}).catch(()=>{})}
+let opening=false,generation=0,ptyDir='';
 async function startPty(){
+  if(opening||!S.dir)return;
   if(!term){term=new Terminal({fontSize:13,fontFamily:'ui-monospace,Menlo,Consolas,monospace',cursorBlink:true,scrollback:5000,theme:theme(),allowProposedApi:true});
     fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(xhost);
     term.onData(d=>{if(!wsid)return;if(ctrl&&d.length===1){d=String.fromCharCode(d.toUpperCase().charCodeAt(0)&31);ctrl=false;ctrlBtn.classList.remove('on')}OC.wsSend(wsid,d)});
     term.onResize(()=>{if(pty)api('PUT','/pty/'+pty.id,{size:{cols:term.cols,rows:term.rows}}).catch(()=>{})})}
   doFit();if(pty&&wsid)return;
-  try{if(!pty)pty=await api('POST','/pty',{cwd:S.dir,title:'shell'});
-    wsid='w'+Date.now().toString(36);OC.wsOpen(wsid,'/pty/'+pty.id+'/connect?directory='+encodeURIComponent(S.dir))}
-  catch(e){term.write('\r\n\x1b[31mТерминал недоступен: '+(e.message||'ошибка')+'\x1b[0m\r\nИспользуйте вкладку «Агент», чтобы запускать команды.\r\n')}}
+  const current=generation,dir=S.dir;
+  opening=true;
+  try{
+    if(!pty){
+      const session=await api('POST','/pty',{cwd:dir,title:'shell'});
+      if(current!==generation){
+        api('DELETE','/pty/'+session.id,null,{dir}).catch(()=>{});
+        return;
+      }
+      pty=session;ptyDir=dir;
+    }
+    wsid='w'+Date.now().toString(36);
+    OC.wsOpen(wsid,'/pty/'+pty.id+'/connect?directory='+encodeURIComponent(dir));
+  }
+  catch(e){if(current===generation)term.write('\r\n\x1b[31mТерминал недоступен: '+(e.message||'ошибка')+'\x1b[0m\r\nИспользуйте вкладку «Агент», чтобы запускать команды.\r\n')}
+  finally{if(current===generation)opening=false}
+}
 function onWs(d){if(d.id!==wsid)return;
   if(d.t==='open'){setTimeout(doFit,50)}
   else if(d.t==='msg')term.write(d.d);
   else if(d.t==='bin'){const bin=atob(d.d),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);term.write(u)}
   else if(d.t==='close'||d.t==='err'){term.write('\r\n\x1b[33m[сессия закрыта — нажмите кнопку обновления вверху, чтобы запустить новый shell]\x1b[0m\r\n');wsid=null}}
-async function restart(){if(sub==='agent'){rebuildLog();return}
-  if(wsid){OC.wsClose(wsid);wsid=null}if(pty){api('DELETE','/pty/'+pty.id).catch(()=>{});pty=null}if(term)term.reset();startPty()}
-bus.on('dir',()=>{if(wsid){OC.wsClose(wsid);wsid=null}pty=null;if(term)term.reset()});
+function closePty(){
+  generation++;opening=false;
+  if(wsid){OC.wsClose(wsid);wsid=null}
+  if(pty){api('DELETE','/pty/'+pty.id,null,{dir:ptyDir}).catch(()=>{});pty=null}
+  if(term)term.reset();
+}
+function restart(){
+  if(sub==='agent'){rebuildLog();return}
+  closePty();startPty();
+}
+bus.on('dir',()=>{closePty();if(sub==='shell'&&xhost?.offsetParent)startPty()});
 })();

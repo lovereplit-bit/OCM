@@ -71,8 +71,8 @@ function face(){
 let sheet=null;
 function items(){
   const list=S.sid?O.visibleMsgs(S.sid):[],out=[];
-  let a=list.length-1;while(a>=0&&list[a].info.role!=='assistant')a--;
-  if(a<0)return out;
+  const a=list.length-1;
+  if(a<0||list[a].info.role!=='assistant')return out;
   let from=a;while(from>0&&list[from-1].info.role==='assistant')from--;
   list.slice(from,a+1).forEach(m=>m.parts.forEach(p=>{
     if(p.type==='reasoning'){if(textOf(p)||running(p))out.push(p)}
@@ -90,6 +90,7 @@ function panel(body,onLeave,onBusy){
   const stop=h('button',{class:'lc-btn al-stop',onclick:()=>{O.api('POST','/session/'+S.sid+'/abort',{}).catch(e=>O.toast(e.message));onLeave()}},tr('Stop','Остановить'));
   body.append(again,list,empty);
   const rows=new Map(),openRows=new Set();
+  let owner;
 
   function row(p){
     let r=rows.get(p.id);if(r)return r;
@@ -100,6 +101,11 @@ function panel(body,onLeave,onBusy){
     r={node,ic,name,side,det,head};rows.set(p.id,r);return r;
   }
   function render(){
+    if(owner!==S.sid){
+      owner=S.sid;
+      rows.clear();openRows.clear();list.replaceChildren();body.scrollTop=0;
+      again.replaceChildren();again._k=null;
+    }
     const all=items(),busy=!!(S.status[S.sid]&&S.status[S.sid].type!=='idle');
     const atEnd=body.scrollHeight-body.scrollTop-body.clientHeight<36;
     const keep=new Set(all.map(p=>p.id));
@@ -152,7 +158,8 @@ O.liryOpenDetails=open;
 O.closeDetails=close;
 
 let queued=0;
-['msg','part','status','open'].forEach(n=>bus.on(n,()=>{if(!sheet||queued)return;queued=setTimeout(()=>{queued=0;if(sheet)sheet.render()},150)}));
+for(const name of ['selection','open'])bus.on(name,()=>sheet?.render());
+['msg','part','status','msg-removed','part-removed'].forEach(n=>bus.on(n,sid=>{if(!sheet||sid!==S.sid||queued)return;queued=setTimeout(()=>{queued=0;if(sheet)sheet.render()},150)}));
 const baseBack=O.back;
 O.back=()=>{if(sheet){close();return true}return baseBack?baseBack():false};
 })();

@@ -691,8 +691,8 @@ O.openThemes=()=>{
     [['anim','wave',O.tr('Window animations','Анимации окон'),O.tr('Opening, closing, transitions','Открытие, закрытие, переходы')],
      ['reveal','edit',O.tr('Text reveal','Появление текста'),O.tr('Words fade in as the answer streams','Слова проявляются по мере ответа')],
      ['aura','cpu',O.tr('Live background','Живой фон'),O.tr('Soft gray shape while the agent works','Серая масса, пока агент работает')],
-     ['winter','sparkles',O.tr('New Year decor','Новогоднее оформление'),O.tr('Snow until January 14; tilt the phone to shake it off','Снег до 14 января; наклоните телефон — осыплется')]
-    ].forEach(([k,ic,t,sub])=>fx.append(O.toggleRow(ic,t,sub,S.opts[k]!==false,v=>{S.opts[k]=v;O.saveOpts();if(k==='winter')O.winter&&O.winter.sync()})));
+     ['winter','sparkles',O.tr('New Year decor','Новогоднее оформление'),O.desktopApp?O.tr('Drag across the snow to brush it off','Проведи мышью с зажатой левой кнопкой, чтобы смахнуть снег'):O.tr('Snow until January 14; tilt the phone to shake it off','Снег до 14 января; наклоните телефон — осыплется')]
+    ].forEach(([k,ic,t,sub])=>fx.append(O.toggleRow(ic,t,sub,k==='winter'&&O.desktopApp?O.winter.wanted():S.opts[k]!==false,v=>{S.opts[k]=v;O.saveOpts();if(k==='winter')O.winter&&O.winter.sync()})));
     box.append(fx);
 
     box.append(h('div',{class:'grp'},O.tr('Accent Color','Акцентный цвет')));

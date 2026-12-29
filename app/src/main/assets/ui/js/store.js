@@ -167,11 +167,12 @@ O.applyStatus=map=>{
   changed.forEach(k=>bus.emit('status',k));
 };
 O.startLiveSync=(sid)=>{
-  if(liveSyncTimer)return;
+  if(liveSyncTimer||!sid||sid!==S.sid)return;
   liveSyncTimer=setInterval(async()=>{
     if(!S.sid){O.stopLiveSync();return}
     try{
       const stMap=await api('GET','/session/status',null,{timeout:4000});
+      if(sid!==S.sid)return;
       if(stMap){
         O.applyStatus(stMap);
         if(!stMap[S.sid]||stMap[S.sid].type==='idle'){
@@ -183,6 +184,7 @@ O.startLiveSync=(sid)=>{
         }
       }
     }catch(_){}
+    if(sid!==S.sid)return;
     const st=S.status[S.sid];
     if(!st||st.type==='idle'){O.stopLiveSync();return}
     O.syncSessionMessages(S.sid);
@@ -195,7 +197,7 @@ O.stopLiveSync=()=>{
 O.onServerEvent=raw=>{let o;try{o=JSON.parse(raw)}catch{return}
   const ev=o.payload||o,p=ev.properties||{};
   const targetSid=p.sessionID||(p.info&&p.info.sessionID)||(p.part&&p.part.sessionID);
-  if(o.directory&&o.directory!=='global'&&S.dir&&o.directory!==S.dir&&targetSid!==S.sid&&!/^(permission|question)\./.test(ev.type))return;
+  if(o.directory&&o.directory!=='global'&&S.dir&&projectKey(o.directory)!==projectKey(S.dir)&&targetSid!==S.sid&&!/^(permission|question)\./.test(ev.type))return;
   if(O.hidden){
     const i=p.info;
     if(i&&/^session\./.test(ev.type)&&/^OCM:/.test(i.title||''))O.hidden.add(i.id);
@@ -207,7 +209,7 @@ O.onServerEvent=raw=>{let o;try{o=JSON.parse(raw)}catch{return}
     if(i.parentID){(S.childSessions=S.childSessions||{})[i.id]=i;break}
     const k=S.sessions.findIndex(x=>x.id===i.id);if(k>=0)S.sessions[k]=i;else S.sessions.unshift(i);
     S.sessions.sort((a,b)=>b.time.updated-a.time.updated);bus.emit('sessions');if(i.id===S.sid)bus.emit('session');break}
-  case'session.deleted':{const did=p.info&&p.info.id;S.sessions=S.sessions.filter(x=>x.id!==did);if(did&&S.unread&&S.unread[did]){delete S.unread[did];O.store.set('session_unread',S.unread)}bus.emit('sessions');if(did===S.sid){S.sid=null;bus.emit('open',null)}break}
+  case'session.deleted':{const did=p.info&&p.info.id;S.sessions=S.sessions.filter(x=>x.id!==did);if(did&&S.unread&&S.unread[did]){delete S.unread[did];O.store.set('session_unread',S.unread)}bus.emit('sessions');if(did===S.sid)O.openSession(null);break}
   case'session.status':
     S.status[p.sessionID]=p.status;
     if(p.status&&p.status.type!=='idle')activeWork.add(p.sessionID);
@@ -265,8 +267,11 @@ O.on('sse',d=>{if(d.t==='data')O.onServerEvent(d.d);else if(d.t==='open'){if(upT
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!S.up){try{OC.sseStart()}catch(e){}}if(isViewing(S.sid))O.markSessionRead(S.sid)}});
 
 const notGo=p=>p.id!=='opencode-go';
+let projectRevision=0;
 O.loadMeta=async()=>{
+  const revision=projectRevision;
   const [cp,ag,cm,cf,pr,br]=await Promise.allSettled([api('GET','/config/providers'),api('GET','/agent'),api('GET','/command'),api('GET','/config'),api('GET','/project',null,{dir:false}),api('GET','/vcs')]);
+  if(revision!==projectRevision)return;
   if(cp.status==='fulfilled'){S.providers=(cp.value.providers||[]).filter(notGo);S.defaults=cp.value.default||{};O.kv.set('providers',cp.value)}
   else{const c=await O.kv.get('providers');if(c){S.providers=(c.providers||[]).filter(notGo);S.defaults=c.default||{}}}
   if(ag.status==='fulfilled'){S.agents=ag.value;O.kv.set('agents',ag.value)}else S.agents=(await O.kv.get('agents'))||[];
@@ -435,17 +440,40 @@ O.setVariant=v=>{
   bus.emit('meta');
 };
 
+const projectKey=p=>window.LiryDesktop?.platform==='win32'?p.replace(/\\/g,'/').toLowerCase():p;
 O.loadSessions=async()=>{
-  try{const l=await api('GET','/session');S.sessions=l.filter(s=>!s.parentID&&!/^OCM:/.test(s.title||'')).sort((a,b)=>b.time.updated-a.time.updated);S.offline=false;O.kv.set('sessions:'+S.dir,S.sessions)}
-  catch(e){const c=await O.kv.get('sessions:'+S.dir);if(c)S.sessions=c;S.offline=true}
-  try{const st=await api('GET','/session/status');if(st&&typeof st==='object'){S.status={};for(const k in st)S.status[k]=st[k]}}catch{}
+  const revision=projectRevision,key='sessions:'+S.dir;
+  let sessions,offline=false;
+  try{
+    const list=await api('GET','/session');
+    sessions=list.filter(s=>!s.parentID&&!/^OCM:/.test(s.title||'')).sort((a,b)=>b.time.updated-a.time.updated);
+  }catch(e){sessions=await O.kv.get(key)||[];offline=true}
+  if(revision!==projectRevision)return;
+  S.sessions=sessions.filter(s=>!s.directory||projectKey(s.directory)===projectKey(S.dir));
+  S.offline=offline;
+  if(!offline)O.kv.set(key,S.sessions);
+  try{
+    const st=await api('GET','/session/status');
+    if(revision!==projectRevision)return;
+    if(st&&typeof st==='object')S.status=st;
+  }catch{}
   bus.emit('sessions')};
 O.loadPending=async()=>{
-  try{const p=await api('GET','/permission');S.perms=(p||[]).map(normPerm)}catch{}
-  try{const q=await api('GET','/question');S.questions=q||[]}catch{}
+  const revision=projectRevision;
+  const [p,q]=await Promise.allSettled([api('GET','/permission'),api('GET','/question')]);
+  if(revision!==projectRevision)return;
+  if(p.status==='fulfilled')S.perms=(p.value||[]).map(normPerm);
+  if(q.status==='fulfilled')S.questions=q.value||[];
   bus.emit('perm')};
+function select(sid){
+  if(S.sid===sid)return;
+  O.stopLiveSync();
+  S.sid=sid;
+  bus.emit('selection',sid);
+  if(sid&&S.status[sid]&&S.status[sid].type!=='idle')O.startLiveSync(sid);
+}
 O.openSession=async(sid,fresh)=>{
-  S.sid=sid;O.store.set('sid.'+S.dir,sid);
+  select(sid);O.store.set('sid.'+S.dir,sid);
   if(sid)O.markSessionRead(sid);
   if(!sid){bus.emit('open',null);return}
   const ok=m=>m&&(!O.modelOnline||O.modelOnline({pid:m.providerID,mid:m.modelID}))&&O.modelInfo(m.providerID,m.modelID);
@@ -465,13 +493,13 @@ O.openSession=async(sid,fresh)=>{
   }
   bus.emit('meta');
   const s=O.msgs(sid);
-  if(!s.list.length){const c=await O.kv.get('msgs:'+sid);if(c)c.forEach(m=>{s.list.push(m);s.idx.set(m.info.id,m)})}
+  if(!s.list.length){const c=await O.kv.get('msgs:'+sid);if(c&&!s.list.length)c.forEach(m=>{if(m.info.sessionID===sid){s.list.push(m);s.idx.set(m.info.id,m)}})}
   if(S.sid!==sid)return;
   bus.emit('open',sid);
   if(fresh)return;
   try{const all='/session/'+sid+'/message';
     const arr=await api('GET',all,null,{timeout:120000}).catch(e=>{if(e.status!==413)throw e;return api('GET',all+'?limit=40',null,{timeout:120000})});
-    s.list=[];s.idx=new Map();for(const m of arr){const x={info:m.info,parts:m.parts};s.list.push(x);s.idx.set(m.info.id,x)}
+    s.list=[];s.idx=new Map();for(const m of arr){if(m.info.sessionID!==sid)continue;const x={info:m.info,parts:m.parts};s.list.push(x);s.idx.set(m.info.id,x)}
     if(S.sid!==sid){saveMsgs(sid);return}
     if(!sesSaved){
       const lastRemote=[...s.list].reverse().find(x=>x.info&&x.info.providerID&&x.info.modelID);
@@ -481,16 +509,23 @@ O.openSession=async(sid,fresh)=>{
         bus.emit('meta');
       }
     }
-    S.offline=false;bus.emit('open',sid);saveMsgs(sid)}catch(e){S.offline=true;bus.emit('conn')}
+    S.offline=false;bus.emit('open',sid);saveMsgs(sid)}catch(e){if(S.sid!==sid)return;S.offline=true;bus.emit('conn')}
   api('GET','/session/'+sid+'/todo').then(t=>{S.todos[sid]=t;bus.emit('todo',sid)}).catch(()=>{});
   api('GET','/session/'+sid+'/diff').then(d=>{S.diffs[sid]=d;bus.emit('diff',sid)}).catch(()=>{});
   O.loadPending()};
-O.newSession=async()=>{const s=await api('POST','/session',{});if(!S.sessions.some(x=>x.id===s.id))S.sessions.unshift(s);bus.emit('sessions');await O.openSession(s.id,true);return s};
+O.newSession=async()=>{
+  const revision=projectRevision,previous=S.sid;
+  const s=await api('POST','/session',{});
+  if(revision!==projectRevision||S.sid!==previous)throw new Error(O.tr('Active chat changed','Активный чат изменился'));
+  if(!S.sessions.some(x=>x.id===s.id))S.sessions.unshift(s);bus.emit('sessions');await O.openSession(s.id,true);return s};
 O.setDir=async(dir)=>{
+  const revision=++projectRevision;
   S.dir=dir;O.dir=dir;O.store.set('dir',dir);
   const rec=O.store.get('recent',[]).filter(x=>x!==dir);rec.unshift(dir);O.store.set('recent',rec.slice(0,12));
-  S.sessions=[];S.sid=null;S.perms=[];S.questions=[];S.diffs={};S.todos={};bus.emit('dir');
+  S.sessions=[];S.status={};activeWork.clear();S.childSessions={};S.perms=[];S.questions=[];S.diffs={};S.todos={};S.branch='';
+  select(null);bus.emit('dir');bus.emit('open',null);
   await Promise.all([O.loadMeta(),O.loadSessions()]);
+  if(revision!==projectRevision||S.sid)return;
   const last=O.store.get('sid.'+dir);const pick=S.sessions.find(x=>x.id===last)||S.sessions[0];
   await O.openSession(pick?pick.id:null);bus.emit('files')};
 O.provLabel=(id,name)=>({opencode:'Бесплатные','liry-cloud':'Liry Cloud','liry-device':'На телефоне'}[id]||name||id);
@@ -507,8 +542,10 @@ O.resolveMediaUrl=raw=>{
   const s=String(raw||'').trim();
   if(!s)return '';
   if(/^(?:https?:|data:|blob:)/i.test(s))return s;
-  let p=s.replace(/^file:\/\//i,'');
+  if(O.desktopApp&&s.startsWith('liry://app/media/'))return s;
+  let p=O.filePath(s);
   if(!O.isAbs(p))p=(S.dir||'/root').replace(/\/+$/,'')+'/'+p.replace(/^\.\//,'');
+  if(O.desktopApp)return window.LiryNative.sync('imageUrl',[p]);
   return 'https://appassets.androidplatform.net/_media/?path='+encodeURIComponent(p);
 };
 })();

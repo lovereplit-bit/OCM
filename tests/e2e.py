@@ -343,6 +343,45 @@ try:
     chk('no duplicate thinking line while retrying',not q.locator('.st-line').first.is_visible() if q.locator('.st-line').count() else True)
     q.screenshot(path=os.environ.get('SHOTS','/tmp')+'/s_retry.png')
     chk('no dot on the menu button',q.evaluate("getComputedStyle(document.querySelector('.top-menu-btn'),'::after').content") in ('none','normal'))
+    q.evaluate("""async()=>{
+      const a=await OCM.newSession(), b=await OCM.newSession();
+      window.pair=[a.id,b.id];
+      const msg={id:'msg_work',role:'assistant',sessionID:a.id,time:{created:Date.now()}};
+      const part={id:'prt_work',type:'tool',tool:'bash',sessionID:a.id,messageID:msg.id,
+        state:{status:'running',input:{command:'echo task-A'}}};
+      __srv.msgs[a.id]=[{info:msg,parts:[part]}];
+      window.__sessionStatus=OCM.S.status={[a.id]:{type:'busy'}};
+      await OCM.openSession(a.id);
+      OCM.liryOpenDetails();
+    }""")
+    q.wait_for_selector('.al-step .spin')
+    q.click('.al-step .al-head')
+    chk('active chat shows its command', 'task-A' in q.inner_text('.al-step'))
+    q.fill('#composer textarea','черновик A')
+    q.evaluate("OCM.attachPath('/root/only-a.txt','only-a.txt',10)")
+    chk('switch clears steps synchronously', q.evaluate("""()=>{
+      OCM.openSession(pair[1]);
+      return !document.querySelector('.al-step') && document.querySelector('.al-stop').hidden;
+    }"""))
+    q.evaluate("""()=>__push({type:'session.status',properties:{sessionID:pair[0],status:{type:'busy'}}})""")
+    q.wait_for_timeout(300)
+    chk('draft and attachments stay in original chat', not q.input_value('#composer textarea') and not q.locator('.att-item').count())
+    chk('background work does not change idle chat',q.evaluate("""()=>
+      document.documentElement.dataset.busy==='0' && !document.querySelector('.al-step') &&
+      document.querySelector('.liry').dataset.state==='idle'"""))
+    q.evaluate('OCM.openSession(pair[0])')
+    q.wait_for_selector('.al-step .spin')
+    chk('restores draft with its attachment', q.input_value('#composer textarea')=='черновик A' and q.locator('.att-item').count()==1)
+    chk('returning to busy chat restores activity',q.locator('.al-stop').is_visible())
+    q.evaluate('OCM.closeDetails()')
+    q.evaluate('OCM.openProjects()')
+    q.locator('.pj-tile').first.click()
+    q.locator('.field input').last.fill('Пример 1')
+    q.locator('.field input').last.press('Enter')
+    for _ in range(50):
+      if q.evaluate("OCM.S.dir==='/root/projects/Пример-1' && !!OCM.S.sid"): break
+      q.wait_for_timeout(100)
+    chk('new project opens a fresh chat', q.evaluate("OCM.S.dir==='/root/projects/Пример-1' && !!OCM.S.sid && !pair.includes(OCM.S.sid)"))
     c2.close()
     b.close()
 except Exception as e:
