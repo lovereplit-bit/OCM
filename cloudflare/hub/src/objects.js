@@ -1,5 +1,6 @@
+// Durable Objects: Pool хранит ключи и модели, News хранит ленту. Оба на бесплатном SQLite-хранилище.
 import * as P from './pool.js';
-import { isProvider, cleanBase } from './providers.js';
+import { isProvider, cleanBase, modelKind } from './providers.js';
 
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
 
@@ -41,6 +42,7 @@ export class Pool {
       case 'firstKey': {
         const base = q.provider === 'custom' ? cleanBase(q.base) : '';
         const g = P.groupOf(q.provider, base);
+        // адрес не указан/не совпал — берём любой сохранённый ключ этого провайдера, а не падаем с nokey
         const k = Object.values(s.keys).find(x => x.group === g && x.status !== 'invalid')
           || Object.values(s.keys).find(x => x.provider === q.provider && x.status !== 'invalid');
         return J(k ? { key: k } : { error: 'nokey', message: 'Сначала добавьте ключ этого API' }, k ? 200 : 404);
@@ -48,7 +50,7 @@ export class Pool {
       case 'resolve': {
         const m = s.models[q.model];
         if (!m || !m.enabled) return J({ error: 'model_unavailable' }, 404);
-        if (!q.probe && !P.visible(s, m, now)) return J({ error: 'model_unavailable', why: P.explain(s, m.group, m.model, now) }, 404);
+        if (!q.probe && !P.visible(s, m, now)) return J({ error: 'model_unavailable', why: P.explain(s, m.group, m.model, now) }, 404);   // скрытую модель всё равно можно проверять
         return J({ model: m });
       }
       case 'lease': {
@@ -60,7 +62,15 @@ export class Pool {
       case 'report': {
         P.applyResult(s, q.keyId, q.cls, now, q.upstream || '');
         if (q.cls.kind === 'ok' && q.model && s.models[q.model]) { const m = s.models[q.model]; m.lastOk = now; m.fails = 0; m.note = ''; }
-        if (q.cls.kind !== 'ok' && q.cls.kind !== 'client') await this.save();
+        // Лимит/квота провайдера на живом запросе: свой API прячем до успешной следующей проверки,
+        // как при таймауте. У известных провайдеров проверок нет — там модель прячут блоки ключей
+        // в visible() и она сама возвращается по истечении паузы; успешная ротация на другой ключ
+        // следом сбросит fails через ветку ok выше.
+        if ((q.cls.kind === 'cooldown' || q.cls.kind === 'exhausted') && q.model && s.models[q.model]) {
+          const m = s.models[q.model];
+          if (P.probed(m.provider) && modelKind(m.model, m.kind) !== 'image') { m.fails = Math.max(2, m.fails + 1); if (q.note) m.note = q.note; }
+        }
+        if (q.cls.kind !== 'ok' && q.cls.kind !== 'client') await this.save();   // сохраняем только смену состояния
         else if (q.cls.kind === 'ok' && (this.dirty = (this.dirty || 0) + 1) % 25 === 0) await this.save();
         return J({ ok: true });
       }

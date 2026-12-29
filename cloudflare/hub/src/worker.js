@@ -1,6 +1,12 @@
+/**
+ * Liry Code Hub — один бесплатный Cloudflare Worker:
+ *   • общий API (ключи админа, ротация, квоты, проверка своих API раз в 5 минут);
+ *   • лента новостей.
+ * Состояние лежит в Durable Objects, KV не нужен. Инструкция: ../README.md
+ */
 import { Pool, News } from './objects.js';
 import { PROVIDERS, isProvider, upstream, cleanBase, parseModelList, modelKind } from './providers.js';
-import { classify, parseEnvKeys } from './pool.js';
+import { classify } from './pool.js';
 
 export { Pool, News };
 
@@ -21,6 +27,7 @@ const userToken = req => { const t = bearer(req); return /^u_[A-Za-z0-9_-]{16,64
 const call = (env, name, body) => env[name].get(env[name].idFromName('main')).fetch('https://do/', { method: 'POST', body: JSON.stringify(body) }).then(r => r.json().then(j => ({ status: r.status, ...j })));
 export const pool = (env, body) => call(env, 'POOL', body);
 
+/* ---------- обращение к провайдеру ---------- */
 const OPTIONAL = ['stream_options', 'parallel_tool_calls', 'max_completion_tokens', 'reasoning_effort', 'store', 'user', 'metadata'];
 function buildBody(src, model, minimal) {
   const out = { model, messages: src.messages };
@@ -29,11 +36,13 @@ function buildBody(src, model, minimal) {
   if (!minimal && src.stream_options) out.stream_options = src.stream_options;
   return out;
 }
+/** headersOnly: таймаут только до начала ответа, чтобы длинный поток не обрывался на середине. */
 async function fetchUpstream(key, path, init = {}, ms = 120000, headersOnly = false) {
   const u = upstream(key, path), ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), ms);
   try {
     const r = await fetch(u.url, { ...init, method: init.method || 'POST', headers: u.headers, redirect: 'manual', signal: ac.signal });
+    // 'error' в Workers с compatibility_date раньше 2026-12-22 бросает TypeError, поэтому редирект проверяем сами
     if (r.status >= 300 && r.status < 400) { clearTimeout(timer); return { network: true, error: 'redirect ' + r.status }; }
     if (headersOnly && r.ok) clearTimeout(timer);
     return { response: r, done: () => clearTimeout(timer) };
@@ -47,7 +56,9 @@ async function toResult(up) {
   return { status: r.status, retryAfter: r.headers.get('retry-after'), body };
 }
 
+/* ---------- честная причина отказа ---------- */
 const span = ms => ms < 90e3 ? Math.max(1, Math.ceil(ms / 1000)) + ' сек' : ms < 90 * 60e3 ? Math.ceil(ms / 60e3) + ' мин' : Math.ceil(ms / 3600e3) + ' ч';
+/** Текст ошибки провайдера без ключей и длинных токенов. */
 function upstreamNote(res) {
   if (!res) return '';
   if (res.network) return 'нет связи с провайдером';
@@ -56,6 +67,7 @@ function upstreamNote(res) {
   t = String(t).replace(/(sk|gsk|key|csk|nvapi|AIza)[-_A-Za-z0-9]{8,}/g, '•••').replace(/[A-Za-z0-9_-]{32,}/g, '•••').replace(/\s+/g, ' ').trim().slice(0, 160);
   return 'HTTP ' + res.status + (t ? ': ' + t : '');
 }
+/** Постоянные причины отдаём кодом, который приложение не повторяет по кругу; временные — 429/503. */
 function refusal(why, res) {
   const wait = why?.until ? Math.max(1000, why.until - Date.now()) : 30e3;
   const [status, text] = {
@@ -70,6 +82,7 @@ function refusal(why, res) {
     status === 403 ? {} : { 'Retry-After': String(Math.min(600, Math.ceil(wait / 1000))) });
 }
 
+/** Проверка ключа: список моделей, при неудаче — крошечный запрос. */
 export async function pingKey(key, model) {
   const t0 = Date.now();
   const up = await fetchUpstream(key, '/models', { method: 'GET' }, 15000);
@@ -85,6 +98,7 @@ export async function pingKey(key, model) {
   return { ok: res.status === 200, ms: Date.now() - t0, status: res.status || 0, via: 'models', cls, models, error: res.network ? 'нет связи с сервером' : undefined };
 }
 
+/** Обычный запрос пользователя: до 4 попыток на разных ключах. */
 async function chat(req, env, user) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body.model !== 'string' || !Array.isArray(body.messages)) return json({ error: 'invalid_request' }, 400);
@@ -100,13 +114,13 @@ async function chat(req, env, user) {
     tried.push(l.key.id);
     let up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, false)) }, 120000, true);
     let res = await toResult(up);
-    if (res.status === 400 || res.status === 422) {
+    if (res.status === 400 || res.status === 422) {      // лишний параметр: пробуем в минимальном виде
       const again = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, true)) }, 120000, true);
       const r2 = await toResult(again);
       if (r2.status !== 400 && r2.status !== 422) { up = again; res = r2; }
     }
     const cls = classify(res, l.key.provider, Date.now(), l.key.base);
-    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: cls.kind === 'ok' ? m.id : undefined });
+    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : upstreamNote(res) });
     if (cls.kind === 'ok') {
       const h = up.response.headers;
       return new Response(up.response.body, { headers: { ...CORS, 'Content-Type': h.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } });
@@ -114,11 +128,13 @@ async function chat(req, env, user) {
     if (cls.kind === 'client') return json({ error: 'upstream_rejected', status: res.status, message: String(res.body).slice(0, 400) }, res.status || 400);
     last = res;
   }
+  // ключей не осталось: выясняем настоящую причину и показываем ответ провайдера
   if (!why) why = (await pool(env, { op: 'lease', group: m.group, model: m.model, user, skipLimit: true })).why;
   return refusal(why || { code: 'down' }, last);
 }
 
 
+/** Edit-вход генератора: только data URI/base64, максимум 2 фото (персонаж + поза), http-URL не принимаются. */
 export function editImages(body) {
   const raw = [];
   if (Array.isArray(body.images)) raw.push(...body.images);
@@ -131,26 +147,7 @@ export function editImages(body) {
   return raw.every(ok) ? raw : null;
 }
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-export const isHfSpace = key => { try { return new URL(cleanBase(key?.base || '')).hostname.endsWith('.hf.space'); } catch { return false; } };
-// HF Spaces засыпают от бездействия: запрос к спящему Space будит его, но сам получает 503.
-// Дёргаем /models (GPU-квоту не тратит), пока Space не проснётся.
-export async function wakeSpace(key, budgetMs = 100000, pauseMs = 10000) {
-  const t0 = Date.now();
-  for (;;) {
-    const up = await fetchUpstream(key, '/models', { method: 'GET' }, 15000);
-    const res = await toResult(up);
-    if (res.status === 200) { up.done(); return true; }
-    if (Date.now() - t0 >= budgetMs) return false;
-    await sleep(Math.min(pauseMs, budgetMs - (Date.now() - t0)));
-  }
-}
-export async function pingSpaces(env) {
-  const keys = parseEnvKeys(env).filter(isHfSpace);
-  await Promise.all(keys.map(async k => { const up = await fetchUpstream(k, '/models', { method: 'GET' }, 20000); await toResult(up); up.done?.(); }));
-  return keys.length;
-}
-
+/** Генерация картинки: тот же пул ключей и ротация, что у чата, но /images/generations у провайдера. */
 async function images(req, env, user) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body.model !== 'string' || typeof body.prompt !== 'string' || !body.prompt.trim())
@@ -161,7 +158,7 @@ async function images(req, env, user) {
   const r = await pool(env, { op: 'resolve', model: body.model });
   if (!r.model) return r.why ? refusal(r.why) : json({ error: { code: 'model_unavailable', message: 'Эту модель администратор выключил или убрал' } }, 404);
   const m = r.model, tried = [];
-  let last = null, why = null, wokeRetry = false;
+  let last = null, why = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     const l = await pool(env, { op: 'lease', group: m.group, model: m.model, exclude: tried, user, skipLimit: attempt > 0 });
     if (l.error === 'rate') return json({ error: { code: 'user_rate', message: 'Слишком много запросов, подождите' } }, 429, { 'Retry-After': String(l.retry || 30) });
@@ -171,15 +168,10 @@ async function images(req, env, user) {
       size: typeof body.size === 'string' && /^\d{2,4}x\d{2,4}$/.test(body.size) ? body.size : (m.model.endsWith('nsfw-low') ? '384x512' : '512x768') };
     for (const k of ['negative_prompt', 'steps', 'cfg', 'seed', 'response_format']) if (body[k] !== undefined) out[k] = body[k];
     if (edit.length) out.images = edit;
-    if (isHfSpace(l.key)) await wakeSpace(l.key);
-    const t0 = Date.now();
-    const up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);
+    const up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);   // таймаут до начала ответа, тело с b64 не обрываем
     const res = await toResult(up);
     const cls = classify(res, l.key.provider, Date.now(), l.key.base);
-    if (cls.kind === 'transient' && isHfSpace(l.key) && !wokeRetry && Date.now() - t0 < 90000) {
-      wokeRetry = true; tried.pop(); await wakeSpace(l.key); attempt--; continue;
-    }
-    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: cls.kind === 'ok' ? m.id : undefined });
+    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : upstreamNote(res) });
     if (cls.kind === 'ok') {
       const h = up.response.headers;
       return new Response(up.response.body, { headers: { ...CORS, 'Content-Type': h.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } });
@@ -191,23 +183,29 @@ async function images(req, env, user) {
   return refusal(why || { code: 'down' }, last);
 }
 
+/** Модель, не ответившая на проверку за это время, убирается из списка до следующей проверки. */
 export const PROBE_MS = 10000;
+/** Проверка одной модели тестовым запросом (до 3 ключей). Возвращает { ok, ms, note } или null (неясно). */
 async function probeModel(env, id) {
   const r = await pool(env, { op: 'resolve', model: id, probe: true });
   const m = r.model; if (!m) return null;
   const tried = [];
+  let lastRes = null, lastKey = null;
   for (let i = 0; i < 3; i++) {
     const l = await pool(env, { op: 'lease', group: m.group, model: m.model, exclude: tried, user: 'probe', skipLimit: true });
-    if (!l.key) return null;
+    // Ключа нет: все на паузе лимита/квоты (в т.ч. после живого 429) — проверка не пройдена,
+    // модель прячется до успешной следующей, а не остаётся в списке как раньше.
+    if (!l.key) return { ok: false, ms: 0, note: lastRes ? upstreamNote(lastRes).split(lastKey.secret).join('•••') : 'лимит провайдера: нет доступного ключа' };
     tried.push(l.key.id);
     const t0 = Date.now();
     const img = modelKind(m.model, m.kind) === 'image';
     const ask = { model: m.model, messages: [{ role: 'user', content: 'Reply with OK' }] };
+    // Картиночную модель генерацией не проверяем (квота): хватает GET /models и наличия модели в списке.
     let up = img
       ? await fetchUpstream(l.key, '/models', { method: 'GET' }, PROBE_MS)
       : await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify({ ...ask, max_tokens: 16 }) }, PROBE_MS);
     let res = await toResult(up);
-    if (!img && (res.status === 400 || res.status === 422)) {
+    if (!img && (res.status === 400 || res.status === 422)) {          // модель не принимает max_tokens — спрашиваем без него
       up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(ask) }, PROBE_MS);
       res = await toResult(up);
     }
@@ -218,38 +216,40 @@ async function probeModel(env, id) {
       if (img) { const ids = parseModelList(l.key.provider, j); ok = ids.includes(m.model); missing = !ok; }
       else ok = !!j?.choices?.[0];
     }
-    if (missing) cls = { kind: 'client', reason: 'model_missing' };
+    if (missing) cls = { kind: 'client', reason: 'model_missing' };   // проблема модели, ключ не наказываем
     await pool(env, { op: 'report', keyId: l.key.id, upstream: m.model, cls: ok || cls.kind !== 'ok' ? cls : { kind: 'transient', reason: 'empty' } });
     const ms = Date.now() - t0;
     if (ok) return { ok: true, ms };
-    if (cls.kind === 'client' || cls.kind === 'transient' || cls.kind === 'ok') {
+    if (cls.kind === 'client' || cls.kind === 'transient' || cls.kind === 'ok') {   // проблема модели, а не ключа
       const note = res.network && ms >= PROBE_MS - 200 ? 'не ответила за ' + PROBE_MS / 1000 + ' секунд'
         : missing ? 'модели нет в списке провайдера (GET /models)'
         : cls.kind === 'ok' ? 'пустой ответ' : upstreamNote(res).split(l.key.secret).join('•••');
       return { ok: false, ms, note };
     }
+    lastRes = res; lastKey = l.key;   // лимит/квота/доступ: пробуем другой ключ, все упали — проверка не пройдена
   }
-  return null;
+  return lastRes ? { ok: false, ms: 0, note: upstreamNote(lastRes).split(lastKey.secret).join('•••') } : null;
 }
-export async function runProbes(env, limit = 40) {
-  const pinged = pingSpaces(env).catch(() => 0);
+export async function runProbes(env, limit = 40) {          // до 50 внешних запросов на вызов — лимит бесплатного плана
   await pool(env, { op: 'refresh' });
-  const { need } = await pool(env, { op: 'needModels' });
+  const { need } = await pool(env, { op: 'needModels' });   // ключи из секретов без списка моделей
   for (const key of need || []) {
     const r = await pingKey(key, null);
     if (r.ok && r.models.length) await pool(env, { op: 'addModels', provider: key.provider, base: key.base, models: r.models });
   }
   const { models } = await pool(env, { op: 'due', limit });
   let done = 0;
+  // по 5 сразу: 40 моделей проверяются меньше чем за полторы минуты даже если все молчат
   for (let i = 0; i < models.length; i += 5) {
     await Promise.all(models.slice(i, i + 5).map(async id => {
       const result = await probeModel(env, id);
       if (result) { await pool(env, { op: 'probeDone', id, ...result }); done++; }
     }));
   }
-  return { due: models.length, checked: done, pinged: await pinged };
+  return { due: models.length, checked: done };
 }
 
+/* ---------- лента ---------- */
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const dataUri = (v, max) => (typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(v) && v.length <= max ? v : '');
 const news = (env, body) => env.NEWS.get(env.NEWS.idFromName('main')).fetch('https://do/', { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
@@ -270,6 +270,7 @@ async function newsRoute(req, env, parts) {
   return json({ error: 'method_not_allowed' }, 405);
 }
 
+/* ---------- администрирование ---------- */
 async function adminRoute(req, env, parts) {
   const act = parts[1], body = req.method === 'GET' ? {} : await req.json().catch(() => ({}));
   if (act === 'state' && req.method === 'GET') return json({ providers: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, { name: v.name, models: v.models, keyHint: v.keyHint || '', custom: !!v.custom }])), ...(await pool(env, { op: 'state' })) });
@@ -298,10 +299,10 @@ async function adminRoute(req, env, parts) {
   if (act === 'models' && req.method === 'PUT') return json(await pool(env, { op: 'setModels', models: body.models }));
   if (act === 'settings' && req.method === 'PUT') return json(await pool(env, { op: 'settings', probeMinutes: body.probeMinutes }));
   if (act === 'probe' && req.method === 'POST') return json(await runProbes(env));
-  if (act === 'ping' && req.method === 'POST') {
+  if (act === 'ping' && req.method === 'POST') {        // «прозвон» своего API до сохранения или уже сохранённым ключом
     let base = cleanBase(body.base);
     let secret = typeof body.key === 'string' ? body.key.trim() : '';
-    if (!secret || !base) {
+    if (!secret || !base) {                              // ключ уже добавлен — прозваниваем им, поле ввода пустое
       const { key } = await pool(env, { op: 'firstKey', provider: 'custom', base });
       if (key) { secret = secret || key.secret; base = base || key.base; }
     }
