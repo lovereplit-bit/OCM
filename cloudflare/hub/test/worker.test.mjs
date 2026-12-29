@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { Pool, News } from '../src/worker.js';
+import worker, { Pool, News, wakeSpace, pingSpaces, isHfSpace } from '../src/worker.js';
 
 function makeEnv() {
   const mem = () => { const m = new Map(); return { get: async k => m.get(k), put: async (k, v) => void m.set(k, structuredClone(v)), delete: async k => void m.delete(k),
@@ -253,4 +253,25 @@ test('edit: фото пробрасываются в upstream, http-URL и тр�
   assert.equal(r.status, 400); assert.equal(bodies.length, 2);
   r = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'plain' } });
   assert.equal(r.status, 200); assert.equal(bodies[2].images, undefined, 'без фото запрос как раньше');
+});
+
+test('HF Space: wakeSpace дёргает /models, пока спящий Space не проснётся', async t => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, 'https://owner-space.hf.space/v1/models');
+    return ++calls < 3 ? new Response('sleeping', { status: 503 }) : Response.json({ data: [{ id: 'liry-photo' }] });
+  });
+  const key = { provider: 'custom', base: 'https://owner-space.hf.space/v1', secret: 'hf_x' };
+  assert.equal(isHfSpace(key), true);
+  assert.equal(isHfSpace({ provider: 'custom', base: 'https://api.example.com/v1' }), false);
+  assert.equal(await wakeSpace(key, 5000, 1), true);
+  assert.equal(calls, 3);
+});
+
+test('HF Space: pingSpaces дёргает только hf.space провайдеров из секретов', async t => {
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async url => { urls.push(url); return Response.json({ data: [] }); });
+  const env = { CUSTOM_APIS: 'https://api.example.com/v1 k1 model-a', CUSTOM_APIS_2: 'https://owner-space.hf.space/v1 hf_x liry-photo' };
+  assert.equal(await pingSpaces(env), 1);
+  assert.deepEqual(urls, ['https://owner-space.hf.space/v1/models']);
 });

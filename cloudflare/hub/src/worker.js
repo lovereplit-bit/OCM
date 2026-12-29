@@ -1,6 +1,6 @@
 import { Pool, News } from './objects.js';
 import { PROVIDERS, isProvider, upstream, cleanBase, parseModelList, modelKind } from './providers.js';
-import { classify } from './pool.js';
+import { classify, parseEnvKeys } from './pool.js';
 
 export { Pool, News };
 
@@ -131,6 +131,26 @@ export function editImages(body) {
   return raw.every(ok) ? raw : null;
 }
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+export const isHfSpace = key => { try { return new URL(cleanBase(key?.base || '')).hostname.endsWith('.hf.space'); } catch { return false; } };
+// HF Spaces засыпают от бездействия: запрос к спящему Space будит его, но сам получает 503.
+// Дёргаем /models (GPU-квоту не тратит), пока Space не проснётся.
+export async function wakeSpace(key, budgetMs = 100000, pauseMs = 10000) {
+  const t0 = Date.now();
+  for (;;) {
+    const up = await fetchUpstream(key, '/models', { method: 'GET' }, 15000);
+    const res = await toResult(up);
+    if (res.status === 200) { up.done(); return true; }
+    if (Date.now() - t0 >= budgetMs) return false;
+    await sleep(Math.min(pauseMs, budgetMs - (Date.now() - t0)));
+  }
+}
+export async function pingSpaces(env) {
+  const keys = parseEnvKeys(env).filter(isHfSpace);
+  await Promise.all(keys.map(async k => { const up = await fetchUpstream(k, '/models', { method: 'GET' }, 20000); await toResult(up); up.done?.(); }));
+  return keys.length;
+}
+
 async function images(req, env, user) {
   const body = await req.json().catch(() => null);
   if (!body || typeof body.model !== 'string' || typeof body.prompt !== 'string' || !body.prompt.trim())
@@ -141,7 +161,7 @@ async function images(req, env, user) {
   const r = await pool(env, { op: 'resolve', model: body.model });
   if (!r.model) return r.why ? refusal(r.why) : json({ error: { code: 'model_unavailable', message: 'Эту модель администратор выключил или убрал' } }, 404);
   const m = r.model, tried = [];
-  let last = null, why = null;
+  let last = null, why = null, wokeRetry = false;
   for (let attempt = 0; attempt < 4; attempt++) {
     const l = await pool(env, { op: 'lease', group: m.group, model: m.model, exclude: tried, user, skipLimit: attempt > 0 });
     if (l.error === 'rate') return json({ error: { code: 'user_rate', message: 'Слишком много запросов, подождите' } }, 429, { 'Retry-After': String(l.retry || 30) });
@@ -151,9 +171,14 @@ async function images(req, env, user) {
       size: typeof body.size === 'string' && /^\d{2,4}x\d{2,4}$/.test(body.size) ? body.size : (m.model.endsWith('nsfw-low') ? '384x512' : '512x768') };
     for (const k of ['negative_prompt', 'steps', 'cfg', 'seed', 'response_format']) if (body[k] !== undefined) out[k] = body[k];
     if (edit.length) out.images = edit;
+    if (isHfSpace(l.key)) await wakeSpace(l.key);
+    const t0 = Date.now();
     const up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);
     const res = await toResult(up);
     const cls = classify(res, l.key.provider, Date.now(), l.key.base);
+    if (cls.kind === 'transient' && isHfSpace(l.key) && !wokeRetry && Date.now() - t0 < 90000) {
+      wokeRetry = true; tried.pop(); await wakeSpace(l.key); attempt--; continue;
+    }
     await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: cls.kind === 'ok' ? m.id : undefined });
     if (cls.kind === 'ok') {
       const h = up.response.headers;
@@ -207,6 +232,7 @@ async function probeModel(env, id) {
   return null;
 }
 export async function runProbes(env, limit = 40) {
+  const pinged = pingSpaces(env).catch(() => 0);
   await pool(env, { op: 'refresh' });
   const { need } = await pool(env, { op: 'needModels' });
   for (const key of need || []) {
@@ -221,7 +247,7 @@ export async function runProbes(env, limit = 40) {
       if (result) { await pool(env, { op: 'probeDone', id, ...result }); done++; }
     }));
   }
-  return { due: models.length, checked: done };
+  return { due: models.length, checked: done, pinged: await pinged };
 }
 
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
