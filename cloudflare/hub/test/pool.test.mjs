@@ -220,13 +220,13 @@ test('квота другого custom API: поведение как раньш
   assert.notEqual(cls2.until, T0 + P.DAY, '402 у другого custom — до сброса провайдера, как раньше');
 });
 
-test('денайлист iishko: три модели навсегда убраны только на iishko.com, остальные остались', () => {
+test('денайлист iishko: три модели навсегда убраны у любого custom, остальные остались', () => {
   const s = P.emptyState(), base = 'https://iishko.com/v1', other = 'https://api.example.com/v1';
   const env = { CUSTOM_APIS: `${base} k1 iishko-auto,iishko-code,iishko-fast,iishko-pro,gpt-5.4-mini\n${other} k2 iishko-code,iishko-fast,iishko-pro` };
   P.syncEnv(s, env, T0);
   const names = b => Object.values(s.models).filter(m => m.base === b).map(m => m.model).sort();
   assert.deepEqual(names(base), ['gpt-5.4-mini', 'iishko-auto'], 'из секрета три модели не добавились, остальные iishko на месте');
-  assert.deepEqual(names(other), ['iishko-code', 'iishko-fast', 'iishko-pro'], 'другой провайдер с теми же именами не заблокирован');
+  assert.deepEqual(names(other), [], 'те же имена у другого custom тоже убраны: в пуле они под reformboss');
   // уже сохранённые записи вычищаются при синхронизации даже без изменения секретов
   for (const n of ['iishko-code', 'iishko-fast', 'iishko-pro']) {
     const id = P.modelId('custom', base, n);
