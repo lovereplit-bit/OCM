@@ -10,8 +10,10 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -28,6 +30,67 @@ object Net {
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(true).build()
     fun externalClient(): OkHttpClient = extHttp
+    private const val INLINE = 200_000L                 // меньшее отдаём странице прямо в событии
+    private const val PAGE_MAX = 48L * 1024 * 1024      // больше страница всё равно не разберёт
+    private const val BLOB_URL = "https://appassets.androidplatform.net/_blob/"
+    fun blobDir(c: Context) = File(c.cacheDir, "blobs")
+
+    /** Брошенные ответы и давно не нужные вложения не должны занимать телефон. */
+    fun cleanup(c: Context) {
+        val old = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(14)
+        pool.execute {
+            File(c.cacheDir, "resp").listFiles()?.forEach { it.delete() }
+            blobDir(c).listFiles()?.forEach { if (it.lastModified() < old || it.name.endsWith(".tmp")) it.delete() }
+        }
+    }
+
+    /**
+     * Ответ любого размера идёт потоком в файл и в память целиком не попадает.
+     * У JSON локального сервера крупные вложения выносятся в файлы (см. SlimJson).
+     */
+    private fun deliver(c: Context, id: String, o: JSONObject, body: InputStream?, slim: Boolean) {
+        if (body == null) { o.put("body", ""); return }
+        val dir = File(c.cacheDir, "resp").apply { mkdirs() }
+        val file = File(dir, id)
+        var keep = false
+        try {
+            file.outputStream().buffered().use { out ->
+                if (slim) SlimJson.copy(body, out, blobDir(c), BLOB_URL) else body.copyTo(out, 1 shl 16)
+            }
+            when {
+                file.length() < INLINE -> o.put("body", file.readText())
+                file.length() > PAGE_MAX -> o.put("status", 413).put("ok", false).put("ct", "text/plain")
+                    .put("body", "Ответ слишком большой (${file.length() / 1048576} МБ)")
+                else -> { o.put("file", true); keep = true }
+            }
+        } finally {
+            if (!keep) file.delete()
+        }
+    }
+
+    /** Одна строка потока событий, без загрузки её в память целиком. */
+    private class Line(private val src: okio.BufferedSource) : InputStream() {
+        var ended = false
+            private set
+        var eof = false
+            private set
+        override fun read(): Int {
+            if (ended) return -1
+            if (src.exhausted()) { ended = true; eof = true; return -1 }
+            val b = src.readByte().toInt() and 0xff
+            if (b == '\n'.code) { ended = true; return -1 }
+            return b
+        }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (ended) return -1
+            if (src.exhausted()) { ended = true; eof = true; return -1 }
+            val avail = minOf(len.toLong(), src.buffer.size).toInt()
+            var nl = -1
+            for (i in 0 until avail) if (src.buffer[i.toLong()] == '\n'.code.toByte()) { nl = i; break }
+            if (nl == 0) { src.skip(1); ended = true; return -1 }
+            return src.read(b, off, if (nl > 0) nl else avail)
+        }
+    }
     private val stream = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build()
     private val pool = Executors.newCachedThreadPool()
     private val sockets = ConcurrentHashMap<String, WebSocket>()
@@ -60,15 +123,9 @@ object Net {
                     o.put("status", r.code)
                         .put("ok", r.isSuccessful)
                         .put("ct", r.header("Content-Type") ?: "")
-                    val bytes = try { r.body?.bytes() ?: ByteArray(0) } catch (_: Exception) { ByteArray(0) }
-                    if (bytes.size < 200_000) o.put("body", String(bytes, Charsets.UTF_8))
-                    else {
-                        val dir = File(c.cacheDir, "resp").apply { mkdirs() }
-                        File(dir, id).writeBytes(bytes)
-                        o.put("file", true)
-                    }
+                    try { deliver(c, id, o, r.body?.byteStream(), slim = false) } catch (_: IOException) { o.put("body", "") }
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {   // нехватка памяти не должна ронять приложение
                 o.put("ok", false).put("status", 0).put("err", e.message ?: e.toString())
             }
             emit("exthttp", o)
@@ -84,15 +141,9 @@ object Net {
                 val req = Request.Builder().url("http://${base()}$path").header("Authorization", auth()).method(method, rb).build()
                 http.newCall(req).execute().use { r: Response ->
                     o.put("status", r.code).put("ct", r.header("Content-Type") ?: "")
-                    val bytes = r.body?.bytes() ?: ByteArray(0)
-                    if (bytes.size < 200_000) o.put("body", String(bytes, Charsets.UTF_8))
-                    else {
-                        val dir = File(c.cacheDir, "resp").apply { mkdirs() }
-                        File(dir, id).writeBytes(bytes)
-                        o.put("file", true)
-                    }
+                    deliver(c, id, o, r.body?.byteStream(), slim = (r.header("Content-Type") ?: "").contains("json"))
                 }
-            } catch (e: Exception) { o.put("err", e.message ?: e.toString()) }
+            } catch (e: Throwable) { o.put("err", e.message ?: e.toString()) }
             emit("http", o)
         }
     }
@@ -100,7 +151,7 @@ object Net {
     fun drop(c: Context, id: String) { try { File(File(c.cacheDir, "resp"), id.replace("/", "")).delete() } catch (_: Exception) {} }
 
     // ---- server-sent events: /global/event, reconnects by itself ----
-    fun sseStart(emit: (String, JSONObject) -> Unit) {
+    fun sseStart(c: Context, emit: (String, JSONObject) -> Unit) {
         sseStop()
         val g = ++sseGen
         pool.execute {
@@ -114,11 +165,17 @@ object Net {
                         emit("sse", JSONObject().put("t", "open"))
                         val src = r.body!!.source()
                         while (g == sseGen) {
-                            val line = src.readUtf8Line() ?: break
-                            if (line.startsWith("data:")) emit("sse", JSONObject().put("t", "data").put("d", line.substring(5).trim()))
+                            // событие с вложенным фото занимает мегабайты: вынимаем его так же, как из ответов
+                            val line = Line(src)
+                            val buf = ByteArrayOutputStream()
+                            SlimJson.copy(line, buf, blobDir(c), BLOB_URL)
+                            while (!line.ended) line.read()
+                            val text = buf.toString("UTF-8")
+                            if (text.startsWith("data:")) emit("sse", JSONObject().put("t", "data").put("d", text.substring(5).trim()))
+                            if (line.eof) break
                         }
                     }
-                } catch (_: Exception) {}
+                } catch (_: Throwable) {}
                 if (g == sseGen) { emit("sse", JSONObject().put("t", "close")); try { Thread.sleep(1500) } catch (_: InterruptedException) {} }
             }
         }

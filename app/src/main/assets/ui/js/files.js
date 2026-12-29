@@ -198,16 +198,18 @@ O.changesInit=root=>{
   const mark=b=>{seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
   root.append(seg,chList);
   bus.on('diff',sid=>{if(sid===S.sid)O.refreshChanges(true)});bus.on('open',()=>O.refreshChanges(true));bus.on('files',O.debounce(()=>O.refreshChanges(false),800));
-  bus.on('msg',O.debounce(sid=>{if(sid===S.sid&&chMode==='session')O.refreshChanges(true)},600))};
+  const again=O.debounce(sid=>{if(sid===S.sid&&chMode==='session')O.refreshChanges(true)},600);
+  bus.on('msg',again);bus.on('part',again)};
 // новое ядро не отдаёт правки всего чата одним списком — они лежат у каждого сообщения пользователя
 function sessionDiffs(){
   const whole=S.diffs[S.sid]||[];if(whole.length)return whole;
-  const by=new Map();
-  for(const m of(S.sid?O.visibleMsgs(S.sid):[]))for(const f of((m.info.summary&&m.info.summary.diffs)||[])){
+  const msgs=S.sid?O.visibleMsgs(S.sid):[],by=new Map();
+  for(const m of msgs)for(const f of((m.info.summary&&m.info.summary.diffs)||[])){
     const was=by.get(f.file);
     by.set(f.file,was?{file:f.file,additions:(was.additions||0)+(f.additions||0),deletions:(was.deletions||0)+(f.deletions||0),patch:[was.patch,f.patch].filter(Boolean).join('\n')}:f);
   }
-  return[...by.values()];
+  if(by.size)return[...by.values()];
+  return O.toolDiffs?O.toolDiffs(msgs):[];
 }
 O.changesCount=()=>sessionDiffs().length;
 O.refreshChanges=async local=>{chList.textContent='';

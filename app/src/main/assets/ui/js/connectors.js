@@ -34,16 +34,16 @@ const LOGOS = {
 // ---------- catalog (official remote MCP endpoints, checked 2026-12-19) ----------
 const CATS = ['Код', 'Медиа и 3D', 'Данные', 'Продуктивность', 'Инфраструктура', 'Поиск'];
 const CATALOG = [
-  { id: 'github', name: 'GitHub', cat: 'Код', url: 'https://api.githubcopilot.com/mcp/', auth: 'oauth-or-key', authLabel: 'OAuth или PAT', keyLabel: 'Personal access token', desc: 'Репозитории, issues, pull request-ы и Actions' },
+  { id: 'github', name: 'GitHub', cat: 'Код', url: 'https://api.githubcopilot.com/mcp/', auth: 'key', authLabel: 'Токен (вход по аккаунту GitHub не даёт)', keyLabel: 'Personal access token', keyUrl: 'https://github.com/settings/tokens/new?description=Liry%20Code&scopes=repo,read:org,workflow', desc: 'Репозитории, issues, pull request-ы и Actions' },
   { id: 'magnific', name: 'Magnific', cat: 'Медиа и 3D', url: 'https://mcp.magnific.com', auth: 'oauth', authLabel: 'OAuth', desc: 'Создание изображений, видео и аудио' },
   { id: 'meshy', name: 'Meshy', cat: 'Медиа и 3D', url: 'https://mcp.meshy.ai/mcp', auth: 'oauth-or-key', authLabel: 'OAuth или API-ключ', keyLabel: 'API-ключ Meshy', desc: 'Генерация и анимация 3D-моделей' },
   { id: 'creative-claw', name: 'Creative Claw', cat: 'Медиа и 3D', url: 'https://app.creativeclaw.co/mcp', auth: 'oauth', authLabel: 'OAuth', desc: 'Изображения, видео, голос и брендовые ассеты' },
   { id: 'context7', name: 'Context7', cat: 'Код', url: 'https://mcp.context7.com/mcp', auth: 'key-optional', authLabel: 'Без ключа, ключ повышает лимиты', keyLabel: 'API-ключ Context7', desc: 'Актуальная документация библиотек' },
-  { id: 'figma', name: 'Figma', cat: 'Медиа и 3D', url: 'https://mcp.figma.com/mcp', auth: 'oauth', authLabel: 'OAuth', desc: 'Макеты Figma в код и обратно' },
+  { id: 'figma', name: 'Figma', cat: 'Медиа и 3D', url: 'https://mcp.figma.com/mcp', auth: 'oauth', authLabel: 'OAuth', blocked: 'Figma пускает только приложения из своего списка, Liry Code в нём нет.', desc: 'Макеты Figma в код и обратно' },
   { id: 'notion', name: 'Notion', cat: 'Продуктивность', url: 'https://mcp.notion.com/mcp', auth: 'oauth', authLabel: 'OAuth', desc: 'Страницы, базы данных и поиск в Notion' },
   { id: 'linear', name: 'Linear', cat: 'Продуктивность', url: 'https://mcp.linear.app/mcp', auth: 'oauth-or-key', authLabel: 'OAuth или API-ключ', keyLabel: 'API-ключ Linear', desc: 'Задачи, проекты и циклы Linear' },
   { id: 'atlassian', name: 'Atlassian', cat: 'Продуктивность', url: 'https://mcp.atlassian.com/v2/mcp', auth: 'oauth', authLabel: 'OAuth', desc: 'Jira и Confluence вашей организации' },
-  { id: 'slack', name: 'Slack', cat: 'Продуктивность', url: 'https://mcp.slack.com/mcp', auth: 'oauth', authLabel: 'OAuth', desc: 'Каналы, треды и сообщения Slack' },
+  { id: 'slack', name: 'Slack', cat: 'Продуктивность', url: 'https://mcp.slack.com/mcp', auth: 'key', authLabel: 'Токен своего приложения Slack', keyLabel: 'User token (xoxp-…)', keyUrl: 'https://api.slack.com/apps', desc: 'Каналы, треды и сообщения Slack' },
   { id: 'supabase', name: 'Supabase', cat: 'Данные', url: 'https://mcp.supabase.com/mcp', auth: 'oauth-or-key', authLabel: 'OAuth или PAT', keyLabel: 'Personal access token', desc: 'Postgres, таблицы, миграции и логи' },
   { id: 'stripe', name: 'Stripe', cat: 'Данные', url: 'https://mcp.stripe.com', auth: 'oauth-or-key', authLabel: 'OAuth или agent API key', keyLabel: 'Agent API key', desc: 'Платежи, клиенты и подписки Stripe' },
   { id: 'huggingface', name: 'Hugging Face', cat: 'Данные', url: 'https://huggingface.co/mcp', auth: 'key-optional', authLabel: 'OAuth или токен', keyLabel: 'Токен Hugging Face', desc: 'Модели, датасеты, Spaces и статьи' },
@@ -372,6 +372,44 @@ function mcpConfigFor(def, opts) {
   if (Object.keys(headers).length) { o.headers = headers; o.oauth = false; }
   return o;
 }
+const DCR_ERR = /dynamic client registration|client.?registration|needs_client_registration|client[_ ]id/i;
+// понятная причина вместо ответа сервера по-английски
+function mcpWhy(err) {
+  const s = String(err || '');
+  if (DCR_ERR.test(s)) return 'сервис не пускает новые приложения по входу в аккаунт';
+  if (/401|403|unauthorized|forbidden|invalid.{0,12}token/i.test(s)) return 'токен не подошёл';
+  return s.slice(0, 140);
+}
+const hasSavedKey = def => { const e = cfgEntryFor(def), c = e && cfg.read().obj; const x = c && c.mcp && c.mcp[e.name]; return !!(x && x.headers && Object.keys(x.headers).length); };
+// Нужен ли токен: сервис так устроен или только что отказал во входе по аккаунту.
+const needsKey = (def, st) => !!def.keyLabel && ((def.auth === 'key' && !hasSavedKey(def)) ||
+  (!!st && (st.state === 'needs_client_registration' || DCR_ERR.test(String(st.error || '')) || (st.state === 'failed' && def.auth === 'key'))));
+// Окно с одним полем: вставил токен и подключил.
+function askKey(def, done) {
+  const inp = h('input', { class: 'mono', type: 'password', placeholder: def.keyLabel, autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off' });
+  const err = h('div', { class: 'conn-error hide' });
+  const go = h('button', { class: 'btn pri wide' }, 'Подключить');
+  const body = h('div', { class: 'conn-detail' },
+    h('div', { class: 'conn-detail-head' }, logoTile(def, 'lg'), h('div', null, h('b', null, def.name), h('span', null, 'Подключается по токену'))),
+    def.keyUrl ? h('button', { class: 'btn wide', onclick: () => O.native.open(def.keyUrl) }, O.icon('key'), 'Где взять токен') : null,
+    h('div', { class: 'field' }, inp, h('div', { class: 'mut s', style: { marginTop: '4px' } }, 'Токен сохранится только в opencode.json на телефоне.')),
+    err, h('div', { class: 'conn-detail-actions' }, go));
+  const sheet = O.sheet(def.name, body, {});
+  go.onclick = async () => {
+    const key = inp.value.trim();
+    if (!key || busy.has(def.id)) return;
+    busy.add(def.id); go.disabled = true; go.textContent = 'Подключаем…'; err.classList.add('hide');
+    let r;
+    try { r = await connectDef(def, { apiKey: key }); } catch (e) { r = { state: 'failed', error: e.message }; }
+    busy.delete(def.id); go.disabled = false; go.textContent = 'Подключить';
+    if (r.state === 'failed' || r.state === 'needs_auth' || r.state === 'needs_client_registration') {
+      err.textContent = 'Не удалось подключить: ' + (mcpWhy(r.error) || 'сервис отклонил токен');
+      err.classList.remove('hide');
+    } else { O.toast(def.name + ' подключён', 1600); sheet.close(); }
+    if (done) done();
+  };
+  setTimeout(() => inp.focus(), 200);
+}
 // Write config + ask the server to connect. Returns the resulting status object.
 async function connectDef(def, opts) {
   opts = opts || {};
@@ -485,7 +523,7 @@ function proposalCard(proposal, cacheKey) {
         el.append(h('div', { class: 'conn-error' },
           st.state === 'needs_client_registration'
             ? 'Сервис не регистрирует клиента сам: нужен client ID в разделе «Серверы MCP».'
-            : 'Не удалось подключить' + (errText || st.error ? ': ' + String(errText || st.error).slice(0, 140) : '') + '.'));
+            : 'Не удалось подключить' + (errText || st.error ? ': ' + (errText || mcpWhy(st.error)) : '') + '.'));
       }
       actions.append(
         h('button', { class: 'conn-btn ghost', onclick: dismiss }, 'Не сейчас'),
@@ -501,6 +539,8 @@ function proposalCard(proposal, cacheKey) {
   };
   const connect = async () => {
     if (busy.has(def.id)) return;
+    if (def.blocked) { O.toast(def.blocked, 4000); return; }
+    if (needsKey(def, statusOf(def))) { askKey(def, () => { localState = null; refreshStatus().then(draw); }); return; }
     busy.add(def.id); localState = 'connecting'; errText = ''; draw();
     try {
       // A proposed custom connector becomes a saved custom connector on connect.
@@ -511,8 +551,9 @@ function proposalCard(proposal, cacheKey) {
       busy.delete(def.id);
       if (s.state === 'needs_auth') { localState = 'needs_auth'; draw(); login(); return; }
       localState = s.state === 'failed' ? 'error' : null;
-      if (s.error) errText = s.error;
+      if (s.error) errText = mcpWhy(s.error);
       draw();
+      if (needsKey(def, s)) askKey(def, () => { localState = null; errText = ''; refreshStatus().then(draw); });
     } catch (e) {
       busy.delete(def.id); localState = 'error'; errText = e.message || ''; draw();
     }
@@ -597,6 +638,7 @@ function connectorRow(def, redraw) {
     row.textContent = '';
     const right = st.state === 'connected'
       ? h('span', { class: 'conn-pill ok' }, O.icon('check'), 'Подключён')
+      : def.blocked ? h('span', { class: 'conn-pill' }, 'Недоступно')
       : st.state === 'needs_auth'
         ? h('button', { class: 'conn-row-btn', onclick: ev => { ev.stopPropagation(); O.mcpLogin && O.mcpLogin(def.id, redraw); } }, 'Войти')
         : h('button', { class: 'conn-row-btn', onclick: ev => { ev.stopPropagation(); quickConnect(def, draw, redraw); } },
@@ -617,12 +659,15 @@ function connectorRow(def, redraw) {
 }
 async function quickConnect(def, draw, redraw) {
   if (busy.has(def.id)) return;
+  if (def.blocked) { O.toast(def.blocked, 4000); return; }
+  if (needsKey(def, statusOf(def))) { askKey(def, redraw || draw); return; }
   busy.add(def.id); draw();
   try {
     const s = await connectDef(def);
     busy.delete(def.id);
     if (s.state === 'needs_auth' && O.mcpLogin) O.mcpLogin(def.id, redraw);
-    else if (s.state === 'failed') O.toast('Не удалось подключить ' + def.name + (s.error ? ': ' + String(s.error).slice(0, 120) : ''), 3500);
+    else if (needsKey(def, s)) askKey(def, redraw || draw);
+    else if (s.state === 'failed') O.toast('Не удалось подключить ' + def.name + (s.error ? ': ' + mcpWhy(s.error) : ''), 3500);
     else if (s.state === 'connected') O.toast(def.name + ' подключён', 1600);
   } catch (e) { busy.delete(def.id); O.toast('Не удалось подключить: ' + e.message, 3500); }
   if (redraw) redraw(); else draw();
@@ -646,12 +691,15 @@ function openDetail(def, redraw) {
     const lab = ST_LABEL[st.state];
     metaRow('Статус', st.state === 'not_connected' ? 'Не подключён' : (lab ? lab[0] : st.state));
     body.append(meta);
-    if (st.state === 'failed' && st.error) body.append(h('div', { class: 'conn-error' }, String(st.error).slice(0, 220)));
+    if (def.blocked) body.append(h('div', { class: 'conn-error' }, def.blocked));
+    else if (st.state === 'failed' && st.error) body.append(h('div', { class: 'conn-error' }, mcpWhy(st.error)));
 
     let keyInp = null;
     if (def.keyLabel && st.state !== 'connected') {
-      keyInp = h('input', { class: 'mono', type: 'password', placeholder: def.keyLabel + ' (необязательно)', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off' });
-      body.append(h('div', { class: 'field' }, h('label', null, 'Или подключите по ключу вместо OAuth'), keyInp,
+      const must = def.auth === 'key';
+      keyInp = h('input', { class: 'mono', type: 'password', placeholder: def.keyLabel + (must ? '' : ' (необязательно)'), autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off' });
+      if (must && def.keyUrl) body.append(h('button', { class: 'btn wide', onclick: () => O.native.open(def.keyUrl) }, O.icon('key'), 'Где взять токен'));
+      body.append(h('div', { class: 'field' }, h('label', null, must ? 'Токен' : 'Или подключите по ключу вместо OAuth'), keyInp,
         h('div', { class: 'mut s', style: { marginTop: '4px' } }, 'Ключ сохранится только в opencode.json на телефоне.')));
     }
     const actions = h('div', { class: 'conn-detail-actions' });
@@ -660,10 +708,11 @@ function openDetail(def, redraw) {
       else actions.append(h('button', { class: 'btn pri wide', onclick: () => quickConnect(def, draw, () => { draw(); redraw && redraw(); }) }, 'Включить'));
     } else if (st.state === 'needs_auth') {
       actions.append(h('button', { class: 'btn pri wide', onclick: () => O.mcpLogin && O.mcpLogin(def.id, () => { draw(); redraw && redraw(); }) }, 'Войти и подключить'));
-    } else {
+    } else if (!def.blocked) {
       actions.append(h('button', { class: 'btn pri wide', onclick: async () => {
         const key = keyInp && keyInp.value.trim();
         if (busy.has(def.id)) return;
+        if (def.auth === 'key' && !key && !hasSavedKey(def)) { O.toast('Вставьте токен в поле выше', 2500); keyInp && keyInp.focus(); return; }
         busy.add(def.id);
         try {
           const r = await connectDef(def, key ? { apiKey: key } : {});

@@ -664,6 +664,13 @@ void main(){
     // Empty answer (tools only, no text): say so instead of silently
     // reopening the mic as if nothing happened.
     if (!r.sent && !r.ttsFailed && !r.emptySpoken) {
+      // Текст ответа может прийти чуть позже сигнала «свободна»: «Готово.» раньше самого ответа
+      // звучало как его хвост. Ждём и проверяем ещё раз.
+      if (Date.now() - r.doneAt < 1600) {
+        clearTimeout(st.finishTimer);
+        st.finishTimer = setTimeout(() => { st.finishTimer = null; if (st.reply === r && !st.dead) { pump(true); settle() } }, 1650 - (Date.now() - r.doneAt));
+        return;
+      }
       r.emptySpoken = true;
       say(r, O.tr('Done.', 'Готово.'));
       if (r.queue.length || r.sent > r.started) return;
@@ -722,7 +729,8 @@ void main(){
     bus.on('status', sid => {
       if (!evSession(sid) || !st.reply) return;
       const s = S.status[sid];
-      if (s && s.type !== 'idle') { st.reply.sawBusy = true; return }
+      // снова занята, а ещё ничего не озвучено: ответ не закончен, ждём дальше
+      if (s && s.type !== 'idle') { st.reply.sawBusy = true; if (st.reply.done && !st.reply.sent) st.reply.done = false; return }
       if (st.reply.sawBusy) finishReply();
     }),
     bus.on('idle', sid => { if (evSession(sid) && st.reply) finishReply() }),

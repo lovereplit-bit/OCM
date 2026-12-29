@@ -51,7 +51,8 @@ function measure(){
       const px=(Math.max(r.left,0)+Math.min(r.left+r.width,W))/2,py=r.top+6;
       if(py>=0&&py<visH){const hit=document.elementFromPoint(px,py);
         const cover=hit&&hit.closest&&hit.closest('#composer .cbox,.sheet,.lc-sheet,#pop');
-        if(cover&&cover!==e&&!cover.contains(e))return}
+        // уже закрывающуюся шторку помехой не считаем: снег возвращается сразу, а не когда она исчезнет
+        if(cover&&cover!==e&&!cover.contains(e)&&!cover.closest('.lc-drop-root.out,.sh-root:not(.on)'))return}
       let rad=radCache.get(e);
       if(rad==null){rad=parseFloat(getComputedStyle(e).borderTopLeftRadius)||8;radCache.set(e,rad)}
       rad=Math.min(rad,r.width/2,r.height/2);

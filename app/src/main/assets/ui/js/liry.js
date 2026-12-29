@@ -118,11 +118,18 @@ function deriveStatus(statusMap, sid, opts) {
   return { busy: busy, retry: retry, busyHere: busyHere };
 }
 
+// Какой живой клип играть вместо неподвижной картинки состояния.
+var LIVE = {
+  thinking: 'liry/03-erased-question.mp4', code: 'working', terminal: 'working', plug: 'working',
+  files: 'liry/08-idle-book.mp4', search: 'liry/06-idle-phone.mp4', helpers: 'liry/05-bored-waiting.mp4',
+  listening: 'idle', speaking: 'idle'
+};
 // input: {voice, error, retry, busy, busyHere, activity, done}
 // -> {state, label, labelEn, icon, media:{kind:'video'|'art', name}}
 function pickState(input) {
   var inp = input || {};
   function out(state, label, labelEn, icon, kind, name) {
+    if (kind === 'art') { kind = 'video'; name = LIVE[name] || 'working'; }
     return { state: state, label: label, labelEn: labelEn, icon: icon, media: { kind: kind, name: name } };
   }
   if (inp.voice) {

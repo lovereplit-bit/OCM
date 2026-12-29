@@ -165,17 +165,17 @@ ok('liry classifyTool: search/code/terminal/files/connector/helpers', () => {
 ok('liry pickState: voice > error > activity > thinking > done > idle', () => {
   assert.strictEqual(L.pickState({ voice: 'speaking', busy: true }).state, 'speaking');
   assert.strictEqual(L.pickState({ voice: 'listening' }).label, 'Слушаю');
-  assert.deepStrictEqual(L.pickState({ voice: 'listening' }).media, { kind: 'art', name: 'listening' });
-  assert.deepStrictEqual(L.pickState({ voice: 'speaking' }).media, { kind: 'art', name: 'speaking' });
+  assert.deepStrictEqual(L.pickState({ voice: 'listening' }).media, { kind: 'video', name: 'idle' });
+  assert.deepStrictEqual(L.pickState({ voice: 'speaking' }).media, { kind: 'video', name: 'idle' });
   assert.strictEqual(L.pickState({ error: true, busy: true }).state, 'error');
   const search = L.pickState({ busy: true, busyHere: true, activity: L.classifyTool('websearch') });
   assert.strictEqual(search.state, 'search');
-  assert.deepStrictEqual(search.media, { kind: 'art', name: 'search' });
+  assert.deepStrictEqual(search.media, { kind: 'video', name: 'liry/06-idle-phone.mp4' });
   assert.strictEqual(L.pickState({ busy: true, busyHere: true }).state, 'thinking');
   // thinking has its own still (voice + header before the first tool);
   // working video stays for tool-less activity elsewhere / retry
-  assert.deepStrictEqual(L.pickState({ voice: 'thinking' }).media, { kind: 'art', name: 'thinking' });
-  assert.deepStrictEqual(L.pickState({ busy: true, busyHere: true }).media, { kind: 'art', name: 'thinking' });
+  assert.deepStrictEqual(L.pickState({ voice: 'thinking' }).media, { kind: 'video', name: 'liry/03-erased-question.mp4' });
+  assert.deepStrictEqual(L.pickState({ busy: true, busyHere: true }).media, { kind: 'video', name: 'liry/03-erased-question.mp4' });
   assert.strictEqual(L.pickState({ busy: true, busyHere: false }).state, 'working');
   assert.deepStrictEqual(L.pickState({ busy: true, busyHere: false }).media, { kind: 'video', name: 'working' });
   assert.strictEqual(L.pickState({ done: true }).media.name, 'done');

@@ -757,3 +757,8 @@ html:root[data-theme="light"]{--lc-g:rgba(255,255,255,var(--frost,.9));--lc-pane
 html:root[data-theme="opencode"]{--lc-g:rgba(46,46,56,var(--frost,.9));--lc-panel:rgba(26,26,32,.97);--lc-cd:rgba(0,0,0,.45)}
 /* маски затухания делали края панелей прозрачными и тормозили прокрутку */
 html:root :is(#msgs,#pane-files .files-list,#agentlog,.sheet .sh-b){-webkit-mask-image:none !important;mask-image:none !important}
+
+html:root[data-theme] .chat-msgs-wrap > .status-line.float{position:absolute;left:12px;bottom:8px;padding:0 !important;margin:0;z-index:2}
+html:root[data-theme] .chat-msgs-wrap > .status-line.float.hide{display:none}
+html:root[data-theme] .chat-msgs-wrap > .status-line.float .typing{background:var(--fx-bubble) !important;border-radius:999px !important;padding:8px 14px !important}
+html:root[data-theme] .chat-msgs-wrap.typing-on > #msgs{padding-bottom:62px !important}

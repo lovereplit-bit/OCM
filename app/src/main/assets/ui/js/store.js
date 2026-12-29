@@ -149,10 +149,14 @@ const saveMsgs=sid=>{clearTimeout(saveT.get(sid));saveT.set(sid,setTimeout(()=>{
 
 // ---- server events ----
 let liveSyncTimer=null;
+const syncing=new Set();
 O.syncSessionMessages=async(sid)=>{
-  if(!sid||sid!==S.sid)return;
+  // один запрос за раз: на длинной истории опросы раз в 3 секунды накладывались друг на друга
+  if(!sid||sid!==S.sid||syncing.has(sid))return;
+  syncing.add(sid);
   try{
-    const arr=await api('GET','/session/'+sid+'/message',null,{timeout:15000});
+    // идущий ответ всегда в конце, всю историю ради него качать незачем
+    const arr=await api('GET','/session/'+sid+'/message?limit=40',null,{timeout:15000});
     if(!Array.isArray(arr))return;
     // Incremental update: touch only messages whose content really changed.
     // (A full 'open' re-render every poll rebuilt the whole chat and replayed
@@ -169,6 +173,7 @@ O.syncSessionMessages=async(sid)=>{
     changed.forEach(mm=>bus.emit('msg',sid,mm));
     saveMsgs(sid);
   }catch(e){}
+  finally{syncing.delete(sid)}
 };
 // Сервер перечисляет только занятые сессии: всё, чего в ответе нет, уже свободно.
 // Без этого пропущенное событие оставляло чат «повторяющим» или «работающим» навсегда.
@@ -488,7 +493,9 @@ O.openSession=async(sid,fresh)=>{
   if(S.sid!==sid)return;                       // пока читали кэш, открыли другой чат
   bus.emit('open',sid);
   if(fresh)return;
-  try{const arr=await api('GET','/session/'+sid+'/message',null,{timeout:120000});
+  try{const all='/session/'+sid+'/message';
+    // совсем огромный чат страница не разберёт: тогда показываем последние сообщения
+    const arr=await api('GET',all,null,{timeout:120000}).catch(e=>{if(e.status!==413)throw e;return api('GET',all+'?limit=40',null,{timeout:120000})});
     s.list=[];s.idx=new Map();for(const m of arr){const x={info:m.info,parts:m.parts};s.list.push(x);s.idx.set(m.info.id,x)}
     if(S.sid!==sid){saveMsgs(sid);return}       // ответ пришёл уже после переключения: модель чужому чату не меняем
     if(!sesSaved){

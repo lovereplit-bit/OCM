@@ -78,11 +78,13 @@ class MainActivity : ComponentActivity() {
     private val loader by lazy {
         val resp = File(cacheDir, "resp").apply { mkdirs() }
         val preview = File(cacheDir, "preview").apply { mkdirs() }
+        val blobs = Net.blobDir(this).apply { mkdirs() }
         WebViewAssetLoader.Builder()
             .setDomain("appassets.androidplatform.net")
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .addPathHandler("/_resp/", WebViewAssetLoader.InternalStoragePathHandler(this, resp))
             .addPathHandler("/_preview/", WebViewAssetLoader.InternalStoragePathHandler(this, preview))
+            .addPathHandler("/_blob/", WebViewAssetLoader.InternalStoragePathHandler(this, blobs))
             .build()
     }
 
@@ -433,6 +435,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Net.cleanup(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setFlags(
             android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -1585,7 +1588,7 @@ class MainActivity : ComponentActivity() {
             Net.extRequest(this@MainActivity, id, method, url, headersJson, body) { n, d -> emit(n, d) }
         }
         @JavascriptInterface fun drop(id: String) { Net.drop(this@MainActivity, id) }
-        @JavascriptInterface fun sseStart() { Net.sseStart { n, d -> emit(n, d) } }
+        @JavascriptInterface fun sseStart() { Net.sseStart(this@MainActivity) { n, d -> emit(n, d) } }
         @JavascriptInterface fun sseStop() { Net.sseStop() }
         @JavascriptInterface fun wsOpen(id: String, path: String) { Net.wsOpen(id, path) { n, d -> emit(n, d) } }
         @JavascriptInterface fun wsSend(id: String, text: String) { Net.wsSend(id, text) }
@@ -1615,7 +1618,14 @@ class MainActivity : ComponentActivity() {
             JSONObject().put("ok", true).toString()
         } catch (e: Exception) { JSONObject().put("ok", false).put("err", e.message ?: "failed").toString() }
 
-        @JavascriptInterface fun readLog(): String = try { File(filesDir, "server.log").readText().takeLast(60_000) } catch (_: Exception) { "" }
+        // Только хвост: журнал растёт без ограничений и целиком в память не помещается.
+        @JavascriptInterface fun readLog(): String = try {
+            java.io.RandomAccessFile(File(filesDir, "server.log"), "r").use { f ->
+                val tail = minOf(f.length(), 60_000L).toInt()
+                f.seek(f.length() - tail)
+                String(ByteArray(tail).also { f.readFully(it) }, Charsets.UTF_8)
+            }
+        } catch (_: Exception) { "" }
 
         @JavascriptInterface fun pickFile(kind: String, dir: String) {
             runOnUiThread { pendingKind = kind; pendingDir = dir; picker.launch(arrayOf("*/*")) }
@@ -1805,6 +1815,10 @@ class MainActivity : ComponentActivity() {
             val f = resolveMediaFile(path) ?: error("Media file not found")
             val mime = imageMimeFromExt(f.extension) ?: "image/png"
             return f.readBytes() to mime
+        }
+        if (trimmed.startsWith("https://appassets.androidplatform.net/_blob/", ignoreCase = true)) {
+            val f = File(Net.blobDir(this), trimmed.substringAfterLast('/'))
+            return f.readBytes() to (imageMimeFromExt(f.extension) ?: "image/png")
         }
         if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
             val req = okhttp3.Request.Builder().url(trimmed).build()

@@ -383,7 +383,7 @@ object Tts {
                 if (j.gen != gen) { finish(j.counter); continue }
                 // Keep the whole answer on one engine while the system voice still
                 // has queued sentences: switching mid-queue would overlap/reorder.
-                if (synchronized(sysLock) { sysJobs.isNotEmpty() }) { fallbackSpeak(j); continue }
+                if (selected == "system" || synchronized(sysLock) { sysJobs.isNotEmpty() }) { fallbackSpeak(j); continue }
 
                 // 1) Светлана (Edge). On any failure the sentence has not played yet,
                 //    so it falls through to Piper/system below with no repeat.
@@ -963,7 +963,8 @@ object Tts {
         // Скачивание повторится при следующем открытии голосового режима.
         // Пользователь ждёт женский голос: пока Ирина недоступна, говорит Светлана, а не
         // системный движок (на многих телефонах он мужской).
-        if (selected != "system") {
+        // While the system voice has queued sentences this one must follow them on the same engine.
+        if (selected != "system" && synchronized(sysLock) { sysJobs.isEmpty() }) {
             try {
                 val pcm = decodeMp3(EdgeTts.synthesize(job.text, job.speed))
                 if (job.gen != gen) { finish(job.counter); return }
@@ -1112,16 +1113,9 @@ object Tts {
         cnt.incrementAndGet()
         val job = Job(gen, id, t, speed.toFloat().coerceIn(0.6f, 1.8f), cnt)
         startThreads()
-        // Stay on the system voice while it still has queued sentences: switching
-        // engines mid-queue would overlap/reorder the speech. Otherwise the
-        // pipeline decides per sentence: Edge -> Piper -> system.
-        val systemBusy = synchronized(sysLock) { sysJobs.isNotEmpty() }
-        if (selected == "system" || systemBusy) {
-            Log.w(TAG, "speak: id=$id -> system voice (system queue busy)")
-            fallbackSpeak(job)
-        } else {
-            genQ.put(job)
-        }
+        // Every sentence goes through one queue, in order. Handing a later sentence straight to
+        // another engine let the end of the answer overtake the sentences still waiting here.
+        genQ.put(job)
         return id
     }
 

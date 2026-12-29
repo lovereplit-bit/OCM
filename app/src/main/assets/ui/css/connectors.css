@@ -160,7 +160,7 @@
 /* ---- detail + form ---- */
 .conn-detail-head { display: flex; align-items: center; gap: 16px; padding: 6px 2px 16px; }
 .conn-detail-head b { display: block; font-size: 21px; font-weight: 700; letter-spacing: -.3px; color: var(--fg); }
-.conn-detail-head span { display: block; margin-top: 3px; font-size: 14px; line-height: 1.4; color: var(--mut); }
+.conn-detail-head div > span { display: block; margin-top: 3px; font-size: 14px; line-height: 1.4; color: var(--mut); }
 .conn-meta { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 .conn-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
 .conn-meta-row:last-child { border-bottom: 0; }
