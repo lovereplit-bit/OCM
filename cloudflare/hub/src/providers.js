@@ -1,7 +1,6 @@
 // Каталог поддерживаемых провайдеров. Все они понимают OpenAI-совместимый /chat/completions.
 // Список моделей по умолчанию лишь подсказка: актуальный берётся кнопкой «Найти модели».
 export const PROVIDERS = {
-  groq:       { name: 'Groq',               base: 'https://api.groq.com/openai/v1',                          models: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'allam-2-7b'] },
   gemini:     { name: 'Google Gemini',      base: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'], resetUtcHour: 8 },
   nvidia:     { name: 'NVIDIA NIM',         base: 'https://integrate.api.nvidia.com/v1',                     models: ['meta/llama-3.3-70b-instruct', 'qwen/qwen2.5-coder-32b-instruct'] },
   openrouter: { name: 'OpenRouter',         base: 'https://openrouter.ai/api/v1',                            models: [], freeOnly: true },

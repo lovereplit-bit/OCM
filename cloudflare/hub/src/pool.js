@@ -11,10 +11,15 @@ export function hash(s) {            // FNV-1a, достаточно для ид
 }
 export const groupOf = (provider, base) => provider === 'custom' ? 'custom:' + hash(base || '').slice(0, 4) : provider;
 export const mask = s => s.length <= 8 ? '••••' : s.slice(0, 3) + '…' + s.slice(-4);
+/** Провайдеры, навсегда убранные владельцем: ключи и модели не добавляются и вычищаются из пула,
+ *  даже если секрет с ключами вернётся. В каталоге providers.js их тоже нет. */
+export const DENIED_PROVIDERS = new Set(['groq']);
+const deniedBase = base => { try { return new URL(cleanBase(base)).hostname === 'api.groq.com'; } catch { return false; } };
 
 /* ---------- ключи ---------- */
 export function addKeys(state, provider, secrets, { base: rawBase = '', label = '' } = {}, now = Date.now()) {
   const base = provider === 'custom' ? cleanBase(rawBase) : '';
+  if (DENIED_PROVIDERS.has(provider) || deniedBase(base)) return { added: 0, dup: 0 };   // провайдер навсегда убран владельцем
   let added = 0, dup = 0;
   for (const raw of secrets) {
     const secret = String(raw).trim();
@@ -184,7 +189,7 @@ export function applyResult(state, keyId, cls, now, model = '') {
 }
 
 /* ---------- ключи из секретов GitHub / Cloudflare ---------- */
-export const ENV_KEYS = { GROQ_KEYS: 'groq', GEMINI_KEYS: 'gemini', NVIDIA_KEYS: 'nvidia', OPENROUTER_KEYS: 'openrouter',
+export const ENV_KEYS = { GEMINI_KEYS: 'gemini', NVIDIA_KEYS: 'nvidia', OPENROUTER_KEYS: 'openrouter',
   CLOUDFLARE_AI_KEYS: 'cloudflare', MISTRAL_KEYS: 'mistral', COHERE_KEYS: 'cohere', SAMBANOVA_KEYS: 'sambanova', CEREBRAS_KEYS: 'cerebras' };
 /** Ключи по одному в строке (или через запятую). Свой API: строка «https://…/v1 КЛЮЧ модель1,модель2». */
 export function parseEnvKeys(env) {
@@ -194,19 +199,22 @@ export function parseEnvKeys(env) {
   for (const line of [env?.CUSTOM_APIS, env?.CUSTOM_APIS_2, env?.CUSTOM_APIS_3].map(v => String(v || '')).join('\n').split(/\n+/)) {
     const [url, secret, models] = line.trim().split(/\s+/);
     const base = url ? cleanBase(url) : '';
-    if (base && secret) out.push({ provider: 'custom', base, secret, models: (models || '').split(',').filter(Boolean) });
+    if (base && secret && !deniedBase(base)) out.push({ provider: 'custom', base, secret, models: (models || '').split(',').filter(Boolean) });
   }
   return out;
 }
 /** Навсегда убраны владельцем: эти три имени у любого custom-провайдера (в пуле они лежат под адресом reformboss). */
 const DENIED_MODELS = new Set(['iishko-code', 'iishko-fast', 'iishko-pro']);
 export const deniedModel = (provider, base, model) =>
-  provider === 'custom' && DENIED_MODELS.has(model);
-/** Вычищает уже сохранённые записи денайлиста; true, если что-то удалилось. */
+  DENIED_PROVIDERS.has(provider) || deniedBase(base) || (provider === 'custom' && DENIED_MODELS.has(model));
+/** Вычищает уже сохранённые записи денайлиста: модели и ключи убранных провайдеров; true, если что-то удалилось. */
 export function purgeDenied(state) {
   let changed = false;
   for (const m of Object.values(state.models || {}))
     if (deniedModel(m.provider, m.base, m.model)) { delete state.models[m.id]; changed = true; }
+  for (const k of Object.values(state.keys || {}))
+    if (DENIED_PROVIDERS.has(k.provider) || deniedBase(k.base)) { delete state.keys[k.id]; changed = true; }
+  for (const g of DENIED_PROVIDERS) if (state.envModels?.[g]) { delete state.envModels[g]; changed = true; }
   return changed;
 }
 function putModel(state, provider, base, model, kind) {
