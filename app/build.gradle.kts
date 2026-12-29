@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersionName = (findProperty("appVersionName") as String?) ?: "2.5.1"
+val appVersionName = (findProperty("appVersionName") as String?) ?: "2.5.2"
 val appVersionCode = ((findProperty("appVersionCode") as String?) ?: "240").toInt()
 val ksPass = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }
 
@@ -28,6 +28,9 @@ android {
             storePassword = ksPass
             keyAlias = "opencodemob"
             keyPassword = ksPass
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
     buildTypes {

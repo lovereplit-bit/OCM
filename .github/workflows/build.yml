@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  VERSION_NAME: "2.5.1"
+  VERSION_NAME: "2.5.2"
   SHERPA_VERSION: "1.12.14"
   RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
