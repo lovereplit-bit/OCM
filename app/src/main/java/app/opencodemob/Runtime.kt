@@ -30,7 +30,6 @@ object Prefs {
     fun putFlag(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
 }
 
-/** Shared between the service (writer) and the activity (reader). */
 object ServerState {
     @Volatile var port = 0
     @Volatile var password = ""
@@ -41,10 +40,8 @@ object ServerState {
 object Runtime {
     fun rootfs(c: Context) = File(c.filesDir, "rootfs")
 
-    /** Every Google account gets its own HOME: sessions, auth.json, config. Nothing is shared. */
     fun home(c: Context, uid: String): File = File(c.filesDir, "users/$uid/home").apply { mkdirs() }
 
-    /** Maps a path as the agent sees it (inside proot) to the real file on the phone. */
     fun hostPath(c: Context, uid: String, guest: String): File {
         val g = File("/", guest).normalize().path
         return when {
@@ -74,7 +71,6 @@ object Runtime {
                 "create" -> { f.parentFile?.mkdirs(); check(f.createNewFile() || f.exists()) { "Cannot create file" } }
                 "rename" -> {
                     val dst = if (arg.startsWith("/")) hostPath(c, uid, arg) else File(f.parentFile, arg)
-                    // rename() молча затирает существующий файл — не даём
                     check(!dst.exists() || dst.canonicalPath.equals(f.canonicalPath, ignoreCase = true)) { "Такое имя уже занято" }
                     check(f.renameTo(dst)) { "Cannot rename" }
                 }
@@ -93,7 +89,6 @@ object Runtime {
     private fun assetId(c: Context): String =
         c.assets.open("rootfs.id").bufferedReader().use { it.readText().trim() }
 
-    /** Human-readable error for install failures (disk full, permissions, tar entry). */
     private fun friendly(e: Exception, prefix: String): String {
         val m = e.message ?: e.toString()
         return when {
@@ -105,14 +100,11 @@ object Runtime {
         }
     }
 
-    /** Deletes rootfs.broken-* dirs left aside by previous installs (best effort, background). */
     fun cleanupBroken(c: Context) {
         c.filesDir.listFiles()?.filter { f -> f.name.startsWith("rootfs.broken") }?.forEach {
             kotlin.concurrent.thread(isDaemon = true) { try { rmrf(it) } catch (_: Exception) {} }
         }
     }
-
-    // ---------- install (xz -> rootfs), progress 0..100 ----------
 
     private class Counting(inp: InputStream) : FilterInputStream(inp) {
         var n = 0L
@@ -141,12 +133,10 @@ object Runtime {
         try {
             File(tmp, "etc/resolv.conf").apply { quietDelete(this); writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n") }
             File(tmp, "etc/hosts").apply { quietDelete(this); writeText("127.0.0.1 localhost\n::1 localhost\n") }
-            File(tmp, "tmp").apply { mkdirs(); Os.chmod(path, 0x3FF) } // 1777
+            File(tmp, "tmp").apply { mkdirs(); Os.chmod(path, 0x3FF) }
             File(tmp, "root").mkdirs()
             File(tmp, ".stamp").writeText(id)
         } catch (ex: Exception) { throw IOException(friendly(ex, "Не удалось подготовить окружение")) }
-        // Replace the old rootfs. Its leftover files (from any previous version) can be
-        // undeletable (read-only/locked), so: best-effort delete -> rename aside -> swap in.
         val old = rootfs(c)
         try { rmrf(old) } catch (_: Exception) {}
         if (old.exists()) {
@@ -176,7 +166,7 @@ object Runtime {
                 FileOutputStream(f).use { tar.copyTo(it) }
                 Os.chmod(f.path, (e.mode and 0x1FF) or 0x180)
             }
-            else -> Unit // devices/fifos are provided by proot binds
+            else -> Unit
         }
     }
 
@@ -187,7 +177,7 @@ object Runtime {
         if (!Files.exists(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return
         Files.walkFileTree(p, object : SimpleFileVisitor<Path>() {
             private fun writable(x: Path) {
-                if (Files.isSymbolicLink(x)) return // deleting a symlink needs no perms on the target
+                if (Files.isSymbolicLink(x)) return
                 try {
                     Files.setPosixFilePermissions(x, java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxrwx"))
                 } catch (_: Exception) {}
@@ -199,7 +189,7 @@ object Runtime {
                 try {
                     try { Files.delete(file) }
                     catch (_: Exception) { writable(file); Files.delete(file) }
-                } catch (_: Exception) { /* keep going; install() renames the dir aside */ }
+                } catch (_: Exception) {   }
                 return FileVisitResult.CONTINUE
             }
             override fun visitFileFailed(file: Path, e: IOException): FileVisitResult {
@@ -213,9 +203,6 @@ object Runtime {
         })
     }
 
-    // ---------- per-install port + password (never shared between users or phones) ----------
-
-    /** Random port chosen once per install and kept, so the WebView origin (localStorage, IndexedDB) stays stable. */
     fun stablePort(c: Context): Int {
         val saved = Prefs.get(c, "port").toIntOrNull()
         if (saved != null) {
@@ -237,9 +224,6 @@ object Runtime {
 
     fun basic(pw: String) = "Basic " + Base64.encodeToString("opencode:$pw".toByteArray(), Base64.NO_WRAP)
 
-    // ---------- launch: proot -> opencode serve (1.x) ----------
-
-    /** Common proot invocation (same binds as the server) for a one-shot command like `opencode console login`. */
     private fun prootBase(c: Context, uid: String): MutableList<String> {
         val lib = c.applicationInfo.nativeLibraryDir
         val home = home(c, uid)
@@ -260,7 +244,6 @@ object Runtime {
         return a
     }
 
-    /** Checks if the device currently has an active internet-capable network. */
     fun isOnline(c: Context): Boolean {
         return try {
             val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return false
@@ -272,7 +255,6 @@ object Runtime {
         }
     }
 
-    /** Disposes the running OpenCode server instance so updated opencode.json models load immediately. */
     fun disposeRunningInstance() {
         if (!ServerState.ready || ServerState.port <= 0) return
         kotlin.concurrent.thread(isDaemon = true) {
@@ -288,7 +270,6 @@ object Runtime {
                 con.responseCode
                 con.disconnect()
 
-                // Warm up provider registry right away so SessionPrompt.getModel sees new models
                 val warm = URL("http://127.0.0.1:${ServerState.port}/config/providers").openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection
                 warm.connectTimeout = 2500
                 warm.readTimeout = 5000
@@ -299,7 +280,6 @@ object Runtime {
         }
     }
 
-    /** Runs a short-lived command inside the proot env with merged piped output (for `opencode console login/logout`). */
     fun prootCmd(c: Context, uid: String, cmd: List<String>): Process {
         val lib = c.applicationInfo.nativeLibraryDir
         val ptmp = File(c.filesDir, "proot-tmp").apply { mkdirs() }
@@ -318,7 +298,6 @@ object Runtime {
         return pb.start()
     }
 
-    /** Strip JSONC comments and trailing commas outside string literals so URLs like https:// are preserved. */
     internal fun cleanJson(raw: String): String {
         val noComments = StringBuilder(raw.length)
         var i = 0
@@ -403,7 +382,6 @@ object Runtime {
         return out.toString().trim()
     }
 
-    /** Запасной запуск: убирает наши агенты из настроек, если ядро с ними не поднялось. */
     fun removeLiryAgents(c: Context, uid: String) {
         try {
             val file = File(home(c, uid), ".config/opencode/opencode.json")
@@ -421,7 +399,6 @@ object Runtime {
         } catch (_: Exception) {}
     }
 
-    /** Промпт Лири вместо стандартного промпта ядра. Свой промпт пользователя не заменяется. */
     fun applyLiryAgents(c: Context, uid: String) {
         try {
             val file = File(home(c, uid), ".config/opencode/opencode.json")
@@ -438,15 +415,12 @@ object Runtime {
             }
             setPrompt("build", main)
             setPrompt("plan", main)
-            // Лёгкий агент для моделей на телефоне: короткий промпт и только основные инструменты.
             val tools = org.json.JSONObject().put("*", false)
             listOf("read", "write", "edit", "bash", "glob", "grep").forEach { tools.put(it, true) }
             setPrompt("liry-local", asset("liry-local-prompt.txt")).put("mode", "primary")
                 .put("description", "Для моделей на телефоне").put("tools", tools)
-            // Голосовой режим: самый короткий промпт, чтобы ответ начинался быстро.
             setPrompt("liry-voice", asset("liry-voice-prompt.txt")).put("mode", "primary")
                 .put("description", "Голосовой режим").put("tools", tools)
-            // Студия: ведущий агент и пять исполнителей для игр, карт и 3D.
             setPrompt("liry-studio", asset("studio-prompt.txt")).put("mode", "primary").put("description", "Студия: команда агентов для игр и карт")
             listOf(
                 "liry-modeler" to "Makes 3D models with headless Blender Python scripts and exports glTF. Original work only.",
@@ -471,7 +445,6 @@ object Runtime {
             val configFile = File(cfgDir, "opencode.json")
             val jsoncFile = File(cfgDir, "opencode.jsonc")
 
-            // If opencode.jsonc exists, migrate its contents to opencode.json and remove jsonc to eliminate split-brain
             if (jsoncFile.exists()) {
                 if (!configFile.exists() || configFile.length() == 0L) {
                     try { jsoncFile.copyTo(configFile, overwrite = true) } catch (_: Exception) {}
@@ -527,7 +500,6 @@ object Runtime {
                 changed = true
             }
 
-            // If openrouter was overridden with empty models or broken @ai-sdk/openai, purge it so built-in provider works
             val openrouter = prov.optJSONObject("openrouter")
             if (openrouter != null) {
                 val mo = openrouter.optJSONObject("models")
@@ -538,7 +510,6 @@ object Runtime {
                 }
             }
 
-            // Upgrade custom third-party relays from @ai-sdk/openai to @ai-sdk/openai-compatible and purge legacy rotator entry
             if (prov.has("opencode-ip-rotator")) {
                 prov.remove("opencode-ip-rotator")
                 changed = true
@@ -592,14 +563,12 @@ object Runtime {
                 try { cacheModels.writeText("{}") } catch (_: Exception) {}
             }
 
-            // Ensure tmp directories exist with proper access
             File(root, "tmp").apply { mkdirs(); setReadable(true, false); setWritable(true, false); setExecutable(true, false) }
             File(home, "tmp").apply { mkdirs() }
             val homeBin = File(home, "bin").apply { mkdirs() }
             val rootBin = File(root, "usr/local/bin").apply { mkdirs() }
             val rootUsrBin = File(root, "usr/bin").apply { mkdirs() }
 
-            // Helper script: openapp (Android App Launch Skill)
             val S = "$"
             val openappContent = """
                 #!/bin/sh
@@ -614,7 +583,6 @@ object Runtime {
                 echo "Opening ${S}APP on Android..."
             """.trimIndent() + "\n"
 
-            // Helper script: openpreview (In-App Web Preview Skill)
             val openpreviewContent = """
                 #!/bin/sh
                 TARGET="${S}{1:-.}"
@@ -645,7 +613,6 @@ object Runtime {
             }
 
 
-            // Skills & Commands definitions
             val skillAppDir = File(cfg, "skills/open-android-app").apply { mkdirs() }
             val skillAppHome = File(home, "skills/open-android-app").apply { mkdirs() }
             val skillAppDot = File(dotOpencode, "skills/open-android-app").apply { mkdirs() }
@@ -760,7 +727,6 @@ object Runtime {
                 }
             }
 
-            // Slash command definitions
             val cmdDir = File(cfg, "commands").apply { mkdirs() }
             try {
                 File(cmdDir, "open.md").writeText("""
@@ -787,7 +753,6 @@ object Runtime {
 
             } catch (_: Exception) {}
 
-            // Global System Prompt (AGENTS.md)
             val promptText = """
 # Liry Code Environment & Instructions (v2.3.1)
 
@@ -934,7 +899,7 @@ For example:
             put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
             put("OPENCODE_SERVER_USERNAME", "opencode")
             put("OPENCODE_SERVER_PASSWORD", password)
-            put("OPENCODE_DISABLE_AUTOUPDATE", "1") // stay on 1.x: no `upgrade --major` behind our back
+            put("OPENCODE_DISABLE_AUTOUPDATE", "1")
             put("OPENCODE_DISABLE_PRUNE", "1")
             put("DISABLE_TELEMETRY", "1")
             put("DO_NOT_TRACK", "1")

@@ -1,4 +1,3 @@
-// Картинки состояний Лири (base64). Кадрированы под круг; клипы лежат в liry/*.mp4.
 window.OCM_LIRY_ASSETS = {
   poster: 'data:image/webp;base64,' +
     'UklGRkAmAABXRUJQVlA4IDQmAAAQogCdASpAAUABPj0cjESiIaESuN2cIAPEtLd+KavsYgGX2Egaox6p/wvb9/lvDH8j+tf0n5cf4Pml9V/+P0J/lX3a/N/3' +

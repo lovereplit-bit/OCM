@@ -1,8 +1,6 @@
-// Локальные модели: подборка и поиск по Hugging Face. Размер и sha256 берутся у самого Hugging Face.
 (() => {
   const O=window.OCM, h=O.h;
   const HF='https://huggingface.co';
-  // [репозиторий, название, примерный вес МБ, раздел, о чём]
   const PICKS=[
     ['Qwen/Qwen2.5-0.5B-Instruct-GGUF','Qwen 2.5 · 0.5B',400,'text','самая лёгкая'],
     ['Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF','Qwen 2.5 Coder · 0.5B',491,'text','код, быстрая'],
@@ -23,7 +21,6 @@
   const remember=(id,title,mb,kind)=>{const old=mine().find(x=>x.id===id);O.store.set('local_models',[{id,title,mb,kind,done:!!old?.done,started:!!old?.started},...mine().filter(x=>x.id!==id)].slice(0,12))};
   const markDone=id=>O.store.set('local_models',mine().map(x=>x.id===id?{...x,done:true}:x));
   let running='', label='', active='';
-  // Ход загрузки: что качается, сколько МБ из скольких и с какой скоростью.
   let prog=null, redraw=null;
   const MB=b=>Math.round(b/1048576);
   function paint(box){
@@ -75,7 +72,6 @@
     return r.data;
   }
   const SAFE=/^[A-Za-z0-9._-]{1,120}$/;
-  /** GGUF-файлы репозитория с размером и контрольной суммой. */
   async function files(repo,kind){
     const ext=kind==='image'?/\.(gguf|safetensors)$/i:/\.gguf$/i;
     const list=await hf('/api/models/'+repo+'/tree/main');
@@ -88,7 +84,6 @@
     prog={name:title,what:'Подготовка…'};paintAll();if(redraw)redraw();OC.localModel(id);
     document.querySelector('.local-prog')?.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
-  // Ссылка на Hugging Face: репозиторий или конкретный файл.
   O.parseModelLink=t=>{t=String(t||'').trim().replace(/[?#].*$/,'').replace(/\/+$/,'');
     const m=/^(?:https?:\/\/)?(?:www\.)?huggingface\.co\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)(?:\/(?:blob|resolve|tree)\/main(?:\/([A-Za-z0-9._-]+))?)?$/i.exec(t)
       ||/^([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)$/.exec(t);
@@ -117,7 +112,6 @@
         ...found.map(f=>O.listRow('download',f.file,f.mb+' МБ',O.icon('chevR'),()=>{sh.close();take(f)}))),{hud:true});
     }catch(e){O.toast(e.message)}
   }
-  // Офлайн: без сети включаем последнюю скачанную модель, с сетью возвращаем прежнюю.
   let before=null, warned=false, wasOnline=true;
   function offlineCheck(){
     if(!O.store.get('offlineAuto',true))return;

@@ -194,7 +194,6 @@ test('картиночная модель: без probe, proxy /images/generatio
     }
     return new Response('chat must not be called for image models', { status: 500 });
   });
-  // адрес без https и с хвостом /models нормализуется
   await req(env, '/admin/keys', { method: 'POST', body: { provider: 'custom', base: 'img.example.com/v1/models', keys: 'img-key' } });
   await req(env, '/admin/models', { method: 'PUT', body: { models: [
     { provider: 'custom', base: 'https://img.example.com/v1', model: 'nsfw-high' },

@@ -27,24 +27,20 @@ for f in sorted(os.listdir(UI)):
     used |= set(re.findall(r'\bOC\.(\w+)\s*\(', src))
 
 fail = []
-# 1. bridge coverage
 for m in sorted(used):
     if m not in kt_methods:
         fail.append(f'UI calls OC.{m}() but MainActivity.kt has no @JavascriptInterface {m}')
     if m not in mock_methods:
         fail.append(f'mock.js has no {m}() - e2e would crash on OC.{m}()')
-# 2. kotlin sanity: the bridge methods we rely on
 for need in ['signInGuest', 'resetInstall', 'signInEmail', 'signOut']:
     if need not in kt_methods:
         fail.append(f'MainActivity.kt is missing the {need} bridge')
-# 3. leftover markers in the UI
 for f in sorted(os.listdir(UI)):
     src = open(os.path.join(UI, f), encoding='utf-8').read()
     for m in ('TODO', 'XXX', 'FIXME', '待补充'):
         if re.search(r'(?<![A-Za-z0-9+/])'+m+r'(?![A-Za-z0-9+/])', src):
             fail.append(f'{f} contains a leftover marker {m}')
 
-# 4. quick brace balance on Kotlin files (syntax accidents)
 for f in sorted(os.listdir(os.path.dirname(KT))):
     if not f.endswith('.kt'): continue
     src = open(os.path.join(os.path.dirname(KT), f), encoding='utf-8').read()

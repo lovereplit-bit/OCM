@@ -1,8 +1,3 @@
-/* Liry Code · дизайн-система. Грузится последней и задаёт весь внешний вид приложения.
-   Палитра серо-бело-чёрная; зелёный и красный только там, где несут смысл (строки +/−, статусы).
-   По умолчанию светлая тема, ночью (21:00–07:00) включается тёмная: store.js ставит html[data-theme]. */
-
-/* ---------- шрифты: Onest (кириллица+латиница) и JetBrains Mono, лежат в приложении ---------- */
 @font-face{font-family:'Onest';font-weight:100 900;font-display:swap;src:url(../fonts/onest-cyrillic-wght-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:'Onest';font-weight:100 900;font-display:swap;src:url(../fonts/onest-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:'JetBrains Mono';font-weight:500;font-display:swap;src:url(../fonts/jetbrains-mono-cyrillic-500-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
@@ -10,7 +5,6 @@
 @font-face{font-family:'JetBrains Mono';font-weight:600;font-display:swap;src:url(../fonts/jetbrains-mono-cyrillic-600-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:'JetBrains Mono';font-weight:600;font-display:swap;src:url(../fonts/jetbrains-mono-latin-600-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+2212}
 
-/* ---------- токены ---------- */
 :root{
   --lc-font:'Onest',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   --lc-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -25,7 +19,6 @@ html[data-theme="light"]{
   --lc-av:#fff;--lc-scrim:rgba(20,20,30,.22);--lc-panel:rgba(250,250,252,.9);--lc-cd:rgba(255,255,255,.55);
   --lc-mass:#8C8C96;--lc-user:rgba(19,19,22,.10);
   --lc-bg:radial-gradient(120% 50% at 12% 0%,#fff 0%,rgba(255,255,255,0) 62%),radial-gradient(90% 40% at 100% 42%,#E7E7EC 0%,rgba(231,231,236,0) 70%),linear-gradient(180deg,#F2F2F5 0%,#DEDEE4 100%);
-  /* старые токены приложения */
   --bg:#F2F2F5;--bg2:rgba(19,19,22,.05);--bg3:rgba(19,19,22,.08);--card:rgba(255,255,255,.7);--bg-card:rgba(255,255,255,.7);
   --card-hover:rgba(255,255,255,.9);--sheet:#F7F7F9;--dock-bg:rgba(255,255,255,.75);--toast-bg:#131316;--sw-off:rgba(19,19,22,.18);
   --pill-bg:rgba(19,19,22,.07);--pill-fg:#131316;--btn-pri-bg:#131316;--btn-pri-fg:#fff;
@@ -60,7 +53,6 @@ code,pre,kbd,samp,.mono{font-family:var(--lc-mono)}
 #app{background:var(--lc-bg) !important;background-attachment:fixed !important;isolation:isolate}
 body{background:var(--bg)}
 
-/* ---------- стекло ---------- */
 .lc-gl,.top-menu-btn,.top-right-pill,.glass-tabs,.cbox,.news-card,.glass-card{
   background:var(--lc-g) !important;border:1px solid var(--lc-gb) !important;
   box-shadow:var(--lc-gs),inset 0 1px 0 var(--lc-sh) !important;
@@ -68,7 +60,6 @@ body{background:var(--bg)}
 html[data-lcg="off"] .lc-gl,html[data-lcg="off"] .top-menu-btn,html[data-lcg="off"] .top-right-pill,html[data-lcg="off"] .glass-tabs,html[data-lcg="off"] .cbox{
   -webkit-backdrop-filter:none !important;backdrop-filter:none !important;background:var(--lc-panel) !important}
 
-/* ---------- живой фон: серая масса в правом нижнем углу, пока агент работает ---------- */
 .aur,.mat{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0;opacity:0;visibility:hidden;transition:opacity .9s ease,visibility 0s .9s}
 html[data-busy="1"][data-aura="on"] .aur,html[data-busy="1"][data-aura="on"] .mat{opacity:1;visibility:visible;transition:opacity .9s ease}
 .aur i{position:absolute;display:block;background:var(--lc-mass);filter:blur(48px);will-change:transform}
@@ -84,7 +75,6 @@ html[data-theme="opencode"] .mat{background:rgba(255,255,255,.03);-webkit-backdr
 @keyframes lcM4{to{transform:translate(70px,60px) scale(1.15)}}
 #top,#main,#bottom-bar,#banner{position:relative;z-index:1}
 
-/* ---------- шапка: круглая кнопка меню, Лири по центру, стеклянная пилюля справа ---------- */
 #top.liry-top{min-height:120px;padding:14px 16px 0;align-items:flex-start;background:transparent !important}
 .top-menu-btn{width:46px;height:46px;border-radius:50% !important;display:grid;place-items:center;padding:0;color:var(--lc-t)}
 .top-right-pill{height:46px;border-radius:999px !important;padding:0 6px;display:flex;align-items:center}
@@ -107,7 +97,6 @@ html[data-theme="opencode"] .mat{background:rgba(255,255,255,.03);-webkit-backdr
 .liry:active .liry-ring{transform:scale(.96)}
 .liry-ring{transition:transform .25s var(--lc-spring)}
 
-/* ---------- нижняя навигация: активная вкладка — тёмный круг ---------- */
 #bottom-bar{padding:0 16px calc(var(--sai-b) + 18px) !important}
 .glass-tabs{height:68px;border-radius:999px !important;padding:0 8px !important;align-items:center;justify-content:space-around;max-width:none}
 .glass-tab{flex:0 0 56px !important;width:56px;height:52px !important;border-radius:999px !important;color:var(--lc-m) !important;transition:background .3s var(--lc-ease),color .3s,transform .3s var(--lc-spring) !important}
@@ -115,7 +104,6 @@ html[data-theme="opencode"] .mat{background:rgba(255,255,255,.03);-webkit-backdr
 .glass-tab.active::before,.glass-tab .tab-dot{display:none !important}
 .glass-tab .tab-badge{border-color:var(--lc-op)}
 
-/* ---------- чат: сообщения как в мессенджере ---------- */
 #msgs{padding:34px 16px 24px !important}
 .msg{margin:0 0 12px !important}
 .msg.user .m-body{max-width:80%;background:var(--lc-user) !important;color:var(--lc-t) !important;border:0 !important;box-shadow:none !important;
@@ -130,12 +118,10 @@ html[data-theme="opencode"] .mat{background:rgba(255,255,255,.03);-webkit-backdr
 .tool-media-box{display:flex;flex-direction:column;gap:8px;margin:6px 0}
 .m-meta{color:var(--lc-m)}
 
-/* слова проявляются по очереди */
 .w{display:inline-block;opacity:0;transform:translateY(6px);animation:lcWord .55s var(--lc-ease) forwards;animation-delay:calc(var(--i,0)*42ms)}
 @keyframes lcWord{to{opacity:1;transform:none}}
 html[data-anim="off"] .w{animation:none;opacity:1;filter:none;transform:none}
 
-/* серая строка статуса под ответом */
 .st-line{align-self:flex-start;display:flex;align-items:center;gap:8px;margin:6px 0 0 0;font-size:13px;color:var(--lc-m);cursor:pointer;-webkit-tap-highlight-color:transparent;min-height:22px}
 .st-dot{width:6px;height:6px;border-radius:50%;background:var(--lc-m);display:block;flex:none}
 .st-t{font-weight:500}
@@ -154,11 +140,9 @@ html[data-anim="off"] .w{animation:none;opacity:1;filter:none;transform:none}
 @keyframes lcPulse{0%,100%{opacity:.5}50%{opacity:1}}
 @keyframes lcSwap{0%{opacity:0;transform:translateY(5px)}100%{opacity:1;transform:none}}
 
-/* ---------- хаб ---------- */
 .hub-title{font:700 34px var(--lc-font);letter-spacing:-.02em;color:var(--lc-t);text-align:center}
 .watermark-box{display:flex;align-items:center;justify-content:center;opacity:1}
 
-/* ---------- композер в два ряда ---------- */
 #composer{padding:0 16px 8px !important}
 .cbox{border-radius:30px !important;padding:14px 14px 12px 18px !important;transform:none !important}
 .cbox textarea{font-size:15.5px !important;color:var(--lc-t);padding:2px 0 12px !important}
@@ -176,7 +160,6 @@ html[data-anim="off"] .w{animation:none;opacity:1;filter:none;transform:none}
 .attach-btn:active,.hud-icon-btn:active,.mic-btn:active,.vc-entry:active,#send:active{transform:scale(.88)}
 .status-line{color:var(--lc-m)}
 
-/* ---------- окна и меню: стеклянные панели, открываются как окна ---------- */
 .sh-back{background:var(--lc-scrim) !important;transition:opacity .3s ease !important}
 .sheet{background:var(--lc-panel) !important;-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6);
   border:1px solid var(--lc-gb) !important;border-radius:36px !important;box-shadow:0 30px 80px rgba(0,0,0,.28) !important;
@@ -192,7 +175,6 @@ html[data-anim="off"] .sh-root.on .sheet{animation:none}
 .sheet .sh-h b,.sheet h2,.sheet h3{letter-spacing:-.01em}
 .grab,.sh-grab{background:var(--lc-ln) !important}
 
-/* строки и карточки настроек */
 .settings-card,.settings-group{background:var(--lc-cd) !important;border:1px solid var(--lc-ln) !important;border-radius:24px !important;box-shadow:none !important}
 .settings-row{border-color:var(--lc-ln) !important}
 .settings-row .ic,.settings-row>svg{color:var(--lc-t)}
@@ -205,7 +187,6 @@ input:focus,select:focus{border-color:var(--lc-ln);outline:none}
 .switch,.sw{--on:var(--lc-pr)}
 .toast{border-radius:999px !important;background:var(--lc-pr) !important;color:var(--lc-op) !important;font-weight:600}
 
-/* ---------- «Что делает Лири»: окно вытекает сверху из пилюли ---------- */
 .lc-drop-root{position:fixed;inset:0;z-index:1500}
 .lc-scrim{position:absolute;inset:0;background:var(--lc-scrim);animation:lcFade .3s ease both}
 .lc-drop-root.out .lc-scrim{animation:lcFadeOut .3s ease both}
@@ -267,7 +248,6 @@ html[data-theme="opencode"] .lc-drop::after{background:linear-gradient(180deg,rg
   .w{opacity:1;filter:none;transform:none}.shim{color:var(--lc-t);background:none}
 }
 
-/* ---------- ответ агента без рамок и карточек ---------- */
 .msg.assistant .m-body > .part.p-text,
 .msg.assistant .m-body > .part.think,
 .msg.assistant .m-body > .part:not(.p-text):not(.think){
@@ -279,14 +259,12 @@ html[data-anim="off"] .msg{animation:none !important}
 .msg.user .m-body{box-shadow:none !important}
 .empty{padding-top:24px}
 
-/* как на макете: под ответом только серая строка статуса; служебная строка (копировать, ответвить…) открывается тапом по сообщению */
 .m-meta{display:none !important}
 .msg.meta-open .m-meta{display:flex !important;animation:lcRise .3s var(--lc-ease) both}
 .st-line[data-kind="idle"] .st-dot{background:var(--lc-m);opacity:.5}
 .aur i:nth-child(1){opacity:1;width:460px;height:430px}
 .aur i:nth-child(2){opacity:.7}.aur i:nth-child(3){opacity:.8}
 
-/* ---------- меню: плавающая стеклянная панель (макет Drawer) ---------- */
 .sheet.drawer{padding:16px 14px 14px !important;display:flex;flex-direction:column;border-radius:36px !important;
   background:var(--lc-g) !important;-webkit-backdrop-filter:blur(34px) saturate(1.7) !important;backdrop-filter:blur(34px) saturate(1.7) !important}
 .sheet.drawer .sh-b{padding:0 !important;display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
@@ -318,7 +296,6 @@ html[data-anim="off"] .msg{animation:none !important}
 .lcd-gear{width:40px;height:40px;border-radius:50%;border:0;background:var(--lc-g);color:var(--lc-t);display:grid;place-items:center;padding:0;flex:none;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 .lcd-gear svg{width:19px;height:19px}
 
-/* ---------- настройки: страница с группами (макет Settings) ---------- */
 .sheet.page{left:0 !important;right:0 !important;top:0 !important;bottom:0 !important;border-radius:0 !important;border:0 !important;box-shadow:none !important;
   background:var(--lc-bg) !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;padding:0 !important}
 .sheet.page .sh-b{padding:18px 16px 40px !important}
@@ -346,7 +323,6 @@ html[data-anim="off"] .msg{animation:none !important}
 .lcs-v svg{width:16px;height:16px}
 .lcs-note{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--lc-m);margin:20px 8px 8px}
 
-/* ---------- лента (макет Feed / FeedAdmin) ---------- */
 .news-head{padding:2px 20px 0;display:flex;align-items:center;margin:0}
 .news-title{font:700 34px/1.1 var(--lc-font);letter-spacing:-.02em;margin:0}
 .news-plus{width:44px;height:44px;border-radius:50% !important;border:0 !important;background:var(--lc-pr) !important;color:var(--lc-op) !important;place-items:center;padding:0;box-shadow:0 8px 20px rgba(20,20,30,.25) !important}
@@ -375,12 +351,10 @@ html[data-anim="off"] .msg{animation:none !important}
 @keyframes lcPop{from{opacity:0;transform:scale(.8) translateY(-6px)}to{opacity:1;transform:none}}
 @keyframes lcPopOut{to{opacity:0;transform:scale(.9)}}
 
-/* шапка: слева меню, справа пилюля, Лири поверх по центру */
 #top.liry-top{display:flex !important;justify-content:space-between;grid-template-columns:none !important}
 .liry{width:auto !important;height:auto !important;margin:0 !important}
 #top .top-menu-btn,#top .top-right-pill{margin-top:0 !important}
 
-/* ---------- терминал (макет Terminal) ---------- */
 #pane-side{padding-top:26px}
 .tsub{display:flex !important;gap:8px;align-items:center;padding:0 16px 12px !important;background:transparent !important;border:0 !important}
 .tsub button:not(.ibtn){height:38px;border-radius:999px;padding:0 16px;display:flex;align-items:center;gap:8px;font:600 13.5px var(--lc-font);border:1px solid var(--lc-gb);background:var(--lc-g);color:var(--lc-t);
@@ -407,19 +381,16 @@ html[data-anim="off"] .msg{animation:none !important}
 #keys button:active{transform:scale(.92)}
 .cur-blink{animation:lcBlink 1.05s steps(2,start) infinite}@keyframes lcBlink{to{visibility:hidden}}
 
-/* вкладка «Файлы» и общий отступ под аватаром Лири */
 #pane-files{padding-top:26px}
 #msgs{padding-top:56px !important}
 #pane-side,#pane-files{padding-top:52px}
 .cbar-row .model-pill{flex:0 1 auto !important;justify-content:flex-start}
 .cbar-row .model-pill{margin:0 !important}
 
-/* nav: никаких слоёв LiquidGlass, плавный переезд круга */
 .glass-tabs lg-layer{display:none !important}
 .glass-tab{transition:background .35s var(--lc-ease),color .25s,transform .45s cubic-bezier(.34,1.56,.64,1),box-shadow .35s !important}
 .glass-tab.active .ic{transform:none}
 
-/* Glass optics. Keep the indicator on a single composited plane. */
 html[data-lcg=on] :is(.glass-tabs,.cbox,.top-menu-btn,.top-right-pill,.liry-pill,.news-card){
  backdrop-filter:blur(23px) saturate(155%);
  background-image:linear-gradient(125deg,#ffffff26,transparent 30%,transparent 77%,#ffffff18)!important;
@@ -528,13 +499,8 @@ html[data-anim=on] .sh-root.on :is(.lcs-grp,.lc-theme,.api-native-row,.lc-models
 :is(.lcs-grp,.api-native-row,.model-row):nth-child(3){animation-delay:70ms!important}
 :is(.lcs-grp,.api-native-row,.model-row):nth-child(n+4){animation-delay:100ms!important}
 
-/* ======================================================================
-   Layout fixes (edge-to-edge, окна, онбординг)
-   --sai-* ставит Android (вырез камеры + системные панели), --kb — клавиатура
-   ====================================================================== */
 :root{--sai-t:0px;--sai-b:0px;--sai-l:0px;--sai-r:0px;--kb:0px}
 html,body{overscroll-behavior:none;background:var(--lc-bg)}
-/* Окна: раньше position:relative + left:10px сдвигало панель вправо и она вылезала за край */
 .sheet{position:absolute !important;left:calc(10px + var(--sai-l)) !important;right:calc(10px + var(--sai-r)) !important;
   bottom:calc(10px + var(--sai-b)) !important;top:auto !important;width:auto !important;max-height:calc(100% - var(--sai-t) - var(--sai-b) - 20px) !important;
   padding-bottom:0 !important;box-sizing:border-box}
@@ -544,24 +510,17 @@ html,body{overscroll-behavior:none;background:var(--lc-bg)}
 .sheet.page{left:0 !important;right:0 !important;top:0 !important;bottom:0 !important;max-height:none !important;height:auto !important}
 .sheet.page .sh-b{padding:calc(18px + var(--sai-t)) 16px calc(40px + var(--sai-b)) !important}
 .sheet .sh-b{padding-bottom:max(16px,var(--sai-b))}
-/* шапка и панели под вырезом */
 #top.liry-top{padding:calc(14px + var(--sai-t)) calc(16px + var(--sai-r)) 0 calc(16px + var(--sai-l)) !important;min-height:calc(120px + var(--sai-t))}
 #msgs{padding-top:calc(56px + var(--sai-t)) !important}
 #pane-side,#pane-files{padding-top:calc(52px + var(--sai-t)) !important}
 .vc-top{padding-top:calc(18px + var(--sai-t))}
 .vc-liry{top:calc(16px + var(--sai-t))}
-/* Онбординг: скроллится весь экран, ничего не режется сверху и снизу */
 #boot{padding:calc(24px + var(--sai-t)) 20px calc(24px + var(--sai-b)) !important;overflow-y:auto;-webkit-overflow-scrolling:touch;box-sizing:border-box}
 #boot .center{max-height:none !important;overflow:visible !important;min-height:100%;justify-content:safe center;padding:12px 0 !important}
 #boot .glass-card{overflow:visible}
 #boot .glass-card:has(#pl){border:0 !important;padding:0 !important}
 html:not([data-immersive="0"]) #boot{scrollbar-width:none}
 
-/* ======================================================================
-   Производительность (цель: 120 Гц на Samsung S21 5G / WebView)
-   — blur только на нескольких панелях, никаких filter/border-radius в анимациях,
-     фон-масса без blur-фильтров, всё остальное на transform и opacity
-   ====================================================================== */
 :root{--gl-blur:blur(12px);--gl-blur-strong:blur(16px)}
 :is(.settings-card,.news-card,.glass-card,.lcs-grp,.lcs-back,.news-menu,.tsub button,.cmdline input,#keys button,.desktop-teaser button,
  .stuck-banner,.vc-chip,.vc-btn.sm,.pill-ibtn,.sh-back,.lcd-gear,.liry-think-q,.liry-think-gear,.liry-badge,.mat,#pane-news .news-card,
@@ -569,7 +528,6 @@ html:not([data-immersive="0"]) #boot{scrollbar-width:none}
 .top-menu-btn,.top-right-pill,.glass-tabs,.cbox,.liry-pill,.sheet,.lc-sheet,.vc-dock{-webkit-backdrop-filter:blur(14px) !important;backdrop-filter:blur(14px) !important}
 .sheet{-webkit-backdrop-filter:blur(18px) !important;backdrop-filter:blur(18px) !important}
 .sh-back{transition:opacity .25s ease !important}
-/* фон-масса: радиальные градиенты вместо filter:blur, анимируется только transform */
 .aur i{filter:none !important;background:radial-gradient(closest-side,var(--lc-mass) 0%,transparent 100%) !important;border-radius:50% !important;will-change:transform;backface-visibility:hidden}
 .aur i:nth-child(1){animation-name:lcP1 !important;width:520px;height:480px;right:-210px;bottom:-200px}
 .aur i:nth-child(2){animation-name:lcP2 !important;width:380px;height:320px;left:-120px;bottom:-190px}
@@ -580,16 +538,13 @@ html[data-theme="opencode"] .mat{background:rgba(255,255,255,.02) !important}
 @keyframes lcP1{0%{transform:translate3d(0,0,0) scale(1,1) rotate(0)}50%{transform:translate3d(-90px,-40px,0) scale(1.14,.9) rotate(14deg)}100%{transform:translate3d(-150px,-10px,0) scale(.92,1.12) rotate(-10deg)}}
 @keyframes lcP2{0%{transform:translate3d(0,0,0) scale(.9,1)}50%{transform:translate3d(80px,-36px,0) scale(1.18,.88)}100%{transform:translate3d(170px,-8px,0) scale(1,1.12)}}
 @keyframes lcP3{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-40px,-60px,0) scale(1.2,.86)}100%{transform:translate3d(20px,-20px,0) scale(.9,1.14)}}
-/* туман над композером: только opacity (раньше анимировалась height — перерасчёт layout каждый кадр) */
 .chat-msgs-wrap.fog-active::after{animation:lcMist 3.8s ease-in-out infinite !important;height:56px !important}
 @keyframes lcMist{0%,100%{opacity:.9}50%{opacity:1}}
-/* длинные переписки: не рисуем сообщения за экраном */
 #msgs .msg:not(:last-child){content-visibility:auto;contain-intrinsic-size:auto 96px}
 #msgs,#pane-news,#pane-files,#pane-side{contain:layout style;overscroll-behavior:contain}
 .sh-b,.lc-sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}
 
-/* ---------- индикатор прокрутки (js/rail.js): тонкая стеклянная полоска, системные полосы скрыты ---------- */
 *{scrollbar-width:none !important}
 *::-webkit-scrollbar{display:none !important;width:0 !important;height:0 !important}
 .lc-rail{position:fixed;left:0;top:0;width:4px;z-index:9999;pointer-events:none;opacity:0;transition:opacity .35s ease;will-change:transform,opacity}
@@ -597,7 +552,6 @@ html[data-theme="opencode"] .mat{background:rgba(255,255,255,.02) !important}
 .lc-rail b{display:block;width:4px;border-radius:4px;background:var(--lc-rail,rgba(20,20,28,.34));box-shadow:0 0 0 .5px rgba(255,255,255,.55)}
 html[data-theme="opencode"] .lc-rail b{--lc-rail:rgba(235,235,245,.38);box-shadow:0 0 0 .5px rgba(0,0,0,.4)}
 
-/* ===== Единый набор теней и компонентов (UI kit) ===== */
 html[data-theme="light"]{
   --lc-sh1:0 1px 2px rgba(20,20,30,.05),0 3px 10px rgba(20,20,30,.05);
   --lc-sh2:0 1px 2px rgba(20,20,30,.05),0 8px 22px rgba(20,20,30,.08);
@@ -610,24 +564,19 @@ html[data-theme="opencode"]{
   --lc-sh3:0 2px 6px rgba(0,0,0,.28),0 18px 44px rgba(0,0,0,.36);
   --lc-glass-a:.5; --lc-glass-b:.68;
 }
-/* уровень 1: мелкие элементы */
 html:root .top-menu-btn,html:root .top-status-btn,html:root .top-right-pill,html:root .glass-tabs,
 html:root .liry-pill,html:root .seg button.on,html:root #jump,html:root .conn-tile,
 html:root .conn-settings-tiles .conn-tile,html:root .inline-action-btn,html:root #send.ready{
   box-shadow:var(--lc-sh1) !important}
-/* уровень 2: карточки, композер */
 html:root .cbox,html:root .cbox:focus-within,html:root .hud-dock-card,html:root .widget-card,
 html:root .conn-card,html:root .conn-settings-card,html:root .settings-card,html:root .news-card,
 html:root #pane-news .news-card,html:root .ocm-media-card,html:root .stuck-banner,html:root .lcx-card,
 html:root #boot .glass-card,html:root .news-plus{
   box-shadow:var(--lc-sh2) !important}
-/* уровень 3: поверхности поверх всего */
 html:root .sheet,html:root .voice-modal-card,html:root #pop,html:root #toast,html:root .lc-sheet{
   box-shadow:var(--lc-sh3) !important}
-/* без теней вообще: сообщения и код */
 html:root .msg.user .m-body,html:root .msg.assistant .m-body>.part,html:root .codeblock{box-shadow:none !important}
 
-/* компонент: карточка списка */
 .lcx-card{display:flex;flex-direction:column;gap:8px;margin:8px 0;padding:14px;border-radius:20px;
   background:var(--lc-cd);border:1px solid var(--lc-ln);min-width:0;
   -webkit-backdrop-filter:none;backdrop-filter:none;transition:border-color .25s var(--lc-ease),transform .25s var(--lc-ease)}
@@ -644,7 +593,6 @@ html:root .msg.user .m-body,html:root .msg.assistant .m-body>.part,html:root .co
 .lcx-act .btn{white-space:nowrap;min-width:0}
 .lcx-sub{font-size:13px;line-height:1.4;color:var(--lc-m);overflow-wrap:anywhere}
 
-/* статусы и подписи в карточках */
 .lcx-tag.ok{background:var(--add);color:var(--lc-ok)}
 .lcx-tag.err{background:var(--del);color:var(--lc-no)}
 .lcx-tag.mut{background:var(--lc-ch);color:var(--lc-m)}
@@ -656,7 +604,6 @@ html:root .msg.user .m-body,html:root .msg.assistant .m-body>.part,html:root .co
 .lcx-err{color:var(--lc-no);font-size:14px}
 .lcx-title.mono{font-family:var(--lc-mono);font-size:13px}
 
-/* Лири в круглом окне из жидкого стекла (сама Лири не размыта) */
 html:root .liry-ring{width:78px;height:78px;padding:5px;box-sizing:border-box;position:relative;overflow:visible;
   background:linear-gradient(145deg,rgba(255,255,255,calc(var(--lc-glass-a) + .06)),rgba(255,255,255,calc(var(--lc-glass-a) - .28)));
   border:1px solid var(--lc-gb) !important;box-shadow:var(--lc-sh2),inset 0 1px 0 var(--lc-sh),inset 0 -6px 12px rgba(255,255,255,.08) !important;
@@ -667,7 +614,6 @@ html:root .liry-ring::before{display:block !important;content:'';position:absolu
 html:root .liry-inner{border-radius:50%;overflow:hidden;background:var(--lc-av);box-shadow:inset 0 0 0 1px rgba(20,20,30,.08)}
 html:root .liry-pill{margin-top:-14px !important}
 
-/* окно поста: кнопка всегда видна, в том числе с клавиатурой */
 html:root .news-form{display:flex;flex-direction:column;gap:10px;min-width:0}
 html:root .news-form textarea{resize:none;flex:none}
 html:root .news-form>.btn{position:sticky;bottom:0;z-index:2;flex:none;box-shadow:var(--lc-sh2) !important}
@@ -677,14 +623,12 @@ html:root .news-form>.btn{position:sticky;bottom:0;z-index:2;flex:none;box-shado
   html:root .news-form textarea{min-height:84px;height:84px}
 }
 
-/* поиск в настройках */
 html:root .lcs-search{width:100%;box-sizing:border-box;height:46px;padding:0 18px;margin:0 0 12px;border-radius:23px;
   background:var(--lc-g);border:1px solid var(--lc-gb);box-shadow:var(--lc-sh1);color:var(--lc-t);font:500 15px var(--lc-font);outline:none}
 html:root .lcs-search:focus{border-color:var(--lc-t)}
 html:root .lcs-empty{margin:18px 4px;text-align:center;color:var(--lc-m)}
 html:root .lcs .hide,html:root .lcs-empty.hide{display:none !important}
 
-/* загрузка локальной модели */
 .local-prog{margin:4px 0 12px}
 .local-prog:not(:empty):has(.lm-bar){padding:14px;border-radius:22px;background:var(--lc-ch);box-shadow:var(--lc-sh1)}
 .lm-head{display:flex;justify-content:space-between;gap:10px;font-size:16px}
@@ -698,7 +642,6 @@ html:root .lcs .hide,html:root .lcs-empty.hide{display:none !important}
 .lm-nums{display:flex;justify-content:space-between;margin:8px 0 10px;font:500 13px var(--lc-mono)}
 .local-prog .btn{margin-top:8px}
 
-/* Лири в круге: кадр подогнан под каждый клип, фон кольца как фон клипов */
 html:root .liry-inner{background:#fdfdfd;position:relative}
 html:root .liry-video{border-radius:0}
 
@@ -708,19 +651,15 @@ html:root .liry-video{border-radius:0}
 .lm-drop{width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:var(--lc-m);display:grid;place-items:center}
 .lm-drop svg{width:18px;height:18px}
 
-/* онбординг по центру: ширина не больше доступной, иначе блок уезжает вправо */
 #boot .center{width:100% !important;max-width:400px !important;margin:0 auto !important;box-sizing:border-box;flex-shrink:0}
 #boot .center>*{max-width:100%;box-sizing:border-box}
 
-/* сервер не поднялся: причина и кнопки */
 #banner.stuck{flex-direction:column;gap:8px;margin:0 16px;padding:14px;border:0;border-radius:22px;background:var(--lc-g);color:var(--lc-t);box-shadow:var(--lc-gs);z-index:5}
 #banner.stuck::before{display:none}
 #banner.stuck small{max-width:100%;overflow-wrap:anywhere;opacity:.65;font-size:11px}
 #banner .bn-acts{display:flex;gap:8px}
-/* без анимаций появления у каркаса: на телефоне он иногда оставался невидимым и тратил кадры */
 #top .top-menu-btn,#top .top-right-pill,#top .liry,.glass-tabs,.pane.show>*,#boot .center{animation:none !important}
 
-/* ===== Лёгкие анимации: только сдвиг и прозрачность, без blur под движущимися панелями ===== */
 html,body,#app,#msgs,.pane,.sh-b{overscroll-behavior:none !important}
 .sheet,.lc-sheet{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
 @keyframes lcDrawer{from{transform:translateX(-102%)}to{transform:none}}
@@ -733,13 +672,10 @@ html:root .sh-root.on .sheet.page{animation:lcPage .2s ease-out both}
 html:root .lc-drop{animation-duration:.22s}
 .lc-drop::after{content:none !important}
 html:root .lc-drop>*,html:root .lc-step,html:root .lcd-it,html:root .lcs-grp,html:root .news-card,html:root .sh-root.on .sheet :is(.lcs-grp,.lc-theme,.api-native-row,.lc-models){animation:none !important}
-/* окно «Что делает Лири»: прокрутка только когда есть что листать */
 .lc-sheet.lc-drop>:last-child{margin-bottom:0}
-/* круг Лири всегда белый, края кадра растворяются в белом */
 html:root .liry-inner,.lc-dava,.vc-liry-ring{background:#fff !important}
 html:root .liry-inner::after{content:'';display:block !important;position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 5px 3px #fff;pointer-events:none;z-index:4}
 
-/* ===== Проекты ===== */
 .pj{display:flex;flex-direction:column;gap:12px}
 .pj-label{font-size:13px;opacity:.6;font-weight:600;margin:4px 4px -4px}
 .pj-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -750,12 +686,9 @@ html:root .liry-inner::after{content:'';display:block !important;position:absolu
 .pj-card p{margin:0}
 .pj-head{display:flex;justify-content:space-between;gap:10px}
 .pj-card input[type=range]{width:100%;accent-color:var(--lc-t)}
-/* без blur панели должны быть почти непрозрачными, иначе текст под ними просвечивает */
 
-/* ===== Стекло плотнее: сквозь панели и карточки текст не читается ===== */
 html:root[data-theme="light"]{--lc-g:rgba(255,255,255,var(--frost,.9));--lc-panel:rgba(248,248,250,.97);--lc-cd:rgba(255,255,255,.85)}
 html:root[data-theme="opencode"]{--lc-g:rgba(46,46,56,var(--frost,.9));--lc-panel:rgba(26,26,32,.97);--lc-cd:rgba(0,0,0,.45)}
-/* маски затухания делали края панелей прозрачными и тормозили прокрутку */
 html:root :is(#msgs,#pane-files .files-list,#agentlog,.sheet .sh-b){-webkit-mask-image:none !important;mask-image:none !important}
 
 html:root[data-theme] .chat-msgs-wrap > .status-line.float{position:absolute;left:12px;bottom:8px;padding:0 !important;margin:0;z-index:2}

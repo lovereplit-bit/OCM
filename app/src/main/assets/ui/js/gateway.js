@@ -1,6 +1,3 @@
-// Общий API Liry Cloud.
-// Обычный пользователь ничего не настраивает: модели администратора сами появляются в списке.
-// Ключи, ротация, лимиты и проверки живут на сервере (cloudflare/hub). Экран ниже виден только администратору.
 (()=>{
 const O=window.OCM,h=O.h,PID='liry-cloud';
 const hubUrl=()=>((O.newsCfg&&O.newsCfg.get().url)||window.LIRY_HUB||'').replace(/\/+$/,'');
@@ -16,7 +13,6 @@ async function req(path,{token,method='GET',body,timeout=25000}={}){
   return r.data;
 }
 
-/* ---------- модели для всех пользователей ---------- */
 let busy=false,last=0;
 async function sync(force){
   const b=hubUrl();
@@ -39,11 +35,9 @@ async function sync(force){
   }catch(e){return 0}finally{busy=false}
 }
 O.gateway={sync,url:hubUrl};
-// Сервер проверяет модели раз в 5 минут — список обновляем так же часто, но не посреди ответа (смена настроек перезагружает ядро).
 O.refreshShared=()=>{if(!document.hidden&&O.S.up&&!Object.keys(O.S.status||{}).some(O.isSessionBusy))sync(false)};
 setInterval(O.refreshShared,5*60000);
 
-/* ---------- экран администратора ---------- */
 const fmt=t=>{const d=new Date(t),now=Date.now(),hm=d.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
   return t-now>20*3600e3?d.toLocaleDateString('ru',{day:'numeric',month:'short'})+' '+hm:hm};
 const STAT={ok:['Работает','ok'],cooldown:['Пауза','mut'],exhausted:['Лимит','err'],invalid:['Недействителен','err']};
@@ -115,7 +109,6 @@ O.openSharedApi=()=>{
           h('div',{class:'lcx-sub'},'Запросов всего: '+k.used+' · сегодня: '+k.dayUsed));
       }):[h('p',{class:'mut s'},'Ключей пока нет.')]));
     }
-    // как прошла последняя проверка своего API: время ответа или причина отказа
     const ago=t=>{const min=Math.round((Date.now()-t)/60000);return min<1?'только что':min<60?min+' мин назад':fmt(t)};
     const probeText=m=>(m.note?m.note:m.ms?'ответ за '+(m.ms/1000).toFixed(1).replace('.',',')+' с':'проверена')+' · '+ago(m.checked);
     function drawModels(){

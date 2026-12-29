@@ -1,19 +1,14 @@
-/* Extra styles: file badges, attachment chips, boot animation. */
-
-/* ---- file badge ---- */
 .fb { display: inline-flex; flex: none; width: 30px; height: 30px; color: var(--mut); }
 .fb svg { width: 100%; height: 100%; display: block; }
 .fb-arc, .fb-code, .fb-data, .fb-doc, .fb-img, .fb-aud, .fb-vid, .fb-bin { color: var(--mut); }
 .fb-dir { color: var(--fg); opacity: .75; }
 
-/* ---- attachment chips above the input ---- */
 .atts .path-chip { display: inline-flex; align-items: center; gap: 9px; max-width: 78%; min-width: 150px; padding: 7px 6px 7px 8px; border-radius: 14px; background: var(--bg2); border: 1px solid var(--line); }
 .atts .path-chip .fb { width: 28px; height: 28px; }
 .pc-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; text-align: left; }
 .pc-txt b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-txt i { font-style: normal; font-size: 11px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---- attached files inside a sent message ---- */
 .att-text { white-space: pre-wrap; word-break: break-word; }
 .att-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .att-row:first-child { margin-top: 0; }
@@ -22,7 +17,6 @@
 .att-chip span:not(.fb) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .att-chip:active { background: var(--bg3); }
 
-/* ---- boot animation ---- */
 .bootfx-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .bootfx {
   margin: 0; padding: 10px 6px; width: 100%; max-width: 440px; overflow: hidden;
@@ -36,7 +30,6 @@
 .atts:has(.path-chip)::-webkit-scrollbar { display: none; }
 .atts .path-chip { flex: 0 0 auto; }
 
-/* ---- Files header: quiet, no white call-to-action ---- */
 .files-path-bar { padding: 2px 4px 2px 12px; border-radius: 12px; }
 .files-path-bar > .ic { width: 15px; height: 15px; color: var(--mut); flex: none; }
 .files-path-bar .btn.pri { background: transparent; color: var(--mut); border: 1px solid var(--line); font-weight: 500; }
@@ -45,7 +38,6 @@
 .files-search-inp { color: var(--fg); }
 .files-search-inp::placeholder { color: var(--mut); }
 
-/* ---- Terminal: gray, one accent for failures only ---- */
 #agentlog .cmd { color: var(--fg); }
 #agentlog .out.bad { border-color: var(--line2, var(--mut)); }
 #agentlog .out.bad + .meta { color: var(--fg); }
@@ -54,31 +46,25 @@
 .cmdline .btn.pri { background: var(--bg3); color: var(--fg); border: 1px solid var(--line); width: 44px; padding: 0; display: grid; place-items: center; border-radius: 12px; }
 .cmdline .btn.pri:active { background: var(--fg); color: var(--bg); }
 
-/* ---- Neutral surfaces: no tinted badges, icon tiles or side bars ---- */
 .badge-custom { background: transparent; color: var(--mut); border: 1px solid var(--line2); }
 .settings-row-icon.green, .settings-row-icon.blue { background: var(--bg3); color: var(--mut); }
 .note { border-left: 1px solid var(--line); background: var(--bg2); }
 .p-text blockquote { border-left: 2px solid var(--line2); background: transparent; }
 .model-row-custom { border-left: 0; }
 
-/* ---- model picker options: one card, flat rows ---- */
 .mdl-opts .detached-card { margin: 0; border: 0; border-radius: 0; background: transparent; border-top: 1px solid var(--line); width: 100%; }
 .mdl-opts > :first-child { border-top: 0; }
 .mdl-opts .settings-row { border: 0; }
 .mdl-opts .detached-card:active { background: var(--bg3); }
 
-/* success marks stay neutral; errors keep their own color */
 .ic.ok { color: var(--mut); }
 
-/* session rows: one icon column, current row marked by surface and check */
 .sess-row.on .sess-ic { color: var(--fg); }
 .sess-ic { width: 22px; display: inline-grid; place-items: center; flex: none; color: var(--mut); }
 .sess-main { align-items: center; gap: 12px; }
 
-/* empty line inside sub-screens */
 .empty-line { margin: 0 0 14px; padding: 14px 16px; border: 1px dashed var(--line); border-radius: 14px; color: var(--mut); font-size: 13px; text-align: center; }
 
-/* ---- file card in chat ---- */
 .fcard { border: 1px solid var(--line); border-radius: 16px; background: var(--card); margin: 8px 0; overflow: hidden; max-width: 100%; }
 .fcard.compact { max-width: 280px; margin: 4px 0; }
 .fcard-h { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px 9px 10px; text-align: left; color: var(--mut); }
@@ -99,7 +85,6 @@
 .fcard-more:active { background: var(--bg3); color: var(--fg); }
 .code-view .ln.hit { background: var(--bg3); }
 
-/* ---- Syntax colors for code in chat, file cards and the file viewer ---- */
 :root {
   --hl-kw: #c678dd; --hl-str: #98c379; --hl-num: #d19a66; --hl-fn: #61afef; --hl-type: #e5c07b;
   --hl-var: #e06c75; --hl-builtin: #56b6c2; --hl-com: #7f848e; --hl-meta: #abb2bf; --hl-tag: #e06c75;
@@ -123,7 +108,6 @@ html[data-theme=light] {
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: 600; }
 
-/* ---- sheets: content scrolls into a soft fade under the header ---- */
 .sheet .sh-h, .sheet .sh-header-row { transition: border-color .15s; }
 .sheet.scrolled:not(.drawer) .sh-h { border-bottom-color: transparent; }
 .sheet.scrolled:not(.drawer):not(:has(.web-preview-container)) .sh-b {

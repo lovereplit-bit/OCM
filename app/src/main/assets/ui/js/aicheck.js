@@ -1,9 +1,7 @@
-// Понятные сообщения об ошибках моделей. Сами модели проверяет сервер (Hub), телефон их не прозванивает.
 (()=>{
 const O=window.OCM,h=O.h,S=O.S;
-O.hidden=new Set();                                   // служебные сессии «OCM: …» из старых версий не показываем
+O.hidden=new Set();
 
-/* Понятная причина вместо «Service Unavailable» и «timeout». */
 O.humanError=raw=>{
   const m=String((raw&&raw.message)||raw||'').replace(/^(service unavailable|too many requests|forbidden|unauthorized|payment required|not found|bad gateway|gateway timeout|internal server error)\s*:\s*/i,'').trim();
   const ru=/[а-яё]/i.test(m);

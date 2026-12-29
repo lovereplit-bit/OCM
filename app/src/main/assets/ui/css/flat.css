@@ -1,4 +1,3 @@
-/* Плоский стиль: без стекла, размытия и тяжёлых анимаций. Последний слой, главнее остальных. */
 html:root[data-theme="light"]{
   --lc-bg:#fff !important;--bg:#fff !important;--gl-bg:#fff !important;--gl-bg2:#fff !important;
   --lc-t:#111114 !important;--lc-m:#6b6b73 !important;--fg:#111114 !important;--mut:#6b6b73 !important;
@@ -19,12 +18,10 @@ html:root[data-theme="opencode"]{
 }
 html:root[data-theme]{--lc-gs:0 0 #0000 !important;--lc-sh:transparent !important;--lc-sh1:0 0 #0000 !important;--lc-sh2:0 0 #0000 !important;--gl-blur:none !important;--gl-blur-strong:none !important}
 
-/* никакого размытия и живого фона — это главные причины лагов */
 html:root[data-theme] *,html:root[data-theme] *::before,html:root[data-theme] *::after{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
 html:root[data-theme] :is(.aur,.mat,.lc-rail){display:none !important}
 html:root[data-theme] #app{background:var(--bg) !important}
 
-/* ---------- шапка: сообщения уходят под мягкую тень ---------- */
 html:root[data-theme] #top.liry-top{position:absolute;left:0;right:0;top:0;z-index:6;min-height:0 !important;height:calc(112px + var(--sai-t));pointer-events:none;background:transparent !important}
 html:root[data-theme] #top.liry-top::before{content:'';position:absolute;left:0;right:0;top:0;bottom:-22px;background:linear-gradient(180deg,var(--bg) 0,var(--bg) 52%,transparent 100%);z-index:-1}
 html:root[data-theme] #top.liry-top>*{pointer-events:auto}
@@ -41,7 +38,6 @@ html:root[data-theme] #pane-news{padding-top:calc(108px + var(--sai-t)) !importa
 html:root[data-theme] #banner{position:absolute;left:0;right:0;top:calc(112px + var(--sai-t));z-index:5}
 html:root[data-theme] #banner.stuck{margin:0 16px !important;background:var(--fx-bubble) !important}
 
-/* ---------- пузыри сообщений ---------- */
 html:root[data-theme] .msg{margin:0 0 10px !important}
 html:root[data-theme] .msg.user .m-body{background:var(--lc-user) !important;border-radius:22px !important;max-width:84%;padding:11px 16px !important}
 html:root[data-theme] .msg.assistant .m-body{padding:0 !important;max-width:100%}
@@ -53,7 +49,6 @@ html:root[data-theme] .p-text pre,html:root[data-theme] .codeblock{background:va
 html:root[data-theme] .msg{transition:opacity .22s ease,transform .22s ease}
 html:root[data-theme] .msg.away{opacity:0;transform:scale(.96)}
 
-/* ---------- поле ввода: текст сверху, под ним + , агент, модель, микрофон, отправка ---------- */
 html:root[data-theme] #composer{padding:0 12px 6px !important;background:transparent !important;border:0 !important}
 html:root[data-theme] #composer .cbox{display:flex !important;flex-direction:column;align-items:stretch;background:var(--fx-bubble) !important;border:0 !important;box-shadow:none !important;border-radius:26px !important;padding:6px 8px 8px !important}
 html:root[data-theme] #composer .cbox>:is(.nokey,.atts){padding:4px 8px}
@@ -71,7 +66,6 @@ html:root[data-theme] #composer .mic-btn{background:transparent !important;color
 html:root[data-theme] #composer #send{transition:transform .18s cubic-bezier(.2,1.5,.4,1),background .18s}
 html:root[data-theme] #composer #send:active{transform:scale(.86)}
 
-/* ---------- нижняя панель: плоские значки ---------- */
 html:root[data-theme] #bottom-bar{padding:0 12px calc(var(--sai-b) + 6px) !important;background:var(--bg) !important;border:0 !important}
 html:root[data-theme] .glass-tabs{height:52px;background:transparent !important;border:0 !important;box-shadow:none !important;padding:0 !important}
 html:root[data-theme] .glass-tabs .nav-lens{display:none !important}
@@ -80,7 +74,6 @@ html:root[data-theme] .glass-tab.active{color:var(--lc-t) !important}
 html:root[data-theme] .glass-tab .ic{width:26px;height:26px}
 html:root[data-theme] .glass-tab.active .ic{stroke-width:2.5}
 
-/* ---------- лента: плоский список с тонкими разделителями ---------- */
 html:root[data-theme] .news-list{gap:0;padding:6px 18px 90px}
 html:root[data-theme] #pane-news .news-card{background:transparent !important;border:0 !important;border-bottom:1px solid var(--lc-ln) !important;border-radius:0 !important;box-shadow:none !important;padding:16px 0 !important}
 html:root[data-theme] .news-meta{padding:0 !important}
@@ -90,7 +83,6 @@ html:root[data-theme] .news-title-post{font-size:17px}
 html:root[data-theme] .news-head h1,html:root[data-theme] .news-head h2{font-size:32px;letter-spacing:-.02em}
 html:root[data-theme] .news-menu{background:var(--lc-panel) !important;border:1px solid var(--lc-ln) !important;box-shadow:0 8px 24px rgba(0,0,0,.14) !important}
 
-/* ---------- окна: плоские скруглённые карточки, кнопки-пилюли ---------- */
 html:root[data-theme] :is(.sheet,.lc-sheet,#pop,.voice-modal-card){background:var(--lc-panel) !important;border:0 !important;box-shadow:0 -2px 24px rgba(0,0,0,.14) !important}
 html:root[data-theme] .sheet:is(.page,.full){box-shadow:none !important}
 html:root[data-theme] :is(.lcs-grp,.settings-card,.conn-card,.conn-settings-card,.group-card,.pj-card,.pj-tile){background:var(--card) !important;border:0 !important;box-shadow:none !important;animation:none !important}
@@ -101,12 +93,10 @@ html:root[data-theme] :is(input,textarea,select):not(#composer textarea):not(.lc
 html:root[data-theme] #toast{background:#1c1c1f !important;color:#fff !important;border:0 !important;border-radius:24px !important;box-shadow:0 6px 18px rgba(0,0,0,.2) !important;font-size:13.5px}
 html:root[data-theme="opencode"] #toast{background:#2e2e33 !important;color:#fff !important}
 
-/* ---------- боковое меню во всю высоту, чат отъезжает вправо ---------- */
 html:root[data-theme] .sheet.drawer{left:0 !important;top:0 !important;bottom:0 !important;height:auto !important;max-height:none !important;width:min(330px,80vw) !important;border-radius:0 34px 34px 0 !important;overflow:hidden;background:var(--bg) !important;box-shadow:none !important}
 html:root[data-theme] .sheet.drawer .sh-b{padding:calc(var(--sai-t) + 14px) 0 0 !important;overflow:hidden;display:flex;flex-direction:column;height:100%;box-sizing:border-box}
 html:root[data-theme] .sheet.drawer :is(.sh-h,.sh-grab){display:none !important}
 html:root[data-theme] #app{transition:transform .22s cubic-bezier(.2,.8,.25,1)}
-/* за скруглёнными углами меню виден фон главного экрана */
 html:root[data-theme]:has(#app.pushed),html:root[data-theme]:has(#app.pushed) body{background:var(--bg) !important}
 html:root[data-theme] #app.pushed{transform:translateX(min(330px,80vw));border-radius:0;overflow:hidden}
 html:root[data-theme] .sh-root:has(.sheet.drawer) .sh-bg,html:root[data-theme] .sh-root:has(.sheet.drawer) .sh-back-bg{background:transparent !important}
@@ -127,7 +117,6 @@ html:root[data-theme] .lcd-it .lcd-t{flex:1;min-width:0;overflow:hidden;text-ove
 .lcd .lcd-list{flex:none;overflow:visible;margin:0;padding:0}
 .lcd .lcd-dl{margin:12px 12px 4px;font-size:11px}
 
-/* доводка после рендеров */
 html:root[data-theme] .msg.assistant .part.p-text,html:root[data-theme] .msg.assistant .p-text{background:var(--fx-bubble) !important;border-radius:22px !important;padding:11px 16px !important}
 html:root[data-theme] .model-row{padding:12px 14px !important;box-sizing:border-box;width:100%}
 html:root[data-theme] .hud-dock-card{background:var(--fx-bubble) !important;border:0 !important;box-shadow:none !important}
@@ -140,7 +129,6 @@ html:root[data-theme] .msg.user.away{transform-origin:100% 100%}
 html:root[data-theme] .p-text img.lc-sticker{display:block;width:132px;height:132px;margin:2px 0;border:0;border-radius:0;background:transparent;box-shadow:none;pointer-events:none}
 html:root[data-theme] .msg.assistant .p-text:has(>p>img.lc-sticker:only-child):not(:has(>:nth-child(2))){background:transparent !important;padding:0 !important}
 
-/* ---------- значки вкладок: входят заливкой и своей анимацией, на выходе «сдуваются» ---------- */
 .ti svg{width:100%;height:100%;overflow:visible}
 .ti .sh{fill:currentColor;fill-opacity:0;transition:fill-opacity .22s ease}
 .ti .dt{fill:currentColor;stroke:none;transition:fill .2s}
@@ -175,11 +163,9 @@ html:root[data-theme] .glass-tab.active .ti .dt{fill:var(--bg)}
 @keyframes tiNode{from{transform:scale(0)}70%{transform:scale(1.3)}to{transform:scale(1)}}
 html:root[data-theme] .glass-tab .ic,html:root[data-theme] .glass-tab.active .ic{stroke-width:1.8;width:27px;height:27px}
 
-/* вход в раздел */
 html:root[data-theme] #main .pane{animation:fxPane .24s cubic-bezier(.2,.8,.25,1)}
 @keyframes fxPane{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 
-/* ---------- окно разрешения ---------- */
 html:root[data-theme] #dock .hud-dock-card.perm{background:var(--lc-panel) !important;border:1px solid var(--lc-ln) !important;border-radius:28px !important;box-shadow:0 10px 34px rgba(0,0,0,.12) !important;padding:16px !important;margin:0 0 8px;display:flex;flex-direction:column;gap:12px;animation:fxUp .3s cubic-bezier(.2,1.1,.35,1)}
 @keyframes fxUp{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
 .perm-head{display:flex;align-items:center;gap:12px}
@@ -201,14 +187,12 @@ html:root[data-theme] .perm-row button{flex:1;height:44px;background:var(--fx-bt
 html:root[data-theme] .perm-row .perm-no{color:#d93a3a}
 .perm .ic{width:18px;height:18px}
 
-/* ---------- вопрос от агента ---------- */
 html:root[data-theme] #dock .hud-dock-card:not(.perm){background:var(--lc-panel) !important;border:1px solid var(--lc-ln) !important;border-radius:28px !important;box-shadow:0 10px 34px rgba(0,0,0,.12) !important;animation:fxUp .3s cubic-bezier(.2,1.1,.35,1);overflow:hidden}
 html:root[data-theme] #dock :is(.hud-dock-header,.hud-dock-footer){border:0 !important;background:transparent !important}
 html:root[data-theme] .dock-opt-row{border:0 !important;border-radius:18px !important;background:var(--fx-bubble) !important;margin:0 0 6px;box-shadow:inset 0 0 0 0 var(--lc-t);transition:box-shadow .16s}
 html:root[data-theme] .dock-opt-row.on{box-shadow:inset 0 0 0 2px var(--lc-t) !important}
 html:root[data-theme] .dock-custom-inp{border:0 !important;border-radius:999px !important;background:var(--fx-bubble) !important}
 
-/* ---------- код ---------- */
 html:root[data-theme] .msg .codeblock{background:var(--bg) !important;border:0 !important;border-radius:18px !important;box-shadow:none !important;overflow:hidden;margin:8px 0 !important;width:100%}
 html:root[data-theme] .msg .codeblock .code-bar{display:flex;align-items:center;justify-content:space-between;background:transparent !important;border:0 !important;padding:6px 6px 0 14px !important;font:600 12px var(--lc-font);color:var(--lc-m)}
 html:root[data-theme] .msg .codeblock .code-bar button{width:34px;height:34px;border:0 !important;background:transparent !important;box-shadow:none !important}
@@ -219,14 +203,12 @@ html:root[data-theme] .msg .codeblock.one .code-bar span{display:none}
 html:root[data-theme] .msg .codeblock.one pre{flex:1;min-width:0;padding:10px 6px 10px 14px !important;overflow-x:auto}
 html:root[data-theme] .msg.assistant .p-text:has(pre){width:100% !important;max-width:100% !important}
 
-/* ---------- меню: переключатель темы ---------- */
 html:root[data-theme] .lcd-foot .lcd-theme{width:48px;height:48px;border-radius:50% !important;border:0 !important;background:var(--fx-btn) !important;color:var(--lc-t) !important;box-shadow:none !important;display:grid;place-items:center;padding:0;flex:none}
 .lcd-foot .lcd-theme .ic{width:22px;height:22px}
 .spin-in{animation:spinIn .45s cubic-bezier(.22,1.4,.36,1)}
 @keyframes spinIn{from{transform:rotate(-120deg) scale(.4);opacity:0}to{transform:none;opacity:1}}
 html:root[data-theme] button.lcd-gear.lcd-it{width:100%;height:auto;border-radius:999px !important;background:transparent !important}
 
-/* ---------- главный экран ---------- */
 html:root[data-theme] #msgs .empty.hub{display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;gap:18px;min-height:100%;height:auto;padding:0 2px 4px;box-sizing:border-box;text-align:left}
 .hub-hello{padding:0 6px;animation:fxUp .4s cubic-bezier(.2,1,.3,1) backwards}
 html:root[data-theme] .hub .hub-title{font:700 30px/1.15 var(--lc-font);letter-spacing:-.02em;color:var(--lc-t);background:none;-webkit-text-fill-color:currentColor;text-align:left;margin:0;animation:none;filter:none;text-shadow:none}
@@ -240,7 +222,6 @@ html:root[data-theme] .hub-card:active{transform:scale(.95)}
 .hub-card>span:last-child{font-size:12.5px;color:var(--lc-m)}
 @media (max-height:600px){.hub-ic{display:none}}
 
-/* ---------- список моделей ---------- */
 html:root[data-theme] .model-row{display:flex !important;align-items:center;gap:12px;padding:11px 12px !important;text-align:left}
 .model-ava{width:40px;height:40px;border-radius:50%;background:var(--bg);display:grid;place-items:center;flex:none;overflow:hidden}
 .model-ava img.brand{width:22px !important;height:22px !important;margin:0 !important;background:transparent !important;padding:0 !important}
@@ -252,14 +233,12 @@ html:root[data-theme] .model-row-title{overflow:hidden;text-overflow:ellipsis;wh
 html:root[data-theme] .model-row .badge-model{flex:none}
 html:root[data-theme] .model-row-sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* ---------- файлы ---------- */
 html:root[data-theme] #pane-files :is(.files-head,.pane-head){border:0 !important}
 html:root[data-theme] .files-path-bar{border:0 !important;border-radius:999px !important;background:var(--fx-bubble) !important;box-shadow:none !important;margin:4px 14px 8px !important;padding:5px 5px 5px 16px !important}
 html:root[data-theme] .files-path-inp{background:transparent !important;border:0 !important;box-shadow:none !important}
 html:root[data-theme] #pane-files *{border-bottom-color:transparent}
 html:root[data-theme] #pane-files :is(.tree-row,.frow,.file-row){min-height:48px;border-radius:16px;margin:0 8px}
 
-/* ---------- терминал ---------- */
 html:root[data-theme] .tsub button:is(.on,.active){background:var(--lc-t) !important;background-image:none !important;color:var(--bg) !important}
 
 .news-empty img.lc-sticker{display:block;width:150px;height:150px;margin:0 auto 10px}
@@ -269,7 +248,6 @@ html:root[data-theme] #pane-files .pane-h>.ic{display:none}
 html:root[data-theme] #pane-files .modern-tree .li{min-height:50px;border:0 !important;border-radius:18px;margin:0 8px;padding-top:8px;padding-bottom:8px}
 html:root[data-theme] #pane-files .modern-tree .li:active{background:var(--fx-bubble)}
 
-/* ---------- переписка как в мессенджере ---------- */
 html:root[data-theme] .msg.assistant .p-text[data-stk="1"]{background:transparent !important;padding:0 !important;width:100%;max-width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 html:root[data-theme] .p-text .bub{background:var(--fx-bubble);border-radius:22px;padding:11px 16px;max-width:90%;width:fit-content}
 html:root[data-theme] .p-text .bub:has(pre){width:100%;max-width:100%}
@@ -284,7 +262,6 @@ html:root[data-theme] .status-line{display:flex;align-items:center;gap:10px;padd
 html:root[data-theme] .status-line.hide{display:none}
 @keyframes typing{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-5px);opacity:1}}
 
-/* ---------- тема по умолчанию: только серое, белое, чёрное (цвет — в подсчёте строк и ошибках) ---------- */
 html:root[data-theme="light"]{--lc-user:#e4e4e7 !important;--lc-ok:#44444a !important}
 html:root[data-theme="opencode"]{--lc-user:#2b2b2d !important;--lc-ok:#d4d4d8 !important}
 html:root[data-theme] :is(.badge-free,.badge-paid,.badge-custom,.badge-promo){color:var(--lc-m) !important;background:var(--bg) !important;border:0 !important}
@@ -295,21 +272,17 @@ html:root[data-theme] .msg .codeblock pre code,html:root[data-theme] .msg .codeb
 html:root[data-theme] .msg .codeblock pre code :is(.hljs-comment,.hljs-quote){color:var(--lc-m) !important}
 html:root[data-theme] .msg .codeblock pre code :is(.hljs-keyword,.hljs-built_in,.hljs-title){font-weight:700}
 
-/* ---------- шапка без точки-индикатора ---------- */
 html:root[data-theme] .top-menu-btn::after,html:root[data-theme] .top-menu-btn::before{content:none !important;display:none !important}
 
-/* ---------- Лири: ровный круг, ничего не выглядывает и не просвечивает ---------- */
 html:root[data-theme] .liry-ring{padding:0 !important;overflow:hidden !important}
 html:root[data-theme] .liry-ring::before,html:root[data-theme] .liry-inner::after{content:none !important;display:none !important}
 html:root[data-theme] .liry-inner{background:#fff !important;clip-path:circle(50% at 50% 50%);isolation:isolate}
 html:root[data-theme] .liry-layer.liry-video{transition:none}
 
-/* ---------- чипы агента и модели: короткое «Build» не сжимается, длинное имя модели обрезается ---------- */
 html:root[data-theme] #composer .cbar-left .hud-pill.agent-pill{flex:0 0 auto}
 html:root[data-theme] #composer .cbar-left .hud-pill.agent-pill span{overflow:visible;max-width:96px;text-overflow:ellipsis;overflow:hidden}
 html:root[data-theme] #composer .cbar-left .hud-pill.model-pill{flex:0 1 auto;min-width:0}
 
-/* ---------- тост как системный Android: всегда внизу по центру, над композером и нижней навигацией ---------- */
 html:root[data-theme] #toast{position:fixed !important;left:50% !important;right:auto !important;top:auto !important;
   bottom:calc(178px + var(--sai-b)) !important;z-index:200 !important;pointer-events:none;
   width:max-content;max-width:calc(100vw - 40px);box-sizing:border-box;padding:12px 18px !important;
@@ -317,7 +290,6 @@ html:root[data-theme] #toast{position:fixed !important;left:50% !important;right
   opacity:0;transform:translate(-50%,8px);transition:opacity .2s ease,transform .2s ease}
 html:root[data-theme] #toast.on{opacity:1;transform:translate(-50%,0)}
 
-/* ---------- ошибка ответа: карточка вместо длинной пилюли ---------- */
 html:root[data-theme] .status-line.is-card{display:block;padding:2px 14px 10px}
 html:root[data-theme] .status-line.is-card.hide{display:none}
 html:root[data-theme] .retry-card{background:var(--card);border-radius:20px;padding:12px 12px 10px;color:var(--lc-t)}
@@ -332,7 +304,6 @@ html:root[data-theme] .retry-card{background:var(--card);border-radius:20px;padd
 .rc-n .spin{width:11px;height:11px}
 .is-retry .st-line{display:none !important}
 
-/* ---------- ник ---------- */
 html:root[data-theme] .nick-in{width:100%;box-sizing:border-box;height:50px;padding:0 18px;border-radius:25px;border:0;background:var(--fx-btn);color:var(--lc-t);font:600 17px var(--lc-font);text-align:center}
 html:root[data-theme] .nick-card{padding:14px 16px;display:flex;flex-direction:column;gap:10px;margin-top:10px}
 html:root[data-theme] .status-line.is-card{background:transparent !important;border:0 !important;box-shadow:none !important;border-radius:0 !important;margin:0 !important;width:auto !important;max-width:none !important}
@@ -341,7 +312,6 @@ html:root[data-theme] .retry-card .btn{white-space:nowrap;padding:0 14px;height:
 .rc-n{white-space:nowrap}
 html:root[data-theme] #composer .cbar-left .hud-pill.model-pill span{max-width:none}
 
-/* ---------- шапка: круг крупнее, имя по центру, значки по центру кнопок, затухание короче ---------- */
 html:root[data-theme] #top.liry-top{height:calc(118px + var(--sai-t))}
 html:root[data-theme] #top.liry-top::before{bottom:0;background:linear-gradient(180deg,var(--bg) 0,var(--bg) 22%,color-mix(in srgb,var(--bg) 62%,transparent) 62%,transparent 100%)}
 html:root[data-theme] .liry-ring{width:82px;height:82px}
@@ -349,26 +319,21 @@ html:root[data-theme] .liry-pill{left:auto !important;transform:none !important;
 html:root[data-theme] #top .top-right-pill .pill-ibtn{display:grid !important;place-items:center;padding:0 !important;line-height:0}
 html:root[data-theme] #top .top-menu-btn{display:grid !important;place-items:center;padding:0 !important;line-height:0}
 
-/* ---------- под поле ввода и под профиль в меню всё уходит мягко ---------- */
 html:root[data-theme] #composer{position:relative}
 html:root[data-theme] #composer::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:30px;background:linear-gradient(180deg,transparent,var(--bg));pointer-events:none;z-index:1}
 html:root[data-theme] .lcd-prof{position:relative}
 html:root[data-theme] .lcd-prof::before{content:'';position:absolute;left:-12px;right:-12px;bottom:100%;height:48px;background:linear-gradient(180deg,transparent,var(--sheet) 85%);pointer-events:none}
 .kb-open #bottom-bar .glass-tabs,.kb-open .glass-tabs{display:none !important}
 
-/* ---------- пути и команды в тексте: без рваных рамок ---------- */
 html:root[data-theme] .msg .p-text :not(pre)>code{border:0 !important;background:color-mix(in srgb,var(--lc-t) 9%,transparent) !important;border-radius:6px;padding:1px 5px;font-size:.84em;overflow-wrap:anywhere;word-break:break-word;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 html:root[data-theme] .msg .p-text :not(pre)>code.long{display:block;margin:5px 0;padding:8px 11px;border-radius:12px;line-height:1.45}
 
-/* Plus menu: плотная карточка над композером, единый стиль */
 html:root[data-theme] #composer{position:relative}
 html:root[data-theme] .plus-menu{position:absolute;left:12px;bottom:calc(100% + 10px);z-index:90;max-height:calc(100dvh - 170px);overflow:auto;width:min(320px,calc(100vw - 24px));box-sizing:border-box;padding:8px;border-radius:24px;background:var(--lc-panel);border:1px solid var(--lc-ln);box-shadow:0 18px 44px rgba(0,0,0,.18);opacity:0;transform:translateY(10px) scale(.96);transform-origin:bottom left;transition:opacity .18s ease,transform .22s cubic-bezier(.2,1.4,.4,1)}
 html:root[data-theme] .plus-menu.on{opacity:1;transform:none}
 html:root[data-theme] .lc-theme{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 html:root[data-theme] .lc-theme small{flex-basis:100%}
-/* одиночный переключатель на главной настроек выровнен как остальные строки */
 html:root[data-theme] .lcs-grp>.settings-row{padding-left:0;padding-right:0;margin:0;background:transparent;border:0;box-shadow:none}
-/* открытое меню «+» лежит выше круга Лири и верхних кнопок */
 html:root[data-theme] #composer.plus-open{z-index:60}
 html:root[data-theme] .plus-row{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:7px 10px;border:0;border-radius:16px;background:transparent;color:var(--lc-t);text-align:left;font-family:var(--lc-font)}
 html:root[data-theme] .plus-row:active{background:var(--lc-cd)}
@@ -379,15 +344,11 @@ html:root[data-theme] .plus-txt b{font-size:15px;font-weight:600}
 html:root[data-theme] .plus-txt i{font-style:normal;font-size:12.5px;color:var(--lc-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html:root[data-theme] .plus-sep{height:1px;margin:6px 10px;background:var(--lc-ln)}
 
-/* Photo preview: единый стиль приложения, плотные поверхности, обе темы */
 .news-text a{color:var(--lc-t);text-decoration:underline;word-break:break-all}
-/* мелкие кривости: перенос подписи в переключателе, цвет ползунков под тему */
 html:root[data-theme] .lc-choice button{white-space:nowrap}
 html:root[data-theme] input[type=range]{accent-color:var(--lc-t)}
-/* список приложений: значок и название в одну строку по центру */
 html:root[data-theme] .app-chooser-list .dock-opt-row{display:flex;align-items:center;gap:12px;text-align:left}
 html:root[data-theme] .app-chooser-list .settings-row-icon{flex:none;margin:0}
-/* свой провайдер: длинное название переключателя переносится, ключ не прячется под «Показать» */
 html:root[data-theme] .api-sheet-wrap .settings-row-text b{white-space:normal}
 html:root[data-theme] .api-sheet-wrap .api-native-ctrl{display:flex;align-items:center;gap:8px}
 html:root[data-theme] .api-sheet-wrap .api-native-ctrl>:is(input,textarea){flex:1;min-width:0}

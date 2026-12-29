@@ -1,13 +1,8 @@
-// Connectors: catalog of popular MCP services, custom connectors, and in-chat
-// connection proposals emitted by the agent as ```ocm-connector blocks.
-// Pure helpers (catalog, parser, validation) are exported for node unit tests.
 (function () {
 'use strict';
 const hasDom = typeof window !== 'undefined' && typeof document !== 'undefined';
 const O = hasDom ? (window.OCM = window.OCM || {}) : {};
 
-// ---------- logo marks: detailed inline SVG, monochrome (currentColor) ----------
-// Each mark is drawn in a 24x24 box; opacity layers give the silver/gray depth.
 const LOGOS = {
   github: '<path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3z"/>',
   magnific: '<path fill="currentColor" d="M3.6 20.4 7.2 3.6h3.1l1.7 6.1 1.7-6.1h3.1l3.6 16.8h-3.5l-1.7-8.2-2.1 6.4h-2.2l-2.1-6.4-1.7 8.2z"/><path fill="currentColor" opacity=".45" d="M12 9.7 10.3 3.6h3.4z"/>',
@@ -31,7 +26,6 @@ const LOGOS = {
   tavily: '<path fill="currentColor" d="M4 4.4h16v3.4h-6.2v12.4h-3.6V7.8H4z"/><path fill="currentColor" opacity=".45" d="M13.8 7.8h6.2V4.4h-6.2z"/><circle cx="18.6" cy="17.6" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m20.5 19.5 1.8 1.8"/>'
 };
 
-// ---------- catalog (official remote MCP endpoints, checked 2026-12-19) ----------
 const CATS = ['Код', 'Медиа и 3D', 'Данные', 'Продуктивность', 'Инфраструктура', 'Поиск'];
 const CATALOG = [
   { id: 'github', name: 'GitHub', cat: 'Код', url: 'https://api.githubcopilot.com/mcp/', auth: 'key', authLabel: 'Токен (вход по аккаунту GitHub не даёт)', keyLabel: 'Personal access token', keyUrl: 'https://github.com/settings/tokens/new?description=Liry%20Code&scopes=repo,read:org,workflow', desc: 'Репозитории, issues, pull request-ы и Actions' },
@@ -58,7 +52,6 @@ const CATALOG = [
 CATALOG.forEach(c => { c.logo = LOGOS[c.id]; c.kind = 'catalog'; });
 const byId = id => CATALOG.find(c => c.id === id) || null;
 
-// ---------- pure helpers ----------
 const cleanText = (v, max) => String(v == null ? '' : v).replace(/[<>\u0000-\u001f\u007f]/g, '').trim().slice(0, max || 200);
 const isLocalHost = host => host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
 function validRemoteUrl(v) {
@@ -86,11 +79,6 @@ function parseEnvLines(text) {
   });
   return { env, errors };
 }
-// ---------- generated SVG icon: prompt, extraction, sanitization ----------
-// The model returns raw SVG markup, so it is treated as untrusted input:
-// whitelist elements/attributes only, colors forced to currentColor/none,
-// no scripts, links, images, styles, event handlers or external references.
-// Returns the sanitized INNER markup for a 0 0 24 24 viewBox, or ''.
 const SVG_ELEMENTS = new Set(['path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'g']);
 const SVG_NUM_ATTRS = new Set(['cx', 'cy', 'r', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'rx', 'ry']);
 function sanitizeSvgIcon(input) {
@@ -111,7 +99,7 @@ function sanitizeSvgIcon(input) {
       if (w && ht && Number(w[1]) > 0) box = [0, 0, Number(w[1]), Number(ht[1])];
     }
     if (box) {
-      if (Math.abs(box[2] - box[3]) > 0.01) return ''; // icon must be square
+      if (Math.abs(box[2] - box[3]) > 0.01) return '';
       const k = 24 / box[2];
       if (Math.abs(k - 1) > 0.001 || box[0] || box[1])
         wrap = 'translate(' + (-box[0] * k).toFixed(3) + ' ' + (-box[1] * k).toFixed(3) + ') scale(' + k.toFixed(4) + ')';
@@ -126,7 +114,7 @@ function sanitizeSvgIcon(input) {
   const out = [], stack = [];
   let nodes = 0, drawable = 0;
   for (const tok of tokens) {
-    if (!tok.startsWith('<')) continue; // text nodes (incl. <text> content) are dropped
+    if (!tok.startsWith('<')) continue;
     const close = /^<\/\s*([a-zA-Z][\w:-]*)\s*>$/.exec(tok);
     if (close) {
       const name = close[1].toLowerCase();
@@ -138,7 +126,7 @@ function sanitizeSvgIcon(input) {
     const open = /^<\s*([a-zA-Z][\w:-]*)((?:\s+[^<>]*?)?)(\/?)>$/.exec(tok);
     if (!open) return '';
     const name = open[1].toLowerCase(), attrSrc = open[2] || '', selfClose = open[3] === '/';
-    if (!SVG_ELEMENTS.has(name)) continue; // script/foreignObject/image/use/a/text/style/... dropped
+    if (!SVG_ELEMENTS.has(name)) continue;
     if (++nodes > 90 || stack.length > 6) return '';
     if (name !== 'g') drawable++;
     const attrs = [];
@@ -172,7 +160,6 @@ function sanitizeSvgIcon(input) {
       } else if (SVG_NUM_ATTRS.has(key)) {
         if (num(val)) attrs.push(key + '="' + val + '"');
       }
-      // every other attribute (id, class, style, href, xlink:href, on*, ...) is dropped
     }
     const tag = '<' + name + (attrs.length ? ' ' + attrs.join(' ') : '');
     if (selfClose) out.push(tag + '/>');
@@ -214,8 +201,6 @@ function iconPrompt(params) {
     '- It will be shown small (about 30px) in a rounded monochrome tile, so bold shapes and clear negative space; avoid hairlines and tiny details.'
   ].filter(Boolean).join('\n');
 }
-// Pull the assistant text out of a sync message response ({info, parts})
-// or a message list ([{info, parts}, ...]).
 function messageText(resp) {
   const fromParts = parts => (Array.isArray(parts) ? parts : [])
     .filter(p => p && p.type === 'text' && typeof p.text === 'string')
@@ -230,7 +215,6 @@ function messageText(resp) {
   if (resp && typeof resp === 'object') return fromParts(resp.parts);
   return '';
 }
-// Validate a custom connector form / agent proposal. Returns {ok, errors, value}.
 function validateCustom(input, takenIds, selfId) {
   input = input || {};
   const errors = [];
@@ -264,8 +248,6 @@ function validateCustom(input, takenIds, selfId) {
   }
   return { ok: !errors.length, errors, value };
 }
-// Normalize an agent proposal. Catalog ids always resolve to the catalog entry:
-// an agent-supplied url/name/logo for a catalog id is ignored (no spoofing).
 function normalizeProposal(raw, customList) {
   if (!raw || typeof raw !== 'object') return null;
   const reason = cleanText(raw.reason, 160);
@@ -283,8 +265,6 @@ function normalizeProposal(raw, customList) {
   }
   return null;
 }
-// Split assistant text into markdown segments and connector proposals.
-// An unclosed fence (streaming) becomes a pending segment: raw JSON never shows.
 function parseProposals(text, customList) {
   const src = String(text || '');
   const segments = [];
@@ -301,7 +281,6 @@ function parseProposals(text, customList) {
   }
   if (last < src.length) {
     let rest = src.slice(last);
-    // Partial fence still streaming in, e.g. "```ocm-conn" at the very end.
     const partial = /```[a-z-]*$/.exec(rest);
     if (partial && 'ocm-connector'.startsWith(partial[0].slice(3)) && partial[0].length > 3) {
       if (partial.index > 0) segments.push({ type: 'text', text: rest.slice(0, partial.index) });
@@ -317,7 +296,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = pure;
 O.connectors = pure;
 if (!hasDom) return;
 
-// ---------- runtime ----------
 const h = O.h, api = O.api;
 const encN = n => encodeURIComponent(n);
 const cfg = {
@@ -329,9 +307,9 @@ const saveCustomList = l => O.store.set('custom_connectors', l);
 const allDefs = () => CATALOG.concat(customList().map(c => Object.assign({ kind: 'custom', cat: 'Мои' }, c)));
 const defById = id => allDefs().find(c => c.id === id) || null;
 
-let liveStatus = {};      // name -> {status,error} from GET /mcp
+let liveStatus = {};
 let statusLoaded = false;
-const cardCache = new Map(); // partId:index:key -> element (state survives rerenders)
+const cardCache = new Map();
 const busy = new Set();
 
 function cfgEntryFor(def) {
@@ -341,7 +319,6 @@ function cfgEntryFor(def) {
   if (def.url) for (const k of Object.keys(m)) if (m[k] && m[k].type === 'remote' && m[k].url === def.url) return { name: k, entry: m[k] };
   return null;
 }
-// not_connected | connected | needs_auth | needs_client_registration | failed | disabled | configured
 function statusOf(def) {
   const found = cfgEntryFor(def);
   if (!found) return { state: 'not_connected' };
@@ -373,7 +350,6 @@ function mcpConfigFor(def, opts) {
   return o;
 }
 const DCR_ERR = /dynamic client registration|client.?registration|needs_client_registration|client[_ ]id/i;
-// понятная причина вместо ответа сервера по-английски
 function mcpWhy(err) {
   const s = String(err || '');
   if (DCR_ERR.test(s)) return 'сервис не пускает новые приложения по входу в аккаунт';
@@ -381,10 +357,8 @@ function mcpWhy(err) {
   return s.slice(0, 140);
 }
 const hasSavedKey = def => { const e = cfgEntryFor(def), c = e && cfg.read().obj; const x = c && c.mcp && c.mcp[e.name]; return !!(x && x.headers && Object.keys(x.headers).length); };
-// Нужен ли токен: сервис так устроен или только что отказал во входе по аккаунту.
 const needsKey = (def, st) => !!def.keyLabel && ((def.auth === 'key' && !hasSavedKey(def)) ||
   (!!st && (st.state === 'needs_client_registration' || DCR_ERR.test(String(st.error || '')) || (st.state === 'failed' && def.auth === 'key'))));
-// Окно с одним полем: вставил токен и подключил.
 function askKey(def, done) {
   const inp = h('input', { class: 'mono', type: 'password', placeholder: def.keyLabel, autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off' });
   const err = h('div', { class: 'conn-error hide' });
@@ -410,7 +384,6 @@ function askKey(def, done) {
   };
   setTimeout(() => inp.focus(), 200);
 }
-// Write config + ask the server to connect. Returns the resulting status object.
 async function connectDef(def, opts) {
   opts = opts || {};
   const c = cfg.read();
@@ -418,7 +391,6 @@ async function connectDef(def, opts) {
   c.obj.mcp = c.obj.mcp || {};
   const prev = c.obj.mcp[def.id];
   const conf = mcpConfigFor(def, opts);
-  // Keep previously saved headers/oauth tweaks when reconnecting without a key.
   if (prev && !opts.apiKey && !def.headerName && prev.headers) { conf.headers = prev.headers; conf.oauth = prev.oauth; }
   c.obj.mcp[def.id] = conf;
   const w = cfg.write(c.obj);
@@ -452,7 +424,6 @@ async function removeDef(def) {
 }
 O.connectConnector = connectDef;
 
-// ---------- logo tile ----------
 function logoTile(def, size) {
   const tile = h('span', { class: 'conn-tile' + (size ? ' ' + size : '') });
   const generated = def.kind !== 'catalog' && def.logoSvg ? sanitizeSvgIcon(def.logoSvg) : '';
@@ -476,7 +447,6 @@ function monogram(def) {
 }
 O.connectorLogoTile = logoTile;
 
-// ---------- in-chat proposal card ----------
 const dismissed = () => O.store.get('connector_dismissed', {}) || {};
 function setDismissed(key, v) { const d = dismissed(); if (v) d[key] = Date.now(); else delete d[key]; O.store.set('connector_dismissed', d); }
 
@@ -485,7 +455,7 @@ function proposalCard(proposal, cacheKey) {
   if (cached) { cached._connDraw && cached._connDraw(); return cached; }
   const def = proposal.def;
   const el = h('div', { class: 'conn-card' });
-  let localState = null; // connecting | error | needs_auth handled via statusOf
+  let localState = null;
   let errText = '';
   const draw = () => {
     const st = statusOf(def);
@@ -543,7 +513,6 @@ function proposalCard(proposal, cacheKey) {
     if (needsKey(def, statusOf(def))) { askKey(def, () => { localState = null; refreshStatus().then(draw); }); return; }
     busy.add(def.id); localState = 'connecting'; errText = ''; draw();
     try {
-      // A proposed custom connector becomes a saved custom connector on connect.
       if (proposal.kind === 'proposed' && !customList().some(c => c.id === def.id)) {
         saveCustomList(customList().concat([{ id: def.id, name: def.name, desc: def.desc, logo: def.logo || '', logoSvg: def.logoSvg || '', monogram: def.monogram || '', type: 'remote', url: def.url }]));
       }
@@ -566,8 +535,6 @@ function proposalCard(proposal, cacheKey) {
   return el;
 }
 
-// Render assistant markdown with connector cards spliced in. Returns false when
-// the text has no proposal, so the caller keeps the plain markdown path.
 O.renderAssistantText = (el, text, partId) => {
   if (!/```ocm-connector|```[a-z-]*$/.test(text || '')) return false;
   const segments = parseProposals(text, customList());
@@ -594,7 +561,6 @@ O.renderAssistantText = (el, text, partId) => {
   return true;
 };
 
-// ---------- catalog sheet ----------
 const ST_LABEL = { connected: ['Подключён', 'ok'], needs_auth: ['Нужна авторизация', 'warn'], needs_client_registration: ['Нужен client ID', 'warn'], failed: ['Ошибка', 'err'], disabled: ['Отключён', ''], configured: ['Добавлен', 'warn'], unknown: ['Проверяется', 'warn'] };
 O.openConnectors = () => {
   let query = '', cat = 'Все';
@@ -738,13 +704,6 @@ function openDetail(def, redraw) {
   return s;
 }
 
-// ---------- AI-generated icon for a custom connector ----------
-// Uses the currently selected model (any provider) in a throwaway session:
-// POST /session -> synchronous POST /session/:id/message (tools disabled,
-// icon-designer system prompt) -> DELETE /session/:id, also on error, so no
-// junk chat is left behind. The hidden title/summary/compaction agents are
-// deliberately not used: their system prompts would return a title/summary
-// instead of an icon. Returns sanitized inner SVG markup.
 const ICON_TOOLS_OFF = { '*': false, bash: false, edit: false, write: false, read: false, grep: false, glob: false, list: false, task: false, webfetch: false, websearch: false, todowrite: false, todoread: false, skill: false, question: false, apply_patch: false, lsp: false };
 async function generateIconSvg(params) {
   const model = O.S && O.S.model;
@@ -766,7 +725,7 @@ async function generateIconSvg(params) {
     let text = messageText(resp);
     const infoErr = resp && resp.info && resp.info.error;
     if (!text && infoErr) throw new Error((infoErr.data && infoErr.data.message) || infoErr.message || infoErr.name || 'Модель вернула ошибку');
-    if (!text) { // some server versions answer the sync call without parts
+    if (!text) {
       const arr = await api('GET', '/session/' + sid + '/message', null, { timeout: 20000 });
       text = messageText(arr);
     }
@@ -786,7 +745,6 @@ async function generateIconSvg(params) {
 }
 O.generateConnectorIcon = generateIconSvg;
 
-// ---------- custom connector form ----------
 O.openCustomConnectorForm = (existing, redraw) => {
   const isEdit = !!existing;
   const found = existing ? cfgEntryFor(existing) : null;
@@ -812,8 +770,6 @@ O.openCustomConnectorForm = (existing, redraw) => {
   const envInp = h('textarea', { class: 'mono', rows: '3', placeholder: 'API_KEY=значение (по одному на строку)' });
   envInp.value = entry.environment ? Object.entries(entry.environment).map(([k, v]) => k + '=' + v).join('\n') : '';
 
-  // --- AI icon state: generated on blur of name/description, never overwrites
-  // a manually entered logo URL / monogram, cached by parameter hash. ---
   const manualLogo = () => !!(logoInp.value.trim() || monoInp.value.trim());
   let generatedSvg = !manualLogo() && existing && existing.logoSvg ? sanitizeSvgIcon(existing.logoSvg) : '';
   const formParams = () => {
@@ -881,9 +837,9 @@ O.openCustomConnectorForm = (existing, redraw) => {
     const seq = ++genSeq;
     genState = 'loading'; genErr = ''; drawPreview();
     generateIconSvg(params).then(svg => {
-      if (formClosed || seq !== genSeq) return; // stale: newer generation or form closed
+      if (formClosed || seq !== genSeq) return;
       iconCache.set(key, svg);
-      if (iconParamsKey(formParams()) !== key) { // params changed mid-flight: drop and redraw for the new ones
+      if (iconParamsKey(formParams()) !== key) {
         genState = 'idle'; drawPreview();
         if (document.activeElement !== nameInp && document.activeElement !== descInp) scheduleGenerate();
         return;

@@ -1,4 +1,3 @@
-// «Что делает Лири»: только названия шагов, нажал — подробности открылись под строкой. В ленте чата этого нет.
 (function(){
 const O=window.OCM,h=O.h,S=O.S,bus=O.bus;
 const tr=(en,ru)=>O.tr(en,ru);
@@ -8,7 +7,6 @@ const outputOf=p=>{const st=p.state||{},md=st.metadata||{};return O.stripAnsi(st
 const inputOf=p=>(p.state&&p.state.input)||{};
 const exitOf=p=>{const md=(p.state&&p.state.metadata)||{};return md.exit!=null&&md.exit!==0?md.exit:null};
 const failed=p=>p.type==='tool'&&(!!(p.state&&p.state.status==='error')||exitOf(p)!=null);
-// [значок, идёт сейчас, уже сделано]
 const VERBS={
   bash:['terminal','Выполняет команду','Команда'],
   read:['file','Читает файл','Прочитала файл'],
@@ -32,14 +30,12 @@ function subject(p){
   if(path)return r(path);
   return String(i.query||i.url||i.name||i.pattern||i.description||(p.state&&p.state.title)||'');
 }
-// live — шаг правда идёт: после остановки ответа части без конца не должны вечно «думать»
 function label(p,live){
   if(p.type==='reasoning')return live?tr('Thinking','Думает'):tr('Thoughts','Мысли');
   const v=VERBS[p.tool]||['code',p.tool,p.tool];return live?v[1]:v[2];
 }
 const iconOf=p=>p.type==='reasoning'?'bulb':(VERBS[p.tool]||['code'])[0];
 
-// Раскрытая часть: перерисовываем только когда данные изменились, прокрутку вывода не сбиваем.
 function fillBody(box,p){
   const sig=p.type==='reasoning'?String(textOf(p).length):[p.state&&p.state.status,outputOf(p).length,JSON.stringify(inputOf(p)).length].join('|');
   if(box._sig===sig)return;box._sig=sig;
@@ -56,7 +52,6 @@ function fillBody(box,p){
   if(neu)neu.scrollTop=old?(stick?neu.scrollHeight:top):(running(p)?neu.scrollHeight:0);
 }
 
-// Круглое окно с Лири: живой клип поверх портрета. Работает — печатает, свободна — отдыхает.
 function face(){
   const poster=(window.OCM_LIRY_ASSETS&&window.OCM_LIRY_ASSETS.poster)||'';
   const v=h('video',{class:'al-clip',playsinline:'',preload:'auto'});v.muted=true;v.loop=true;
@@ -74,7 +69,6 @@ function face(){
 }
 
 let sheet=null;
-// шаги последнего ответа
 function items(){
   const list=S.sid?O.visibleMsgs(S.sid):[],out=[];
   let a=list.length-1;while(a>=0&&list[a].info.role!=='assistant')a--;
@@ -90,7 +84,6 @@ function close(){
   if(!sheet)return;const s=sheet;sheet=null;clearInterval(s.timer);
   s.wrap.classList.add('out');setTimeout(()=>s.wrap.remove(),320);
 }
-// Список шагов: в телефонной шторке и в правой колонке на компьютере он один и тот же.
 function panel(body,onLeave,onBusy){
   const list=h('div'),empty=h('div',{class:'al-empty'});
   const again=h('div',{class:'al-retry',hidden:true});

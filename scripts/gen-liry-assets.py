@@ -16,7 +16,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/workspace/ocm-work/liry-src")
 OUT = os.path.join(ROOT, "app/src/main/assets/ui/js/liry-assets.js")
 
-# name -> (file, mime). Order is stable so diffs stay readable.
 ASSETS = [
     ("idle", "idle.mp4", "video/mp4"),
     ("working", "working.mp4", "video/mp4"),

@@ -5,7 +5,6 @@ const wide=()=>innerWidth>=820;
 
 O.tr=(en,ru)=>(O.store.get('lang','ru')==='en'?en:ru);
 
-// Стеклянная навигация: 5 вкладок как в эталоне — Чат, Лента, Файлы, Терминал, Меню.
 const NAV=[
   ['chat','chat',()=>O.tr('Chat','Чат')],
   ['news','news',()=>O.tr('Feed','Лента')],
@@ -19,10 +18,8 @@ function build(){
   if(O.desktop){T=O.desktop.build();wireShell();return}
   const app=O.$('#app');
 
-  // Шапка: стеклянные капсулы — меню слева, Лира по центру (liry.js), голос+ещё справа.
   T.menu=h('button',{class:'top-menu-btn','aria-label':O.tr('Menu','Меню'),onclick:()=>O.openSessions()},O.icon('menu'));
   const topLeft=h('div',{class:'top-left-box'},T.menu);
-  // скрытый слот для совместимости: liry.js ищет .top-status-btn
   T.status=h('span',{class:'top-status-btn',style:{display:'none'},'aria-hidden':'true'});
   T.voice=h('button',{class:'pill-ibtn','aria-label':O.tr('Voice mode','Голосовой режим'),title:O.tr('Voice mode','Голосовой режим'),onclick:()=>O.openVoiceChat&&O.openVoiceChat()},O.icon('wave'));
   T.more=h('button',{class:'pill-ibtn','aria-label':O.tr('More','Ещё'),title:O.tr('More','Ещё'),onclick:openMore},O.icon('dots'));
@@ -31,7 +28,6 @@ function build(){
 
   T.banner=h('div',{id:'banner',class:'hide'});
 
-  // Панели: файлы, чат, лента новостей, боковая (терминал/изменения).
   P.files=h('div',{id:'pane-files',class:'pane'});
   P.chat=h('div',{id:'pane-chat',class:'pane'});
   P.news=h('div',{id:'pane-news',class:'pane'});
@@ -45,7 +41,6 @@ function build(){
 
   const main=h('div',{id:'main'},P.files,P.chat,P.news,P.side);
 
-  // Нижняя стеклянная панель-навигация: активная вкладка — чистый тёмный круг (без WebGL-капли, она давала артефакт-«полумесяц»).
   B.tabs={};
   const glassTabs=h('div',{class:'glass-tabs'});
   O.mountTabs(glassTabs);
@@ -56,7 +51,6 @@ function build(){
   });
   const bottomBar=h('div',{id:'bottom-bar'},glassTabs);
 
-  // Живой фон: серая матовая масса в правом нижнем углу, видна только пока агент работает (html[data-busy=1])
   const aur=h('div',{class:'aur','aria-hidden':'true'},h('i'),h('i'),h('i')),mat=h('div',{class:'mat','aria-hidden':'true'});
   app.append(aur,mat,top,T.banner,main,bottomBar);
 
@@ -189,11 +183,9 @@ O.openTokensModal=()=>{
 
 function updateTop(){
   if(!built)return;
-  // Статус MCP: подсветка кнопки «ещё», если что-то требует внимания.
   const v=Object.values(S.mcp||{});
   const hasErr=v.some(x=>x.status==='failed'||x.status==='needs_auth');
   if(T.more)T.more.classList.toggle('active',hasErr);
-  // Бейдж на вкладке «Чат», когда в другой сессии есть непрочитанное.
   if(B.tabs&&B.tabs.chat){
     const unreadHere=S.sid?((O.hasUnreadMessages&&O.hasUnreadMessages(S.sid))>0):false;
     const badge=B.tabs.chat.querySelector('.tab-badge');
@@ -201,7 +193,6 @@ function updateTop(){
   }
 }
 
-// если сервер долго не поднимается или упал с ошибкой, показываем это прямо в чате: журнал и перезапуск
 let downT=null,stuck=false,bootErr='';
 const restartCore=()=>{stuck=false;bootErr='';clearTimeout(downT);downT=null;updateBanner();try{OC.restartServer()}catch(e){}};
 O.on('boot',d=>{bootErr=String(d.error||'');updateBanner()});
@@ -241,7 +232,6 @@ async function refreshStatus(){
 
 O.enter=async opt=>{
   if(window.OC?.ttsSelect)OC.ttsSelect(O.store.get("voice","irina"));
-  // женский офлайн-голос грузим заранее, чтобы он был готов к первому голосовому ответу
   if(window.OC?.ttsPrepare&&O.store.get("voice","irina")==="irina"&&!O._ttsWarm){O._ttsWarm=1;setTimeout(()=>{try{OC.ttsPrepare()}catch(e){}},5000)}
   build();
   O.saveOpts();
@@ -289,8 +279,6 @@ O.back=()=>{
 };
 
 
-// Звуки только в важных местах: вход в голосовой чат, начало записи, ошибка. Нажатия кнопок беззвучны.
-// Мягкие двухнотные чимы, тихие. Родные звуки Google-распознавателя глушатся на нативной стороне.
 O.playSfx=kind=>{
   try{
     const AC=window.AudioContext||window.webkitAudioContext;
@@ -298,22 +286,21 @@ O.playSfx=kind=>{
     const ctx=O._sfxCtx||(O._sfxCtx=new AC());
     if(ctx.state==='suspended')ctx.resume().catch(()=>{});
     const now=ctx.currentTime+0.01;
-    // [freq Hz, delay s, duration s, peak gain]
     const NOTES={
-      'voice-open': [[659.25,0,0.30,0.042],[880.00,0.09,0.46,0.038]],   // E5 -> A5, rising
-      'voice-start':[[587.33,0,0.22,0.038],[880.00,0.07,0.32,0.034]],   // D5 -> A5, short rising
-      'error':      [[392.00,0,0.28,0.036],[311.13,0.10,0.46,0.034]],   // G4 -> Eb4
-      'unlock':     [[880.00,0,0.14,0.032],[1108.73,0.09,0.18,0.030],[1318.51,0.18,0.42,0.030]] // A5-C#6-E6: админка
+      'voice-open': [[659.25,0,0.30,0.042],[880.00,0.09,0.46,0.038]],
+      'voice-start':[[587.33,0,0.22,0.038],[880.00,0.07,0.32,0.034]],
+      'error':      [[392.00,0,0.28,0.036],[311.13,0.10,0.46,0.034]],
+      'unlock':     [[880.00,0,0.14,0.032],[1108.73,0.09,0.18,0.030],[1318.51,0.18,0.42,0.030]]
     };
     const notes=NOTES[kind];
     if(!notes)return;
     notes.forEach(([freq,delay,dur,vol])=>{
       const t0=now+delay,g=ctx.createGain();
       g.gain.setValueAtTime(0,t0);
-      g.gain.linearRampToValueAtTime(vol,t0+0.022);                    // soft attack, no click
-      g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);              // smooth tail
+      g.gain.linearRampToValueAtTime(vol,t0+0.022);
+      g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
       g.connect(ctx.destination);
-      [[freq,1],[freq*2,0.16]].forEach(([f,mul])=>{                    // fundamental + light harmonic
+      [[freq,1],[freq*2,0.16]].forEach(([f,mul])=>{
         const o=ctx.createOscillator(),og=ctx.createGain();
         o.type='sine';o.frequency.setValueAtTime(f,t0);
         og.gain.setValueAtTime(mul,t0);

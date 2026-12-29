@@ -59,10 +59,6 @@ import java.io.File
 import java.security.MessageDigest
 import kotlin.concurrent.thread
 
-/**
- * One WebView with the bundled OpenCode UI (assets/ui). It only ever loads our own assets;
- * every other link opens in the system browser. All talking to the local server goes through Net.
- */
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var rootView: FrameLayout
@@ -92,9 +88,7 @@ class MainActivity : ComponentActivity() {
     private val pathPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { onPathPicked(it) }
     private val microphonePerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { emit("perms", JSONObject()) }
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { emit("perms", JSONObject()) }
-    // Android 10: полного доступа к файлам нет, вместо него обычные разрешения на хранилище
     private val storagePerm = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { emit("perms", JSONObject()) }
-    // Вложения чата: 0 — обычный выбор файла, 1 — модель принимает вложения, 2 — не принимает (всё уходит путём)
     @Volatile private var chatAttach = 0
     private var chooserAttach = 0
     private var cameraShot: File? = null
@@ -111,7 +105,6 @@ class MainActivity : ComponentActivity() {
         val uris: List<Uri> = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri }
             else listOfNotNull(r.data?.data)
         if (mode == 0) { cb?.onReceiveValue(uris.toTypedArray().takeIf { it.isNotEmpty() }); return@registerForActivityResult }
-        // маленькое читает страница, большое и непонятное уходит в чат путём — без ограничения размера
         val (inline, byPath) = uris.partition { fitsInline(it, mode) }
         cb?.onReceiveValue(inline.toTypedArray().takeIf { it.isNotEmpty() })
         byPath.forEach { onPathPicked(it) }
@@ -128,7 +121,7 @@ class MainActivity : ComponentActivity() {
             mime.startsWith("text/") -> size <= 512 * 1024
             mode != 1 -> false
             mime == "image/gif" -> size <= 8 * mb
-            mime.startsWith("image/") -> size <= 40 * mb   // крупные фото страница сама ужимает
+            mime.startsWith("image/") -> size <= 40 * mb
             mime == "application/pdf" -> size <= 8 * mb
             else -> false
         }
@@ -155,35 +148,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---- suppressing the recognizer's own start beep -------------------------------------------
-    // The Google recognizer plays a loud chime when listening starts; the UI plays its own soft
-    // cue instead. There is no API to disable the chime, so every stream it could use is silenced
-    // for a short window around the start and then restored to exactly what it was.
-    //
-    // The previous version muted only STREAM_MUSIC/STREAM_NOTIFICATION with ADJUST_MUTE and
-    // restored the moment onReadyForSpeech arrived — and the chime was still audible on a
-    // Samsung S21. The likely reasons, all covered now:
-    //  * the chime starts at/after onReadyForSpeech (or is a long two-tone), so restoring on
-    //    "ready" unmuted its tail — the mute is now held ~800ms past ready;
-    //  * on One UI the beep may go through STREAM_SYSTEM / STREAM_RING / STREAM_ALARM, which
-    //    were left alone before — all five streams are silenced now;
-    //  * ADJUST_MUTE does not reliably silence system sounds on Samsung — audible streams are
-    //    set to volume 0 instead (STREAM_RING keeps ADJUST_MUTE: forcing its volume to 0 can
-    //    flip the ringer mode to vibrate/silent on some OEMs), with ADJUST_MUTE as fallback
-    //    when setStreamVolume is refused (e.g. DND without policy access);
-    //  * the mute now starts BEFORE createSpeechRecognizer, in case binding to the recognition
-    //    service already makes noise.
-    // Original volume/mute state of every stream is recorded and restored exactly; a stream the
-    // user had already muted or set to 0 is never touched. Restore is guaranteed on every path
-    // (ready+delay, results, error, cancel, destroy, onPause, activity destroy) plus a timeout
-    // failsafe, so the device is never left silent. TTS is never speaking while the recognizer
-    // starts, and barge-in uses AudioRecord directly, so neither is affected by the window.
-    // The same path serves the voice chat and composer dictation (both call beginHeadlessVoice).
     private enum class RecMuteHow { NONE, VOLUME, MUTE }
     private data class RecStreamState(val stream: Int, val volume: Int, val wasMuted: Boolean, val how: RecMuteHow)
 
     private val recMuteLock = Any()
-    private var recMuteSaved: List<RecStreamState> = emptyList() // non-empty while WE hold the mute
+    private var recMuteSaved: List<RecStreamState> = emptyList()
     private var recMuteStartedAt = 0L
     private val recMuteTimeout = Runnable { restoreRecognizerMute("timeout") }
     private val recMuteReadyRestore = Runnable { restoreRecognizerMute("session end + 700ms") }
@@ -199,8 +168,6 @@ class MainActivity : ComponentActivity() {
 
     private fun muteRecognizerBeep() {
         synchronized(recMuteLock) {
-            // Idempotent: a repeated start while already muted must not overwrite the record of
-            // the original levels, or restore would "restore" our own silence.
             if (recMuteSaved.isNotEmpty()) {
                 Log.i("OCM-VOICE", "recognizer mute already held, extending failsafe")
                 ui.removeCallbacks(recMuteTimeout)
@@ -227,7 +194,6 @@ class MainActivity : ComponentActivity() {
                             am.setStreamVolume(stream, 0, 0)
                             RecMuteHow.VOLUME
                         } catch (e: Exception) {
-                            // e.g. SecurityException under DND: fall back to ADJUST_MUTE
                             Log.w("OCM-VOICE", "setStreamVolume(${recStreamName(stream)},0) refused (${e.message}), ADJUST_MUTE fallback")
                             am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
                             RecMuteHow.MUTE
@@ -244,17 +210,11 @@ class MainActivity : ComponentActivity() {
             Log.i("OCM-VOICE", "recognizer mute on: " + saved.joinToString(" ") {
                 "${recStreamName(it.stream)} vol=${it.volume} muted=${it.wasMuted} how=${it.how}"
             })
-            // Failsafe: if no callback ever arrives, never leave the device muted.
             ui.removeCallbacks(recMuteTimeout)
             ui.postDelayed(recMuteTimeout, 30000)
         }
     }
 
-    /**
-     * Ready arrived. The mute is NOT released here any more: the recognizer plays its second
-     * chime when the user stops talking, so the silence now lasts for the whole session and is
-     * released shortly after the final result/error (see [finishSpeechRec]).
-     */
     private fun scheduleRecognizerMuteRestore() {
         synchronized(recMuteLock) {
             if (recMuteSaved.isEmpty()) return
@@ -269,7 +229,7 @@ class MainActivity : ComponentActivity() {
         synchronized(recMuteLock) {
             if (recMuteSaved.isEmpty()) return
             val saved = recMuteSaved
-            recMuteSaved = emptyList() // claim first: restore is idempotent, runs at most once
+            recMuteSaved = emptyList()
             ui.removeCallbacks(recMuteTimeout)
             ui.removeCallbacks(recMuteReadyRestore)
             val heldMs = System.currentTimeMillis() - recMuteStartedAt
@@ -283,8 +243,6 @@ class MainActivity : ComponentActivity() {
                 try {
                     when (st.how) {
                         RecMuteHow.VOLUME ->
-                            // Restore exactly the saved level, unless the user changed the
-                            // volume during the window (then it is no longer 0: leave theirs).
                             if (am.getStreamVolume(st.stream) == 0 && !am.isStreamMute(st.stream)) {
                                 am.setStreamVolume(st.stream, st.volume, 0)
                             } else {
@@ -314,14 +272,7 @@ class MainActivity : ComponentActivity() {
         speechRec = null
     }
 
-    /**
-     * The recognizer session is over (results or error): destroy it right away instead of
-     * keeping it alive until the next start. A lingering Google recognizer can hold audio
-     * focus / communication mode and duck the TTS answer that follows.
-     */
     private fun finishSpeechRec(rec: SpeechRecognizer) {
-        // A late callback from a superseded session must not unmute the new session's start.
-        // The end-of-input chime can still be playing: release the mute ~0.7 s after the session.
         if (speechRec === rec || speechRec == null) {
             ui.removeCallbacks(recMuteReadyRestore)
             ui.removeCallbacks(recMuteTimeout)
@@ -340,8 +291,6 @@ class MainActivity : ComponentActivity() {
             return
         }
         destroySpeechRec()
-        // Silence first, then create: binding to the recognition service may
-        // already make noise on some OEM builds, before startListening.
         muteRecognizerBeep()
         val rec = try {
             SpeechRecognizer.createSpeechRecognizer(this)
@@ -353,9 +302,6 @@ class MainActivity : ComponentActivity() {
         }
         speechRec = rec
         rec.setRecognitionListener(object : RecognitionListener {
-            // A superseded/destroyed session can still deliver late callbacks.
-            // They must not emit into the new session (stale partials, a phantom
-            // error that restarts listening) or touch its mute window.
             private fun stale(what: String): Boolean {
                 if (speechRec === rec) return false
                 Log.i("OCM-VOICE", "dropping stale recognizer callback: $what")
@@ -363,8 +309,6 @@ class MainActivity : ComponentActivity() {
             }
             override fun onReadyForSpeech(params: Bundle?) {
                 if (stale("ready")) return
-                // Do NOT unmute yet: on the S21 the chime starts at/after ready
-                // and restoring here let its tail through. Hold ~800ms more.
                 scheduleRecognizerMuteRestore()
                 emit("voice_state", JSONObject().put("state", "ready"))
             }
@@ -403,7 +347,6 @@ class MainActivity : ComponentActivity() {
                     emit("voice", JSONObject().put("text", text).put("final", true))
                 }
                 emit("voice_state", JSONObject().put("state", "done"))
-                // Destroy before the answer is synthesized/spoken: release mic and audio focus.
                 finishSpeechRec(rec)
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -441,10 +384,7 @@ class MainActivity : ComponentActivity() {
             android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         )
-        // Unlock 90Hz / 120Hz / 144Hz high refresh rate display mode
         unlockHighRefreshRate()
-        // Edge-to-edge: приложение рисуется под системными панелями и вырезом камеры,
-        // отступы передаются в страницу CSS-переменными (--sai-t/--sai-b/--sai-l/--sai-r/--kb).
         immersive = Prefs.get(this, "immersive", "1") == "1"
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -472,7 +412,6 @@ class MainActivity : ComponentActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, ins ->
             val bars = ins.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val kb = if (ins.isVisible(WindowInsetsCompat.Type.ime())) ins.getInsets(WindowInsetsCompat.Type.ime()).bottom else 0
-            // клавиатура: сжимаем окно, а не отступы страницы
             v.setPadding(0, 0, 0, kb)
             val dp = resources.displayMetrics.density
             lastInsets = JSONObject()
@@ -483,18 +422,16 @@ class MainActivity : ComponentActivity() {
         }
         web = WebView(this).apply {
             setBackgroundColor(bg0)
-            // Never use LAYER_TYPE_HARDWARE on WebView as it disables Chromium direct GPU swapchain and caps FPS to 60
             setLayerType(View.LAYER_TYPE_NONE, null)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false   // клипы Лири без звука должны играть сами
+            settings.mediaPlaybackRequiresUserGesture = false
             settings.allowFileAccess = false
             settings.setSupportZoom(false)
             overScrollMode = android.view.View.OVER_SCROLL_NEVER
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
                     val url = r.url
-                    // Ключ моста положен только странице приложения: при каждой её загрузке он выдаётся заново.
                     if (r.isForMainFrame) {
                         gateKey = ""
                         gateArmed = url.host == "appassets.androidplatform.net" && url.path == "/assets/ui/index.html"
@@ -536,7 +473,6 @@ class MainActivity : ComponentActivity() {
                     return loader.shouldInterceptRequest(r.url)
                 }
                 override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean {
-                    // Система выгрузила движок страницы (обычно из-за памяти): пересоздаём экран вместо вылета.
                     (v.parent as? android.view.ViewGroup)?.removeView(v)
                     recreate()
                     return true
@@ -553,7 +489,6 @@ class MainActivity : ComponentActivity() {
                 override fun onShowFileChooser(w: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
                     fileCb?.onReceiveValue(null); fileCb = cb
                     chooserAttach = chatAttach; chatAttach = 0; cameraShot = null
-                    // «Камера» просит снимок: открываем камеру, а не выбор файла
                     if (p.isCaptureEnabled) {
                         try { chooser.launch(cameraIntent()); return true } catch (_: Exception) { cameraShot = null }
                     }
@@ -620,7 +555,6 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) { unlockHighRefreshRate(); applyImmersive() }
     }
 
-    /** Полноэкранный режим: панели скрыты, по свайпу от края показываются на секунду. */
     private fun applyImmersive() {
         try {
             val c = WindowCompat.getInsetsController(window, window.decorView) ?: return
@@ -645,8 +579,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        // If the app is backgrounded inside the recognizer mute window, give
-        // the volume back now instead of relying on the timeout alone.
         restoreRecognizerMute("pause")
     }
 
@@ -684,7 +616,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         stopModel()
-        // Never leave the notification gate stuck on if the activity dies with the chat open.
         Notifier.setVoiceChatActive(this, false)
         destroySpeechRec()
         ui.removeCallbacksAndMessages(null)
@@ -701,7 +632,6 @@ class MainActivity : ComponentActivity() {
         runOnUiThread { web.evaluateJavascript("window.OCEvent&&OCEvent(${JSONObject.quote(name)},$data)", null) }
     }
 
-    /** Tells the UI when the server comes up or goes down. */
     private fun watch() {
         val r = ServerState.ready
         if (r != lastReady) {
@@ -717,9 +647,6 @@ class MainActivity : ComponentActivity() {
 
     private fun uid() = Prefs.get(this, "uid")
 
-    /** A fresh random identity for a guest profile: unique uid, nickname and password.
-     *  Every guest gets their own profile with their own chats, keys and free-quota bucket;
-     *  nobody sits on a shared "local" account anymore. */
     private fun randomGuest() {
         val rnd = java.security.SecureRandom()
         fun hex(n: Int) = ByteArray(n).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
@@ -734,13 +661,11 @@ class MainActivity : ComponentActivity() {
         Prefs.put(this, "name", nick)
         Prefs.put(this, "guestpw", pw)
         Prefs.put(this, "guest", "1")
-        // remembered separately, so "continue as guest" returns to the same profile after a sign-out
         Prefs.put(this, "guestuid", gu)
         Prefs.put(this, "guestemail", em)
         Prefs.put(this, "guestname", nick)
     }
 
-    /** Local data dir key. Never empty after this call: the existing profile or a fresh random guest. */
     private fun ensureUid(): String {
         val u = uid()
         if (u.isNotEmpty()) return u
@@ -775,11 +700,8 @@ class MainActivity : ComponentActivity() {
         return json
     }
 
-    // ---------- Google sign-in ----------
-
     private fun doSignIn() {
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isEmpty()) {
-            // no Google client configured: a random guest profile instead of the old shared "local" one
             if (uid().isEmpty() || Prefs.get(this, "guest") == "1") randomGuest()
             emit("signin", JSONObject().put("ok", true).put("fallback", true)); return
         }
@@ -795,7 +717,6 @@ class MainActivity : ComponentActivity() {
                 if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val g = GoogleIdTokenCredential.createFrom(cred.data)
                     val sub = JSONObject(String(Base64.decode(g.idToken.split(".")[1], Base64.URL_SAFE))).getString("sub")
-                    // one private folder per Google account; the hash cannot be reversed to the account id
                     val uid = MessageDigest.getInstance("SHA-256").digest(sub.toByteArray())
                         .joinToString("") { "%02x".format(it) }.take(24)
                     Prefs.put(this@MainActivity, "uid", uid)
@@ -809,8 +730,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-
-    // ---------- uploads: AGENTS.md, agents, commands, plugins ----------
 
     private fun onPicked(uri: Uri?) {
         val kind = pendingKind ?: return
@@ -842,8 +761,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // opencode находит навык только как skills/<имя>/SKILL.md с name и description в шапке:
-    // одиночный .md, положенный рядом, он молча не видел.
     private fun installSkill(file: File, raw: String): String {
         val text = file.readText().removePrefix("\uFEFF")
         val head = if (text.startsWith("---")) text.indexOf("\n---", 3) else -1
@@ -863,8 +780,6 @@ class MainActivity : ComponentActivity() {
         if (file.isFile) file.delete()
         return slug
     }
-
-    // ---------- attach a file by real path (no base64 upload) ----------
 
     private fun queryDisplayName(uri: Uri): String? =
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -927,7 +842,6 @@ class MainActivity : ComponentActivity() {
                     return@thread
                 }
                 val dir = Runtime.hostPath(this, uid(), "/root/attachments").apply { mkdirs() }
-                // ограничения на размер нет, нужно только место на телефоне
                 if (size > 0 && size > dir.usableSpace - 64L * 1024 * 1024) {
                     emit("picked_path", JSONObject().put("ok", false).put("error", "Не хватает места на телефоне для $name"))
                     return@thread
@@ -945,8 +859,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-
-    // ---------- OpenApp & Web Preview helpers ----------
 
     private fun checkOpenAppTrigger() {
         try {
@@ -994,7 +906,6 @@ class MainActivity : ComponentActivity() {
         val pm = packageManager
         val lower = t.lowercase()
 
-        // 1. Direct Package Launch via known aliases
         val known = mapOf(
             "telegram" to listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram", "org.telegram.plus"),
             "телеграм" to listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram", "org.telegram.plus"),
@@ -1051,7 +962,6 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {}
         }
 
-        // 2. Fallback to Intent URI or Category actions
         val fallbackIntents = when {
             lower in listOf("telegram", "телеграм", "телега", "tg", "тг") ->
                 listOf(Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve")), Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/")))
@@ -1090,7 +1000,6 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {}
         }
 
-        // 3. Search all installed applications by label / name
         try {
             val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
             for (info in apps) {
@@ -1140,7 +1049,6 @@ class MainActivity : ComponentActivity() {
         var actualTarget = target
         val rootDir = Runtime.hostPath(this, u, "/root")
 
-        // Auto-discover existing HTML if target does not exist or is a directory without index.html
         val needsDiscovery = (!actualTarget.exists()) || (actualTarget.isDirectory && !File(actualTarget, "index.html").exists())
         if (needsDiscovery) {
             val searchDir = if (actualTarget.isDirectory && actualTarget.exists()) actualTarget
@@ -1163,8 +1071,6 @@ class MainActivity : ComponentActivity() {
 
         if (baseDir.exists() && baseDir.isDirectory) {
 
-            // Copy web files. Скрытые папки и node_modules не нужны, а общий объём ограничен,
-            // иначе предпросмотр файла из домашней папки копирует всё подряд и приложение зависает.
             var copied = 0L
             var count = 0
             baseDir.walkTopDown()
@@ -1188,7 +1094,6 @@ class MainActivity : ComponentActivity() {
             target.copyTo(File(previewDir, entryName), true)
         }
 
-        // If index.html still doesn't exist, create an interactive HUD directory preview
         val entryFile = File(previewDir, entryName)
         if (!entryFile.exists()) {
             val fileListHtml = StringBuilder()
@@ -1241,8 +1146,6 @@ class MainActivity : ComponentActivity() {
         return "https://appassets.androidplatform.net/_preview/$entryName"
     }
 
-    // ---------- JS bridge ----------
-
     @Volatile private var modelProcess: Process? = null
     private val modelGeneration = java.util.concurrent.atomic.AtomicInteger()
 
@@ -1255,10 +1158,6 @@ class MainActivity : ComponentActivity() {
     @Volatile private var gateKey = ""
     @Volatile private var gateArmed = false
 
-    /**
-     * addJavascriptInterface отдаёт объект всем фреймам, включая предпросмотр чужих страниц.
-     * Поэтому наружу смотрит только этот шлюз: без ключа страницы приложения вызвать мост нельзя.
-     */
     inner class Gate(private val target: Bridge) {
         private val methods = Bridge::class.java.methods
             .filter { it.isAnnotationPresent(JavascriptInterface::class.java) }
@@ -1292,7 +1191,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** В изолированном предпросмотре localStorage недоступен и бросает исключение: подменяем его памятью. */
     private fun withStorageShim(html: String): String {
         val shim = "<script>(function(){function m(){var d=Object.create(null);return{" +
             "getItem:function(k){return k in d?d[k]:null},setItem:function(k,v){d[k]=String(v)}," +
@@ -1307,7 +1205,6 @@ class MainActivity : ComponentActivity() {
 
     inner class Bridge {
         @JavascriptInterface fun localModel(id: String) {
-            // "hf:владелец/репозиторий:файл.gguf:sha256" (текст) или "sdhf:…" (картинки)
             val custom = Regex("^(hf|sdhf):([A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}):([A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.(?:gguf|safetensors)):([0-9a-f]{64})$").matchEntire(id)
             if (custom == null && id !in listOf("stop", "coder", "qwen", "sd")) return
             stopModel()
@@ -1341,13 +1238,12 @@ class MainActivity : ComponentActivity() {
                                     announced = true
                                     report(if (isImage) "image" else "ready")
                                 } else if (line.startsWith("PROGRESS|")) {
-                                    // PROGRESS|что качается|скачано байт|всего байт
                                     val p = line.split('|')
                                     if (p.size == 4) report("loading", p[1], p[2].toLongOrNull() ?: 0, p[3].toLongOrNull() ?: 0)
                                 } else if (line.startsWith("STEP|")) {
                                     report("loading", line.substringAfter('|'))
                                 } else if (line.isNotBlank()) {
-                                    last = line.replace(key, "***").takeLast(160) // только для текста ошибки
+                                    last = line.replace(key, "***").takeLast(160)
                                 }
                             }
                         }
@@ -1372,15 +1268,13 @@ class MainActivity : ComponentActivity() {
             put("perms", perms()); put("flags", flags()); put("ready", ServerState.ready)
         }.toString()
 
-        // --- account / lifecycle ---
         @JavascriptInterface fun signIn() { runOnUiThread { doSignIn() } }
 
-        /** Гостевой профиль: у каждого гостя свой случайный ник и пароль (fresh=true — новый профиль). */
         @JavascriptInterface fun signInGuest(fresh: Boolean) {
             val gu = Prefs.get(this@MainActivity, "guestuid")
             when {
                 fresh -> randomGuest()
-                gu.isNotEmpty() -> { // return to the existing guest profile; its data is still on the phone
+                gu.isNotEmpty() -> {
                     Prefs.put(this@MainActivity, "uid", gu)
                     Prefs.put(this@MainActivity, "email", Prefs.get(this@MainActivity, "guestemail"))
                     Prefs.put(this@MainActivity, "name", Prefs.get(this@MainActivity, "guestname"))
@@ -1391,7 +1285,6 @@ class MainActivity : ComponentActivity() {
             emit("signin", JSONObject().put("ok", true).put("guest", true))
         }
 
-        /** Вход по email без Google: uid = SHA-256(email), как и для Google-аккаунтов. У каждого email — свой изолированный профиль. */
         @JavascriptInterface fun signInEmail(email: String) {
             val e = email.trim().lowercase()
             if (!Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(e)) {
@@ -1410,8 +1303,6 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 Net.sseStop()
                 stopService(Intent(this@MainActivity, OpenCodeService::class.java))
-                // keep uid: chats/files stay on the phone, only the shown profile resets,
-                // and the next "continue as guest" returns to the same data
                 Prefs.put(this@MainActivity, "email", ""); Prefs.put(this@MainActivity, "name", "")
                 lifecycleScope.launch {
                     try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (_: Exception) {}
@@ -1431,8 +1322,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        /** Nuclear retry: wipes every leftover of previous installs (old rootfs, partial extracts,
-         *  renamed-aside dirs), then installs from scratch. Fixes any stale state on the phone. */
         @JavascriptInterface fun resetInstall() {
             thread {
                 try {
@@ -1499,10 +1388,7 @@ class MainActivity : ComponentActivity() {
             if (key in FLAG_KEYS) Prefs.putFlag(this@MainActivity, key, value)
         }
 
-        // While the voice chat is open, Notifier drops event notifications and chimes entirely
-        // (testSound included: JS also uses it as the quota chime, not only as a settings preview).
         @JavascriptInterface fun setVoiceChatActive(active: Boolean) { Notifier.setVoiceChatActive(this@MainActivity, active) }
-        // Экран не гаснет, только пока Лири занята или открыт голосовой чат.
         @JavascriptInterface fun keepAwake(on: Boolean) {
             ui.post {
                 val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -1533,8 +1419,6 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 val rec = speechRec ?: return@runOnUiThread
                 try { rec.stopListening() } catch (_: Exception) {}
-                // stopListening should end in onResults/onError (which destroys the recognizer).
-                // If neither arrives, do not leave the mic/focus held and the UI stuck forever.
                 ui.postDelayed({
                     if (speechRec === rec) {
                         Log.w("OCM-VOICE", "no results after stopListening, destroying recognizer")
@@ -1553,7 +1437,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // --- offline speech synthesis for the voice chat (Piper on sherpa-onnx) ---
         @JavascriptInterface fun insets(): String = lastInsets.toString()
         @JavascriptInterface fun setImmersive(on: Boolean) {
             immersive = on
@@ -1580,7 +1463,6 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun ttsStop() { Tts.stop() }
         @JavascriptInterface fun ttsDelete() { Tts.delete(this@MainActivity) }
 
-        // --- network (local server) ---
         @JavascriptInterface fun http(id: String, method: String, path: String, body: String) {
             Net.request(this@MainActivity, id, method, path, body) { n, d -> emit(n, d) }
         }
@@ -1594,7 +1476,6 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun wsSend(id: String, text: String) { Net.wsSend(id, text) }
         @JavascriptInterface fun wsClose(id: String) { Net.wsClose(id) }
 
-        // --- files (paths as the agent sees them) ---
         @JavascriptInterface fun ls(path: String): String = Runtime.ls(this@MainActivity, uid(), path).toString()
         @JavascriptInterface fun fs(op: String, path: String, arg: String): String = Runtime.fs(this@MainActivity, uid(), op, path, arg).toString()
 
@@ -1618,7 +1499,6 @@ class MainActivity : ComponentActivity() {
             JSONObject().put("ok", true).toString()
         } catch (e: Exception) { JSONObject().put("ok", false).put("err", e.message ?: "failed").toString() }
 
-        // Только хвост: журнал растёт без ограничений и целиком в память не помещается.
         @JavascriptInterface fun readLog(): String = try {
             java.io.RandomAccessFile(File(filesDir, "server.log"), "r").use { f ->
                 val tail = minOf(f.length(), 60_000L).toInt()
@@ -1631,14 +1511,12 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { pendingKind = kind; pendingDir = dir; picker.launch(arrayOf("*/*")) }
         }
 
-        /** Следующий выбор файла — вложение в чат. */
         @JavascriptInterface fun attachMode(accepts: Boolean) { chatAttach = if (accepts) 1 else 2 }
 
         @JavascriptInterface fun pickPath() {
             runOnUiThread { pathPicker.launch(arrayOf("*/*")) }
         }
 
-        // --- clipboard / share / links ---
         @JavascriptInterface fun copy(text: String) {
             runOnUiThread { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("OpenCode", text)) }
         }
@@ -1664,7 +1542,6 @@ class MainActivity : ComponentActivity() {
             return Runtime.isOnline(this@MainActivity)
         }
 
-        // --- Media cache / save / share ---
         @JavascriptInterface fun cacheMediaImage(id: String, src: String, filename: String) {
             thread(name = "media-cache") {
                 try {
@@ -1710,7 +1587,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // --- OTA ---
         @JavascriptInterface fun checkUpdates() {
             thread {
                 val o = JSONObject()
@@ -1750,8 +1626,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-
-    // ---------- Media helpers for image rendering/cache/save/share ----------
 
     private fun imageMimeFromExt(ext: String): String? = when (ext.lowercase()) {
         "png" -> "image/png"

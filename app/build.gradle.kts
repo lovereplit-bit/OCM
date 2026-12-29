@@ -18,7 +18,6 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         ndk { abiFilters.add("arm64-v8a") }
-        // OTA смотрит в публичный релизный репозиторий: код OCM приватный, там только APK.
         buildConfigField("String", "GITHUB_REPO", "\"lovereplit-bit/liry-code-releases\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${System.getenv("GOOGLE_WEB_CLIENT_ID") ?: ""}\"")
     }
@@ -44,7 +43,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
     androidResources { noCompress += listOf("xz", "bz2") }
-    // proot and its loader ship as native libs: this is the only way to exec them on Android 10+
     packaging { jniLibs { useLegacyPackaging = true } }
 }
 
@@ -60,6 +58,5 @@ dependencies {
     implementation("org.tukaani:xz:1.10")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // Offline TTS engine (Piper voices). CI downloads the AAR into app/libs before building.
     implementation(files("libs/sherpa-onnx.aar"))
 }
