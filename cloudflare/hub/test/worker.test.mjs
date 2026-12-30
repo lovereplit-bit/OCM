@@ -403,6 +403,34 @@ test('генерация на hf.space: сон (503) — ожидание и о�
   assert.equal(await count(env), 0, 'квота убрала модель из списка до сброса лимита');
 });
 
+test('Veida 429 rendering: ожидание и повторы, модель не прячется; занято после повторов — честная ошибка', async t => {
+  const env = makeEnv(); env.RENDER_WAIT_MS = '1';
+  let mode = 'busy-then-ok', calls = 0;
+  const busy = () => new Response(JSON.stringify({ error: { message:
+    'Your current run is rendering. Plans run 3 generations side by side — hang tight, this one is almost there. Active task_id: abc123' } }), { status: 429 });
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    if (mode === 'busy-then-ok' && calls <= 2) return busy();
+    if (mode === 'always-busy') return busy();
+    return Response.json({ data: [{ url: 'https://veida.ai/x.png' }] });
+  });
+  const base = 'https://veida.ai/api/v1';
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'custom', base, keys: 'vk-1' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'custom', base, model: 'veida-image-v1', kind: 'image' }] } });
+  const id = (await (await req(env, '/admin/state')).json()).models[0].id;
+  const go = () => req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'cat' } });
+  const r = await go();
+  assert.equal(r.status, 200, 'после ожидания рендера повтор удался');
+  assert.equal(calls, 3, 'два занятых ответа и успешный повтор');
+  assert.equal(await count(env), 1, 'занятый рендер модель не спрятал');
+  mode = 'always-busy'; calls = 0;
+  const r2 = await go();
+  assert.equal(r2.status, 429);
+  assert.match((await r2.json()).error.message, /рендерится/);
+  assert.equal(calls, 4, 'первый запрос и ровно 3 повтора');
+  assert.equal(await count(env), 0, 'после исчерпания повторов модель скрыта обычным правилом');
+});
+
 test('Cloudflare: все пять моделей — content массивом из приложения, стрим с числом в delta', async t => {
   const env = makeEnv(), sent = [];
   const models = ['@cf/openai/gpt-oss-120b', '@cf/qwen/qwen3.8-27b', '@cf/zai-org/glm-4.7-flash',
