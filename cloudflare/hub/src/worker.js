@@ -29,12 +29,85 @@ export const pool = (env, body) => call(env, 'POOL', body);
 
 /* ---------- обращение к провайдеру ---------- */
 const OPTIONAL = ['stream_options', 'parallel_tool_calls', 'max_completion_tokens', 'reasoning_effort', 'store', 'user', 'metadata'];
-function buildBody(src, model, minimal) {
-  const out = { model, messages: src.messages };
-  for (const k of ['stream', 'temperature', 'top_p', 'tools', 'tool_choice', 'stop', 'frequency_penalty', 'presence_penalty', 'response_format', 'seed']) if (src[k] !== undefined) out[k] = src[k];
+/** Cloudflare Workers AI не принимает content массивом частей (Bad input: 'array' not in
+ *  'string'), а приложение шлёт именно так. Для него склеиваем текстовые части в строку,
+ *  картинки/файлы заменяем пометкой; остальные поля сообщения (tool_calls и т.п.) целы. */
+function flattenContent(content) {
+  if (typeof content === 'string') return content;
+  if (content == null) return '';
+  if (!Array.isArray(content)) return String(content);
+  return content.map(part => {
+    if (typeof part === 'string') return part;
+    if (!part || typeof part !== 'object') return '';
+    if (typeof part.text === 'string') return part.text;
+    if (part.type === 'image_url' || part.type === 'image' || part.type === 'input_image') return '[изображение]';
+    if (part.type === 'file' || part.type === 'input_file') return '[файл]';
+    if (typeof part.content === 'string') return part.content;
+    return '';
+  }).filter(Boolean).join('\n');
+}
+const flattenMessages = messages => messages.map(m => m && typeof m === 'object' ? { ...m, content: flattenContent(m.content) } : m);
+function buildBody(src, model, minimal, provider) {
+  const out = { model, messages: provider === 'cloudflare' ? flattenMessages(src.messages) : src.messages };
+  const keys = minimal
+    ? ['stream', 'temperature', 'top_p', 'stop']
+    : ['stream', 'temperature', 'top_p', 'tools', 'tool_choice', 'stop', 'frequency_penalty', 'presence_penalty', 'response_format', 'seed'];
+  for (const k of keys) if (src[k] !== undefined) out[k] = src[k];
   out.max_tokens = Math.min(Number(src.max_tokens ?? src.max_completion_tokens) || 4096, 8192);
   if (!minimal && src.stream_options) out.stream_options = src.stream_options;
   return out;
+}
+/** Cloudflare в стриме отдаёт delta.content числом (0) или null, клиент валидирует string
+ *  и падает. Приводим content к строке и выкидываем нестандартный usage.neurons. */
+function normalizeChatJson(j) {
+  if (!j || typeof j !== 'object') return j;
+  for (const c of Array.isArray(j.choices) ? j.choices : []) {
+    for (const holder of [c?.delta, c?.message]) {
+      if (holder && 'content' in holder && typeof holder.content !== 'string')
+        holder.content = holder.content == null ? '' : String(holder.content);
+    }
+    if (c && 'text' in c && typeof c.text !== 'string') c.text = c.text == null ? '' : String(c.text);
+  }
+  if (j.usage && typeof j.usage === 'object') delete j.usage.neurons;
+  return j;
+}
+/** SSE-поток с нормализацией каждого чанка; события могут резаться по границе чанков. */
+function normalizeStream(body) {
+  const dec = new TextDecoder(), enc = new TextEncoder();
+  let buf = '';
+  const emit = (controller, block) => {
+    const lines = block.split(/\r?\n/);
+    const data = lines.filter(l => l.startsWith('data:')).map(l => l.slice(5).trimStart());
+    if (!data.length) { controller.enqueue(enc.encode(block + '\n\n')); return; }
+    const raw = data.join('\n');
+    if (raw === '[DONE]') { controller.enqueue(enc.encode('data: [DONE]\n\n')); return; }
+    let out = raw;
+    try { out = JSON.stringify(normalizeChatJson(JSON.parse(raw))); } catch {}
+    const rest = lines.filter(l => !l.startsWith('data:'));
+    controller.enqueue(enc.encode([...rest, 'data: ' + out].join('\n') + '\n\n'));
+  };
+  return body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      buf += dec.decode(chunk, { stream: true });
+      let i;
+      while ((i = buf.search(/\r?\n\r?\n/)) >= 0) {
+        const block = buf.slice(0, i), sep = /\r?\n\r?\n/.exec(buf.slice(i))[0];
+        buf = buf.slice(i + sep.length);
+        if (block.trim()) emit(controller, block);
+      }
+    },
+    flush(controller) { buf += dec.decode(); if (buf.trim()) emit(controller, buf.trim()); }
+  }));
+}
+async function chatResponse(up, stream) {
+  const h = up.response.headers;
+  const headers = { ...CORS, 'Cache-Control': 'no-store' };
+  if (stream) return new Response(normalizeStream(up.response.body),
+    { headers: { ...headers, 'Content-Type': h.get('content-type') || 'text/event-stream' } });
+  const text = await up.response.text().catch(() => '');
+  let j = null; try { j = JSON.parse(text); } catch {}
+  if (!j) return new Response(text, { headers: { ...headers, 'Content-Type': h.get('content-type') || 'application/json' } });
+  return new Response(JSON.stringify(normalizeChatJson(j)), { headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' } });
 }
 /** headersOnly: таймаут только до начала ответа, чтобы длинный поток не обрывался на середине. */
 async function fetchUpstream(key, path, init = {}, ms = 120000, headersOnly = false) {
@@ -120,10 +193,10 @@ async function chat(req, env, user) {
     if (l.error === 'rate') return json({ error: { code: 'user_rate', message: 'Слишком много запросов, подождите' } }, 429, { 'Retry-After': String(l.retry || 30) });
     if (!l.key) { why = l.why; break; }
     tried.push(l.key.id);
-    let up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, false)) }, 120000, true);
+    let up = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, false, l.key.provider)) }, 120000, true);
     let res = await toResult(up);
     if (res.status === 400 || res.status === 422) {      // лишний параметр: пробуем в минимальном виде
-      const again = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, true)) }, 120000, true);
+      const again = await fetchUpstream(l.key, '/chat/completions', { body: JSON.stringify(buildBody(body, m.model, true, l.key.provider)) }, 120000, true);
       const r2 = await toResult(again);
       if (r2.status !== 400 && r2.status !== 422) { up = again; res = r2; }
     }
@@ -132,10 +205,7 @@ async function chat(req, env, user) {
     await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : cls.reason === 'empty' ? 'пустой ответ'
         : upstreamNote(res) + ((/try again in\s+[\d:]+/i.exec(String(res.body || '')) || [''])[0] && !/try again/i.test(upstreamNote(res))
           ? ' ' + /try again in\s+[\d:]+/i.exec(String(res.body || ''))[0] : '') });
-    if (cls.kind === 'ok') {
-      const h = up.response.headers;
-      return new Response(up.response.body, { headers: { ...CORS, 'Content-Type': h.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } });
-    }
+    if (cls.kind === 'ok') return chatResponse(up, !!body.stream);
     if (cls.kind === 'client') return json({ error: 'upstream_rejected', status: res.status, message: String(res.body).slice(0, 400) }, res.status || 400);
     last = res;
   }
