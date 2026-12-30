@@ -175,9 +175,19 @@ function press(row,n,tap){let lp=null,fired=false,x=0,y=0;const stop=()=>clearTi
     };
   }
   row.addEventListener('click',()=>{if(!fired)tap()})}
+O.findFiles=async(query,limit,filesOnly=false)=>{
+  const dir=S.dir;
+  const url='/find/file?query='+encodeURIComponent(query)+'&limit='+limit+(filesOnly?'&type=file':'');
+  if(!DK)return api('GET',url);
+  try{
+    const paths=await api('GET',url,null,{timeout:1200});
+    if(Array.isArray(paths)&&paths.length)return paths.map(p=>p.replace(/\\/g,'/'));
+  }catch{}
+  return window.LiryNative.invoke('findFiles',[dir,query,filesOnly,limit]);
+};
 let searchT=0,searchSeq=0,found=null;
 function search(){clearTimeout(searchT);const q=filterQuery,seq=++searchSeq;found=null;draw();if(!q)return;
-  searchT=setTimeout(async()=>{try{const r=await api('GET','/find/file?query='+encodeURIComponent(q)+'&limit=80');
+  searchT=setTimeout(async()=>{try{const r=await O.findFiles(q,80);
     if(seq!==searchSeq)return;found=(r||[]).map(p=>{const dir=p.endsWith('/'),path=p.replace(/\/$/,'');return{path,name:O.basename(path),type:dir?'directory':'file'}})}catch(e){}
     if(seq===searchSeq)draw()},220)}
 function nodeActions(n){const isDir=n.type==='directory',abs=absOf(n);

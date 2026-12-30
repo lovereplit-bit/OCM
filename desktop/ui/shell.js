@@ -295,7 +295,7 @@
       found = [];
       timer = setTimeout(async () => {
         try {
-          const paths = await O.api('GET', '/find/file?type=file&limit=50&query=' + encodeURIComponent(q));
+          const paths = await O.findFiles(q, 50, true);
           if (!input.isConnected || input.value.trim() !== q || dir !== S.dir) return;
           results = paths.filter(p => !p.endsWith('/')).map(p => [p, 'file', '', () => O.openFile(p)]);
           draw();

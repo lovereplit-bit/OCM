@@ -40,6 +40,7 @@ app.once('browser-window-created', (_, win) => {
       await until('OpenCode', () => js('OCM.S.up && OCM.S.agents.length'), 100000);
       await js('OCM.S.opts.winter=true; OCM.winter.sync(); OCM.winter.fill(.5)');
       assert.ok(await js('OCM.winter.state().boxes >= 5'));
+      assert.deepEqual(await js("LiryNative.invoke('findFiles',[OCM.S.dir, 'MAIN', true, 10])"), ['main.js']);
       await capture('winter');
       await key('KeyE', true);
       await until('project files', () => js("document.querySelector('#tree').innerText.includes('main.js')"));
@@ -87,6 +88,7 @@ app.once('browser-window-created', (_, win) => {
       console.log('Desktop checks passed');
     } catch (e) {
       console.error(e, await js('OCM.errReport()'));
+      console.error('Window:', await js("document.body.innerText.slice(0,800)"));
       await capture('failed');
       process.exitCode = 1;
     } finally {

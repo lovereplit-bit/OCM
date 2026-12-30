@@ -28,6 +28,35 @@ module.exports = function createFiles({ configHome, dataHome, cache, projects, a
 
   return {
     real,
+    async find(dir, query, filesOnly, limit) {
+      const root = real(dir);
+      const needle = query.toLowerCase().replace(/\\/g, '/');
+      const skip = new Set(['.git', '.hg', '.svn', 'node_modules', '.gradle', '.venv', '__pycache__']);
+      const queue = [''], matches = [];
+      const end = Date.now() + 3000;
+      for (let i = 0; i < queue.length && Date.now() < end; i++) {
+        const prefix = queue[i];
+        let entries;
+        try {
+          entries = await fs.promises.readdir(path.join(root, prefix), { withFileTypes: true });
+        } catch (e) {
+          if (!prefix) throw e;
+          continue;
+        }
+        for (const entry of entries) {
+          const rel = prefix + entry.name;
+          if (entry.isDirectory()) {
+            if (skip.has(entry.name)) continue;
+            queue.push(rel + '/');
+            if (filesOnly) continue;
+          } else if (!entry.isFile()) continue;
+          if (!rel.toLowerCase().includes(needle)) continue;
+          matches.push(rel + (entry.isDirectory() ? '/' : ''));
+          if (matches.length >= limit) return matches;
+        }
+      }
+      return matches;
+    },
     ls(p) {
       try {
         const dir = real(p);

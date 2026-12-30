@@ -22,7 +22,8 @@ TAG="$(grep '^opencode_core=' "$ROOT/runtime-info.txt" | cut -d= -f2)"
 AUTH=(); [ -n "${GH_TOKEN:-}" ] && AUTH=(-H "Authorization: Bearer $GH_TOKEN")
 if curl -fsSL "${AUTH[@]}" "https://api.github.com/repos/anomalyco/opencode/contents/packages/ui/src/assets/icons/file-types?ref=$TAG" -o list.json; then
   python3 - <<'PY' > urls.txt
-import json
+import json, sys
+sys.stdout.reconfigure(newline="\n")
 for e in json.load(open("list.json")):
     if e.get("name", "").endswith(".svg") and e.get("download_url"):
         print(e["download_url"])

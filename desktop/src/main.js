@@ -205,6 +205,7 @@ const SEND = {
 };
 
 const INVOKE = {
+  findFiles: (dir, query, filesOnly, limit) => files.find(dir, query, filesOnly, limit),
   pickFolder: async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? '' : r.filePaths[0];

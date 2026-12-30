@@ -1111,7 +1111,7 @@ function onInput(){autosize();updateSend();const v=ta.value,pos=ta.selectionStar
   const am=/(?:^|\s)@(\S*)$/.exec(before);
   if(am){const q=am[1];clearTimeout(atTimer);atTimer=setTimeout(async()=>{
     const ags=O.subagents().filter(a=>a.name.startsWith(q)).map(a=>({t:'@'+a.name,d:a.description||'Субагент',icon:O.icon('bot'),pick:()=>insertMention('@'+a.name,{type:'agent',name:a.name},pos-q.length-1,pos)}));
-    let files=[];try{files=await api('GET','/find/file?query='+encodeURIComponent(q)+'&limit=30')}catch{}
+    let files=[];try{files=await O.findFiles(q,30)}catch{}
     const fi=(files||[]).map(f=>{const dir=f.endsWith('/');return{t:O.basename(f),d:f,icon:O.fileIcon(O.basename(f),dir),pick:()=>insertMention('@'+f,{type:'file',mime:dir?'application/x-directory':'text/plain',url:O.fileUrl(O.joinPath(S.dir,f.replace(/\/$/,''))),filename:O.basename(f),source:{type:'file',path:O.joinPath(S.dir,f.replace(/\/$/,'')),text:{value:'@'+f,start:0,end:0}}},pos-q.length-1,pos)}});
     if(ta.value.slice(0,pos)===before)showPop([...ags,...fi])},160);return}
   hidePop()}
