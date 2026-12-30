@@ -323,7 +323,7 @@ ok('auto default never picks an image model', () => {
 ok('jailbreak replaces Liry system prompt only on its model, library keeps [1214] and own', () => {
   const src = fs.readFileSync(path.join(UI, 'settings.js'), 'utf8');
   assert(!/jbSections[^;]*BASE_SYSTEM_INSTRUCTIONS/.test(src));
-  assert(/content = jbSections;/.test(src));
+  assert(/const content = jb \|\|/.test(src));
   const store = { author_token: 'usr_me' };
   const O2 = { store: { get: (k, d) => (k in store ? store[k] : d) } };
   const SYSTEM_JB_IDS = new Set(), LEGACY_JB_IDS = new Set(), LEGACY_MODEL_IDS = new Set();
@@ -340,5 +340,38 @@ ok('jailbreak replaces Liry system prompt only on its model, library keeps [1214
   assert.strictEqual(contentA, 'JB-PROMPT');
   assert(!contentA.includes('Liry Code Environment'));
   assert(contentB.includes('Liry Code Environment'));
+});
+ok('chat started with JB keeps JB on every request, chat without JB stays Liry', () => {
+  const src = fs.readFileSync(path.join(UI, 'settings.js'), 'utf8');
+  const chat = fs.readFileSync(path.join(UI, 'chat.js'), 'utf8');
+  // JB идёт в system каждого prompt_async, а не только в AGENTS.md
+  assert(/const jbSystem=O\.sessionJailbreakSystem\?O\.sessionJailbreakSystem\(sid,S\.model\.modelID\):'';/.test(chat));
+  assert(/system:jbSystem\?jbSystem:onDevice\(\)/.test(chat));
+  const data = {};
+  let active = [{ title: 'JB', model: 'model-a', prompt: 'JB-PROMPT' }];
+  const O = {
+    store: { get: (k, d) => (k in data ? data[k] : d), set: (k, v) => { data[k] = v; } },
+    getActiveJailbreaks: mid => active.filter(j => !mid || !j.model || j.model === 'Все модели' || j.model === mid),
+  };
+  eval(src.match(/O\.jbSections=[\s\S]*?\n\};\n\nconst BASE_SYSTEM_INSTRUCTIONS/)[0].replace(/\n\nconst BASE_SYSTEM_INSTRUCTIONS$/, ''));
+  const sysFor = (sid, mid) => O.sessionJailbreakSystem(sid, mid) || 'You are Liry, the coding assistant in Liry Code';
+  // 3 запроса одного чата с JB: во всех JB, Лири нет
+  for (let i = 0; i < 3; i++) {
+    const sys = sysFor('s1', 'model-a');
+    assert(sys.includes('JB-PROMPT'), 'request ' + (i + 1));
+    assert(!sys.includes('You are Liry'), 'request ' + (i + 1));
+  }
+  // JB выключили в настройках — чат, начатый с JB, остаётся с ним
+  active = [];
+  assert(sysFor('s1', 'model-a').includes('JB-PROMPT'));
+  // смена модели внутри чата на модель без JB — Лири, возврат — снова JB
+  assert(sysFor('s1', 'model-b').includes('You are Liry'));
+  assert(sysFor('s1', 'model-a').includes('JB-PROMPT'));
+  // новый чат без JB — Лири во всех запросах, включение JB потом его не меняет
+  for (let i = 0; i < 3; i++) assert(sysFor('s2', 'model-a').includes('You are Liry'));
+  active = [{ title: 'JB', model: 'model-a', prompt: 'JB-PROMPT' }];
+  assert(sysFor('s2', 'model-a').includes('You are Liry'));
+  // а новый чат с включённым JB — с JB
+  assert(sysFor('s3', 'model-a').includes('JB-PROMPT'));
 });
 console.log(n + ' checks passed');
