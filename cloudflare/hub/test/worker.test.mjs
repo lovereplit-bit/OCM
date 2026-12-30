@@ -402,3 +402,61 @@ test('генерация на hf.space: сон (503) — ожидание и о�
   assert.equal(calls, 1, 'ошибку квоты не повторяем — повтор квоту не вернёт');
   assert.equal(await count(env), 0, 'квота убрала модель из списка до сброса лимита');
 });
+
+test('Cloudflare: все пять моделей — content массивом из приложения, стрим с числом в delta', async t => {
+  const env = makeEnv(), sent = [];
+  const models = ['@cf/openai/gpt-oss-120b', '@cf/qwen/qwen3.8-27b', '@cf/zai-org/glm-4.7-flash',
+    '@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct'];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.match(url, /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/acc-1\/ai\/v1\/chat\/completions$/);
+    const b = JSON.parse(init.body); sent.push(b);
+    // как настоящий Cloudflare: массивный content отклоняется
+    if (b.messages.some(m => typeof m.content !== 'string'))
+      return new Response('{"errors":[{"message":"AiError: Bad input: Type mismatch of /messages/0/content, array not in string"}]}', { status: 400 });
+    if (b.stream) {
+      const chunk = (content, extra = {}) => 'data: ' + JSON.stringify({ id: 'id-1', object: 'chat.completion.chunk',
+        model: b.model, choices: [{ index: 0, delta: { content } }], ...extra }) + '\n\n';
+      // чанки режем посреди события, delta.content — число и null, как у llama-4-scout
+      const sse = chunk(0) + chunk(null) + chunk('OK', { usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4, neurons: 0.077 } }) + 'data: [DONE]\n\n';
+      const bytes = new TextEncoder().encode(sse);
+      return new Response(new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, 40)); c.enqueue(bytes.slice(40)); c.close(); } }),
+        { headers: { 'Content-Type': 'text/event-stream' } });
+    }
+    return Response.json({ choices: [{ message: { role: 'assistant', content: 42 } }],
+      usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4, neurons: 0.5 } });
+  });
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'cloudflare', keys: 'acc-1:tok-1' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: models.map(model => ({ provider: 'cloudflare', model })) } });
+  const tools = [{ type: 'function', function: { name: 'read', parameters: { type: 'object', properties: {} } } }];
+  for (const model of models) {
+    const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: {
+      model: 'cloudflare/' + model, stream: true, tools, tool_choice: 'auto', stream_options: { include_usage: true },
+      messages: [
+        { role: 'system', content: [{ type: 'text', text: 'Ты Лири' }] },
+        { role: 'user', content: [{ type: 'text', text: 'Кто ты?' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }] },
+        { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'read', arguments: '{}' } }] },
+        { role: 'tool', tool_call_id: 'c1', content: [{ type: 'text', text: 'файл' }] }] } });
+    assert.equal(r.status, 200, model);
+    const text = await r.text();
+    const chunks = text.split('\n\n').filter(x => x.startsWith('data: ') && !x.includes('[DONE]')).map(x => JSON.parse(x.slice(6)));
+    assert.deepEqual(chunks.map(c => c.choices[0].delta.content), ['0', '', 'OK'], model + ': delta.content всегда строка');
+    assert.ok(!text.includes('neurons'), model + ': usage.neurons выкинут');
+    assert.ok(text.includes('data: [DONE]'), model);
+  }
+  assert.equal(sent.length, 5, 'без повторных попыток: запрос сразу в приемлемом виде');
+  for (const b of sent) {
+    assert.deepEqual(b.messages.map(m => m.content), ['Ты Лири', 'Кто ты?\n[изображение]', '', 'файл']);
+    assert.equal(b.messages[2].tool_calls[0].id, 'c1', 'tool_calls не потеряны');
+    assert.equal(b.messages[3].tool_call_id, 'c1');
+    assert.deepEqual(b.tools, tools, 'tools проброшены как есть');
+    assert.equal(b.stream, true);
+  }
+  // не-стрим: числовой message.content тоже приводится к строке
+  const r = await req(env, '/v1/chat/completions', { method: 'POST', token: USER, body: {
+    model: 'cloudflare/' + models[0], messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] } });
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.choices[0].message.content, '42');
+  assert.equal(j.usage.neurons, undefined);
+  assert.equal(j.usage.total_tokens, 4);
+});
