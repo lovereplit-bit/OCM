@@ -167,6 +167,7 @@
           } else app.classList.toggle('no-side'); O.store.set('dk.side', !app.classList.contains('no-side')); })),
       h('div', { class: 'liry-slot', 'aria-hidden': 'true' }),
       h('div', { class: 'dk-tr' },
+        ibtn('wave', tr('Voice chat', 'Голосовой чат'), () => O.openVoiceChat(), 'dk-voice'),
         ibtn('search', tr('Commands', 'Команды') + ' · ' + mod + 'K', palette),
         ibtn('layout', tr('Right panel', 'Правая панель') + ' · ' + mod + 'J', () => setRight(app.classList.contains('no-right')), 'dk-toggle-right')),
       h('span', { class: 'top-status-btn', style: { display: 'none' } }));
@@ -258,6 +259,9 @@
       [tr('New chat', 'Новый чат'), 'plus', mod + 'N', newChat],
       [tr('Open folder…', 'Открыть папку…'), 'folder', mod + 'O', pickFolder],
       [tr('Go to file', 'Открыть файл'), 'file', mod + 'P', () => palette(true)],
+      [tr('Local models', 'Локальные модели'), 'cpu', '', () => O.openLocalModels()],
+      [tr('Updates', 'Обновления'), 'down', '', () => O.openUpdates()],
+      [tr('Voice chat', 'Голосовой чат'), 'wave', '', () => O.openVoiceChat()],
       [tr('Model', 'Выбрать модель'), 'chip', mod + 'M', () => O.openModels()],
       [tr('Agent', 'Выбрать агента'), 'bot', '', () => O.openAgents()],
       [tr('Files', 'Файлы'), 'folder', mod + 'E', () => O.setTab('files')],
@@ -329,6 +333,11 @@
     document.addEventListener('keydown', (e) => {
       const key = e.ctrlKey || e.metaKey;
       const t = e.target;
+      const cancel = document.querySelector('.voice-ov .voice-btn-cancel');
+      if (O.voiceOpen || cancel) {
+        if (e.key === 'Escape') { e.preventDefault(); if (cancel) cancel.click(); else O.closeVoiceChat?.(); }
+        return;
+      }
       if (e.key === 'Enter' && !e.shiftKey && !key && !e.isComposing && t.matches && t.matches('#composer textarea')) {
         e.preventDefault(); e.stopPropagation();
         const pop = document.querySelector('#pop:not(.hide) button');

@@ -60,7 +60,7 @@ O.openSettings=()=>{
   const s=O.sheet('',h('div',null,back,h('h1',{class:'lcs-h1'},O.tr('Settings','Настройки')),search,empty,body),{full:true,bare:true,page:true});
   const prof=O.profile?O.profile():{name:st.name||'Liry',avatar:''};
   const poster=(window.OCM_LIRY_ASSETS&&window.OCM_LIRY_ASSETS.poster)||'';
-  const ver=(O.native.version&&O.native.version())||'';
+  const ver=(st.version||O.native.version&&O.native.version())||'';
   body.append(h('div',{class:'lcs-grp lcs-head'},
     h('img',{class:'lcs-ava',src:prof.avatar||poster,alt:'',draggable:false}),
     h('div',{class:'lcs-ht'},h('b',null,'Liry Code'),h('span',null,ver?O.tr('Version ','Версия ')+ver:O.tr('Your agent, always at hand','Ваш агент всегда под рукой')))));
@@ -92,7 +92,7 @@ O.openSettings=()=>{
     setRow('shield',O.tr('Custom jailbreaks','Пользовательские джейлбрейки'),'',()=>openJailbreaks(),'джейлбрейк'),
     setRow('puzzle',O.tr('Custom plugins','Пользовательские плагины'),'',()=>openCustomPlugins(),'каталог плагинов')));
   const sys=[
-    setRow('down',O.tr('Updates','Обновления'),'',()=>openUpdates(),'обновления версия ядро'),
+    setRow('down',O.tr('Updates','Обновления'),'',()=>O.desktopApp?O.openUpdates():openUpdates(),'обновления версия ядро'),
     setRow('lock',O.tr('Permissions','Разрешения'),'',()=>openPerms(),'разрешения файлы фон')];
   if(O.isAdmin&&O.isAdmin()){
     sys.push(setRow('server',O.tr('Logs & diagnostics','Совместимость и логи'),'',()=>openCompat(),'логи безопасный режим'));
@@ -102,9 +102,9 @@ O.openSettings=()=>{
   sys.push(setRow('send',O.tr('Community','Сообщество'),'Telegram',()=>O.openUrl('https://t.me/LiryCode'),'telegram сообщество'));
   body.append(group(...sys));
   if(O.desktopApp){
-    const phone=/голос озвучка|звуки уведомления|разрешения файлы|локальные модели|обновления версия|джейлбрейк|профиль аккаунт/;
+    const phone=/разрешения файлы|джейлбрейк/;
     body.querySelectorAll('.lcs-row').forEach(r=>{if(phone.test(r.dataset.kw||''))r.remove()});
-    body.querySelectorAll('.lcs-grp:not(.lcs-head)').forEach(g=>{if(!g.querySelector('.lcs-row'))g.remove()});
+    body.querySelectorAll('.lcs-grp:not(.lcs-head)').forEach(g=>{if(!g.querySelector('.lcs-row,.settings-row'))g.remove()});
   }
 
   function openProfile(){
@@ -117,7 +117,7 @@ O.openSettings=()=>{
         h('span',null,st.guest?'Гостевой профиль · ник создан случайно':(st.user?'Профиль: '+st.user:'Профиль не выбран')),
         O.isAdmin&&O.isAdmin()?h('span',{class:'admin-badge'},O.icon('shield'),O.tr('Admin','Админ')):null,
         st.guest&&st.pw?h('div',{class:'mut s',style:{display:'flex',alignItems:'center',gap:'6px',marginTop:'4px'}},h('span',{class:'mono'},'Пароль: '+st.pw),h('button',{class:'ibtn s',onclick:()=>O.native.copy(st.pw)},O.icon('copy'))):null),
-      h('button',{class:'btn sm',onclick:async()=>{if(await O.confirm(O.tr('Change profile?','Сменить профиль?'),O.tr('Chats and local files will be preserved.','Чаты и файлы останутся на телефоне.'),O.tr('Change','Сменить')))O.native.logout&&O.native.logout()}},O.icon('logout'),O.tr('Change','Сменить')));
+      O.desktopApp?null:h('button',{class:'btn sm',onclick:async()=>{if(await O.confirm(O.tr('Change profile?','Сменить профиль?'),O.tr('Chats and local files will be preserved.','Чаты и файлы останутся на телефоне.'),O.tr('Change','Сменить')))O.native.logout&&O.native.logout()}},O.icon('logout'),O.tr('Change','Сменить')));
     if(O.attachAdminGesture)O.attachAdminGesture(row);
     const nickIn=h('input',{class:'nick-in',placeholder:O.tr('Your nickname','Твой ник'),maxlength:24,autocomplete:'off',spellcheck:'false'});
     nickIn.value=O.nick();
@@ -303,7 +303,7 @@ const updDue=()=>{const c=updCfg();if(c.mode==='off')return false;
   if(c.mode==='launch')return !updLaunchDone;
   return Date.now()-c.last>=UPD_MS[c.mode]};
 const updAuto=()=>{
-  if(updAutoBusy||!O.S||!O.S.up||!updDue())return;
+  if(O.desktopApp||updAutoBusy||!O.S||!O.S.up||!updDue())return;
   updAutoBusy=true;updLaunchDone=true;
   try{OC.checkUpdates()}catch{updAutoBusy=false}
   setTimeout(()=>{updAutoBusy=false},60000)};
@@ -379,9 +379,9 @@ Ubuntu Base — Canonical, свободные лицензии пакетов.`;
   const text=(t,title)=>sub(title,h('pre',{class:'term-pre',style:{maxHeight:'none',whiteSpace:'pre-wrap'}},t));
   sub('О приложении',h('div',null,
     h('div',{class:'center',style:{minHeight:0,padding:'16px 0'}},O.logo(44),h('b',{style:{fontSize:'20px'}},'Liry Code'),h('div',{class:'mut'},'Версия '+st.version),h('div',{class:'mut s'},'Ядро '+(st.core||'не определено'))),
-    h('div',{class:'note'},'Liry Code — ИИ-агент для программирования на телефоне. Чат с Лири, терминал, файлы проекта, голосовой режим и локальное Linux-окружение работают прямо на устройстве, без компьютера.'),
+    h('div',{class:'note'},O.desktopApp?'Liry Code для компьютера. Чаты, редактор, терминал и локальные модели работают в профиле пользователя.':'Liry Code — ИИ-агент для программирования на телефоне. Чат с Лири, терминал, файлы проекта, голосовой режим и локальное Linux-окружение работают прямо на устройстве, без компьютера.'),
     O.listRow('key','Лицензия MIT','© 2026 Liry Code',O.icon('chevR'),()=>text(LIC,'Лицензия MIT')),
-    O.listRow('code','Сторонние компоненты','Лицензии и авторы',O.icon('chevR'),()=>text(THIRD,'Сторонние компоненты')),
+    O.listRow('code','Сторонние компоненты','Лицензии и авторы',O.icon('chevR'),()=>text(O.desktopApp?'Electron, OpenCode, llama.cpp, whisper.cpp, Whisper и stable-diffusion.cpp. Лицензии движков находятся в resources/engines.':THIRD,'Сторонние компоненты')),
     h('button',{class:'btn wide',style:{marginTop:'12px'},onclick:()=>O.openUrl('https://t.me/LiryCode')},O.icon('tg'),'Telegram')))}
 O.on('signedout',()=>location.reload());
 

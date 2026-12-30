@@ -90,6 +90,7 @@ let ticker=0;
 const rawProvider=pid=>{try{return (O.readCfgObj().provider||{})[pid]||{}}catch(_){return{}}};
 const rawModel=(cfg,mid)=>(cfg.models&&(cfg.models[mid]||Object.values(cfg.models).find(m=>m&&m.id===mid)))||{};
 function target(pid,mid){
+  if(pid==='liry-image')return O.deviceImage?.id===mid?{name:O.deviceImage.name,w:512,h:512,steps:12}:null;
   const cfg=rawProvider(pid),raw=rawModel(cfg,mid),info=O.modelInfo(pid,mid)||{},prov=S.providers.find(p=>p.id===pid)||{};
   if(!isImageDef(raw)&&!isImageDef(info))return null;
   const opt=k=>(raw.options&&raw.options[k])||(info.options&&info.options[k]);
@@ -254,11 +255,12 @@ async function run(it){
   try{
     const t=target(it.pid,it.mid);
     if(!t)throw new Error(O.tr('This model is no longer an image model','Эта модель больше не настроена как картиночная'));
-    const prompt=await rewrite(it.text,!!(it.images&&it.images.length));
+    const local=it.pid==='liry-image';
+    const prompt=local?it.text:await rewrite(it.text,!!(it.images&&it.images.length));
     if(n!==it.run)return;
     advance(it,Date.now());
     Object.assign(it,{phase:'gen',tGen:Date.now(),base:it.pct,prompt});changed(it);
-    const src=await generate(it.pid,it.mid,prompt,it.images);
+    const src=local?await window.LiryNative.invoke('localImage',[it.mid,prompt]):await generate(it.pid,it.mid,prompt,it.images);
     let kept=src;
     try{const c=await O.native.cacheMedia(src,'liry_'+it.id+'.png');if(c&&c.ok&&c.url)kept=c.url}catch(_){}
     if(n!==it.run)return;

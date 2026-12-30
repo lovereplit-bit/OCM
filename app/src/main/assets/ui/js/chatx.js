@@ -194,7 +194,7 @@ function readAloud(text){
       push(i+1);
     };
     push(0);
-  }else if(window.speechSynthesis)parts.forEach(p=>{const u=new SpeechSynthesisUtterance(p);u.lang='ru-RU';speechSynthesis.speak(u)});
+  }else if(window.speechSynthesis)parts.forEach(p=>{const u=new SpeechSynthesisUtterance(p);u.lang='ru-RU';O.configureVoice?.(u);speechSynthesis.speak(u)});
 }
 
 const favs=()=>O.store.get('fav',[])||[];

@@ -5,6 +5,12 @@ const os = require('os');
 const { randomUUID } = require('crypto');
 const { pathToFileURL } = require('url');
 const createCore = require('./core');
+const { createUpdates } = require('./updates');
+const { createLocal } = require('./local');
+const installAgents = require('./agents');
+const pkg = require('../package.json');
+const build = Number(pkg.liryBuild || 0);
+const portable = process.env.PORTABLE_EXECUTABLE_FILE;
 const createFiles = require('./files');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'liry', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
@@ -29,6 +35,7 @@ const VENDOR = {
   'vendor/addon-fit.js': '@xterm/addon-fit/lib/addon-fit.js',
 };
 
+let local, updates;
 let win = null, core = null, files = null, previewRoot = null, dirs = null, flags = {};
 const emit = (name, data) => { if (win && !win.isDestroyed()) win.webContents.send('liry:event', name, data || {}); };
 
@@ -39,6 +46,13 @@ function setup() {
     config: path.join(base, 'core', 'config'), data: path.join(base, 'core', 'data'), state: path.join(base, 'core', 'state'),
     cache: path.join(base, 'core', 'cache'), attachments: path.join(base, 'attachments'), projects,
   };
+  const request = (url, opts) => net.fetch(url, opts);
+  installAgents(dirs.config);
+  local = createLocal({ dir: path.join(base, 'models'), emit, request,
+    engines: app.isPackaged ? path.join(process.resourcesPath, 'engines') :
+      process.env.LIRY_ENGINES || path.join(__dirname, '..', 'engines') });
+  updates = createUpdates({ build, portable, enabled: app.isPackaged && process.platform === 'win32' && build > 0,
+    folder: path.join(base, 'updates'), emit, request, quit: () => app.quit() });
   core = createCore({ binary: corePath(), dirs, emit, log: path.join(base, 'server.log') });
   files = createFiles({ configHome: dirs.config, dataHome: dirs.data, cache: dirs.cache, projects, attachments: dirs.attachments });
   try { flags = JSON.parse(fs.readFileSync(path.join(base, 'flags.json'), 'utf8')); } catch (_) {}
@@ -49,7 +63,7 @@ function indexHtml() {
   html = html.replace('frame-src \'self\'', 'frame-src \'self\' liry:')
     .replace('<script src="js/gate.js"></script>', '<script src="desktop/bridge.js"></script>')
     .replace('</head>', '<link rel="stylesheet" href="desktop/desktop.css">\n</head>')
-    .replace('<script src="js/app.js"></script>', '<script src="desktop/shell.js"></script>\n<script src="js/app.js"></script>');
+    .replace('<script src="js/app.js"></script>', '<script src="desktop/features.js"></script>\n<script src="desktop/voice.js"></script>\n<script src="desktop/shell.js"></script>\n<script src="js/app.js"></script>');
   return html.replace('<html lang="ru"', '<html class="desktop" lang="ru"');
 }
 
@@ -99,21 +113,26 @@ async function mediaBytes(src) {
 }
 
 const state = () => JSON.stringify({
-  version: app.getVersion(), code: 1, user: 'local', name: os.userInfo().username, guest: false, installed: true, desktop: true,
-  core: '', online: net.isOnline(), ready: core.isReady(), flags,
+  version: pkg.version, code: build, portable: !!portable, user: 'local', name: os.userInfo().username, guest: false, installed: true, desktop: true,
+  core: pkg.devDependencies?.['opencode-ai'] || pkg.coreVersion, online: net.isOnline(), ready: core.isReady(), flags,
   perms: { microphone: true, notifications: true, files: true, install: true, battery: true },
 });
 
+function configFile() {
+  const base = files.real('/root/.config/opencode/opencode.json');
+  return fs.existsSync(base + 'c') ? base + 'c' : base;
+}
+
 const SYNC = {
   imageUrl,
-  paths: () => ({ home: os.homedir(), projects: dirs.projects }),
+  paths: () => ({ home: os.homedir(), projects: dirs.projects, memory: Math.floor(os.totalmem() / 1048576) }),
   state,
   ls: (p) => JSON.stringify(files.ls(p)),
   fs: (op, p, arg) => JSON.stringify(files.fs(op, p, arg)),
   readText: (p) => JSON.stringify(files.readText(p)),
   writeText: (p, t) => JSON.stringify(files.writeText(p, t)),
-  cfgRead: () => { const r = files.readText('/root/.config/opencode/opencode.json'); return r.ok ? r.text : ''; },
-  cfgWrite: (t) => JSON.stringify(files.writeText('/root/.config/opencode/opencode.json', t)),
+  cfgRead: () => { const r = files.readText(configFile()); return r.ok ? r.text : ''; },
+  cfgWrite: (t) => JSON.stringify(files.writeText(configFile(), t)),
   readLog: () => { try { return fs.readFileSync(path.join(app.getPath('userData'), 'server.log'), 'utf8').slice(-60000); } catch (_) { return ''; } },
   preparePreview: (p) => { try { return preparePreview(p); } catch { return ''; } },
   isOnline: () => net.isOnline(),
@@ -122,8 +141,8 @@ const SYNC = {
 };
 
 const unfocused = () => win && !win.isDestroyed() && !win.isFocused();
-function notify(title, text) {
-  if (flags.snd_done === false || !Notification.isSupported()) return;
+function notify(title, text, kind = 'done', test = false) {
+  if ((!test && flags['snd_' + kind] === false) || !Notification.isSupported()) return;
   const n = new Notification({ title, body: text || '' });
   n.on('click', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   n.show();
@@ -135,7 +154,8 @@ function watchEvents(raw) {
     const info = e.properties && e.properties.info;
     if (e.type === 'session.created' && info && info.parentID) children.add(info.id);
     if (e.type === 'session.idle' && unfocused() && !children.has(e.properties.sessionID)) notify('Liry Code', 'Задача завершена');
-    if (e.type === 'permission.asked' && unfocused()) notify('Liry Code', 'Лири ждёт твоего разрешения');
+    if (e.type === 'permission.asked' && unfocused()) notify('Liry Code', 'Лири ждёт твоего разрешения', 'action');
+    if (e.type === 'question.asked' && unfocused()) notify('Liry Code', 'Лири ждёт ответа', 'action');
   } catch (_) {}
 }
 
@@ -157,7 +177,7 @@ const SEND = {
   install: () => emit('install', { done: true }),
   restartServer: () => core.restart(),
   resetConfig: () => {
-    const f = files.real('/root/.config/opencode/opencode.json');
+    const f = configFile();
     if (fs.existsSync(f)) fs.renameSync(f, f + '.bak-' + Date.now());
     return core.restart();
   },
@@ -174,7 +194,11 @@ const SEND = {
   openLink: (u) => { if (/^(https?|mailto|tg):/i.test(u)) shell.openExternal(u); },
   openFolder: (p) => { try { shell.openPath(files.real(p)); } catch (_) {} },
   showItem: (p) => { try { shell.showItemInFolder(files.real(p)); } catch (_) {} },
-  notify: (_kind, title, text) => { if (unfocused()) notify(title, text); },
+  notify: (kind, title, text) => { if (unfocused()) notify(title, text, kind); },
+  testSound: kind => notify('Liry Code', 'Проверка уведомлений', kind, true),
+  localModel: id => local.start(id),
+  cancelVoice: () => local.cancelVoice(),
+  minimize: () => win.minimize(),
   setFlag: (key, value) => { flags[key] = value; fs.writeFileSync(path.join(app.getPath('userData'), 'flags.json'), JSON.stringify(flags)); },
   setTheme: (dark) => {
     if (!win) return;
@@ -184,7 +208,7 @@ const SEND = {
   pickFile: async (kind, dir) => {
     const r = await dialog.showOpenDialog(win, { properties: ['openFile'] });
     if (r.canceled) return;
-    const dest = { skill: '/root/.config/opencode/skills', plugin: '/root/.config/opencode/plugin', agent: '/root/.config/opencode/agent', rules: '/root/.config/opencode', project: dir }[kind] || dir || '/root/.config/opencode';
+    const dest = { skill: '/root/.config/opencode/skills', plugin: '/root/.config/opencode/plugin', agent: '/root/.config/opencode/agents', command: '/root/.config/opencode/commands', rules: '/root/.config/opencode', project: dir }[kind] || dir || '/root/.config/opencode';
     try { emit('picked', { ok: true, kind, file: files.importInto(r.filePaths[0], dest, kind) }); }
     catch (e) { emit('picked', { ok: false, error: e.message }); }
   },
@@ -205,6 +229,15 @@ const SEND = {
 };
 
 const INVOKE = {
+  update: action => updates(action),
+  transcribe: (samples, lang) => local.transcribe(samples, lang),
+  localImage: (alias, text) => local.render(alias, text),
+  removeModel: id => local.remove(id),
+  importModel: async kind => {
+    const extensions = kind === 'image' ? ['gguf', 'safetensors'] : ['gguf'];
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Модель', extensions }] });
+    return r.canceled ? null : local.importFile(r.filePaths[0], kind);
+  },
   findFiles: (dir, query, filesOnly, limit) => files.find(dir, query, filesOnly, limit),
   pickFolder: async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
@@ -233,6 +266,13 @@ function createWindow() {
   });
   win.once('ready-to-show', () => win.show());
   const wc = win.webContents;
+  wc.session.setPermissionRequestHandler((contents, permission, callback, details) => {
+    callback(permission === 'media' && contents === wc && details.isMainFrame &&
+      details.requestingUrl.startsWith('liry://app/') && details.mediaTypes?.every(type => type === 'audio'));
+  });
+  wc.on('did-start-navigation', (_event, _url, inPlace, main) => {
+    if (main && !inPlace) { local.stop(); local.cancelVoice(); }
+  });
   wc.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   wc.on('will-navigate', (e, url) => { if (!url.startsWith('liry://app/')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
   wc.on('context-menu', (_e, p) => {
@@ -261,5 +301,5 @@ else {
     setup(); handleProtocol(); createWindow();
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { if (core) core.stop(); });
+  app.on('before-quit', () => { if (core) core.stop(); local?.stop(); local?.cancelVoice(); });
 }

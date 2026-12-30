@@ -63,7 +63,7 @@ O.chatInit=root=>{
     plusMenu=h('div',{class:'plus-menu',role:'menu'},
       O.desktopApp?null:row('camera',O.tr('Camera','Камера'),'',()=>pickFiles('image/*',true)),
       row('image',O.tr('Photos','Фото'),'',()=>pickFiles('image/*')),
-      O.desktopApp?null:row('video',O.tr('Videos','Видео'),'',()=>pickFiles('video/*')),
+      row('video',O.tr('Videos','Видео'),'',()=>pickFiles('video/*')),
       row('doc',O.tr('Files','Файлы'),'',()=>pickFiles('image/*,application/pdf,text/*',false,true)),
       h('div',{class:'plus-sep'}),
       row('bulb',md.school?O.tr('School mode: on','Режим школы: включён'):O.tr('School mode','Режим школы'),null,()=>O.setChatMode('school',!md.school)),
@@ -847,6 +847,7 @@ O.openVoiceModal=function(opts){
   if(O.playSfx)O.playSfx('voice-start');
 
   let finalText='',rafId=null,timerId=null,stream=null,audioCtx=null,rec=null;
+  let afterVoice='',voiceDone=false;
   let closing=false,smoothRms=0,targetRms=0;
   const t0=Date.now();
   const BAR_COUNT=24;
@@ -880,6 +881,12 @@ O.openVoiceModal=function(opts){
 
   const closeWith=(mode)=>{
     if(closing)return;
+    if(O.desktopApp&&hasNativeVoice&&!voiceDone&&mode!=='cancel'){
+      afterVoice=mode;
+      transEl.textContent='Распознаю речь…';
+      OC.stopVoiceInput();
+      return;
+    }
     closing=true;
     const txt=(finalText||'').trim();
     if(O.playSfx)O.playSfx(mode==='send'?'send':'voice-stop');
@@ -954,10 +961,28 @@ O.openVoiceModal=function(opts){
     finalText=String(d.text).trim();
     transEl.classList.toggle('empty',!finalText);
     transEl.textContent=finalText||O.tr('Speak now…','Говорите…');
+    voiceDone=true;
+    if(afterVoice)closeWith(afterVoice);
   };
   O._onVoiceError=d=>{
     if(!voiceOv||closing)return;
     targetRms=0;
+    if(O.desktopApp){
+      afterVoice='';
+      voiceDone=true;
+      card.querySelector('.voice-btn-send').disabled=true;
+      const insert=card.querySelector('.voice-btn-insert');
+      const retry=insert.cloneNode(false);insert.replaceWith(retry);
+      retry.textContent='Повторить';
+      retry.onclick=()=>{
+        voiceDone=false;
+        transEl.textContent='Говорите…';
+        card.querySelector('.voice-btn-send').disabled=false;
+        retry.textContent='В текст';
+        retry.onclick=()=>closeWith('insert');
+        OC.startVoiceInput(lang);
+      };
+    }
     if(d&&d.message&&!finalText){
       transEl.classList.add('empty');
       transEl.textContent=d.message;
@@ -1233,6 +1258,7 @@ async function onSend(opts){
     if(voice){O.toast(O.tr('Image models do not work in voice chat','Картиночная модель не работает в голосовом чате'));return false}
     const photos=atts.filter(a=>(a.mime||'').startsWith('image/')&&/^data:/.test(a.url||''));
     if(pathAtts.length||photos.length!==atts.length){O.toast(O.tr('Edit mode takes photos only: one character photo, a second for the pose. Remove the other attachments.','Для edit нужны только фото: первое — персонаж, второе — поза. Уберите остальные вложения.'),3500);return false}
+    if(S.model.providerID==='liry-image'&&(photos.length||!text))return O.toast('Для локальной генерации нужно текстовое описание без вложений');
     if(photos.length>2){O.toast(O.tr('Attach at most two photos: the first is the character, the second is the pose.','Можно прикрепить не больше двух фото: первое — персонаж, второе — поза.'),3500);return false}
     return sendImage(text,photos);
   }
@@ -1262,7 +1288,7 @@ async function onSend(opts){
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));pending=null;bus.emit('msg',sid,m);hidePending();scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),O.chatSystem?O.chatSystem():'',O.desktopApp?'You are Liry, the coding assistant in Liry Code for '+window.LiryDesktop.platform+'. Use the user’s language. Work in the active project directory. Verify edits with available checks and report failures.':'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),O.chatSystem?O.chatSystem():'',O.desktopApp?'You are Liry, the coding assistant in Liry Code for '+window.LiryDesktop.platform+'. Use the user’s language. Work in the active project directory. Verify edits with available checks and report failures.':'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',!O.desktopApp&&O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
     return true;
   }catch(e){
     pending=null;hidePending();if(!S.sid)renderAll();

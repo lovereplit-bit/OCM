@@ -75,7 +75,7 @@ O.openProjects=()=>{
     h('p',{class:'mut s'},T('For games and maps: Liry splits the work between agents for models, placement, physics, code and testing. Up to 4 run at once, the rest wait in line.',
       'Для игр и карт: части работы раздаются нескольким агентам, до 4 одновременно.')),
     range,
-    window.LiryDesktop?null:h('button',{class:'btn wide',onclick:async()=>{if(await installBlender())sheet.close()}},O.icon('download'),T('Download Blender','Скачать Blender')));
+    window.LiryDesktop?h('button',{class:'btn wide',onclick:()=>O.openUrl('https://www.blender.org/download/')},O.icon('download'),T('Get Blender','Скачать Blender')):h('button',{class:'btn wide',onclick:async()=>{if(await installBlender())sheet.close()}},O.icon('download'),T('Download Blender','Скачать Blender')));
 
   sheet=O.sheet(T('Projects','Проекты'),h('div',{class:'pj'},
     h('div',{class:'pj-label'},T('New project','Новый проект')),tiles,studio,

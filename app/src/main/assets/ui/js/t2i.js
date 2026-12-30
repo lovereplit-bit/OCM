@@ -42,7 +42,7 @@ function poll(){
   }
 }
 O.t2i={poll,pick};
-setInterval(poll,1500);
+if(!O.desktopApp)setInterval(poll,1500);
 let awake=null;
 function wake(){
   const on=Object.values(O.S.status||{}).some(s=>s&&s.type!=='idle')

@@ -6,7 +6,7 @@
   ['state', 'ls', 'fs', 'readText', 'writeText', 'cfgRead', 'cfgWrite', 'readLog', 'preparePreview', 'isOnline', 'pasteText']
     .forEach((n) => { oc[n] = (...a) => N.sync(n, a); });
   ['start', 'install', 'restartServer', 'resetConfig', 'http', 'extHttp', 'drop', 'sseStart', 'sseStop', 'wsOpen', 'wsSend', 'wsClose',
-    'copy', 'share', 'openLink', 'notify', 'setFlag', 'setTheme', 'pickFile', 'pickPath', 'saveMediaImage', 'shareImage']
+    'localModel', 'testSound', 'minimize', 'copy', 'share', 'openLink', 'notify', 'setFlag', 'setTheme', 'pickFile', 'pickPath', 'saveMediaImage', 'shareImage']
     .forEach((n) => { oc[n] = (...a) => N.send(n, a); });
   window.OC = oc;
   const early = [];

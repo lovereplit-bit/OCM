@@ -374,6 +374,7 @@ O.isModelFree=x=>{
 };
 O.primaryAgents=()=>S.agents.filter(a=>a.mode!=='subagent'&&!a.hidden);
 O.modelInfo=(pid,mid)=>{
+  if(pid==='liry-image'&&O.deviceImage?.id===mid)return O.deviceImage;
   const p=S.providers.find(x=>x.id===pid);
   if(!p||!p.models)return null;
   if(p.models[mid])return p.models[mid];
@@ -381,10 +382,12 @@ O.modelInfo=(pid,mid)=>{
 };
 O.allModels=()=>{
   const customIds=O.customProviderIds();
-  return S.providers.flatMap(p=>{
+  const image=O.deviceImage;
+  const local=image?[{pid:'liry-image',pname:'На компьютере',mid:image.id,name:image.name,isCustom:true,m:image}]:[];
+  return local.concat(S.providers.flatMap(p=>{
     const isCustom=(customIds.has(p.id)||p.source==='config')&&p.id!=='opencode';
     return Object.entries(p.models||{}).map(([k,m])=>({pid:p.id,pname:O.provLabel(p.id,p.name),mid:(m&&m.id)||k,name:(m&&(m.name||m.id))||k,isCustom,m}));
-  });
+  }));
 };
 O.pickDefaults=()=>{
   const prim=O.primaryAgents();if(!prim.some(a=>a.name===S.agent))S.agent=(prim[0]&&prim[0].name)||'build';
@@ -528,7 +531,7 @@ O.setDir=async(dir)=>{
   if(revision!==projectRevision||S.sid)return;
   const last=O.store.get('sid.'+dir);const pick=S.sessions.find(x=>x.id===last)||S.sessions[0];
   await O.openSession(pick?pick.id:null);bus.emit('files')};
-O.provLabel=(id,name)=>({opencode:'Бесплатные','liry-cloud':'Liry Cloud','liry-device':'На телефоне'}[id]||name||id);
+O.provLabel=(id,name)=>({opencode:'Бесплатные','liry-cloud':'Liry Cloud','liry-device':O.desktopApp?'На компьютере':'На телефоне','liry-image':'Изображения на ПК'}[id]||name||id);
 O.sessionTitle=s=>s?(s.title&&!/^(New session|Child session|Новая сессия) - /.test(s.title)?s.title:'Новая сессия'):'Liry Code';
 O.contextUsage=sid=>{const l=O.visibleMsgs(sid);for(let i=l.length-1;i>=0;i--){const x=l[i].info;if(x.role==='assistant'&&x.tokens&&(x.tokens.input||x.tokens.output)){
   const t=x.tokens,tot=(t.input||0)+(t.output||0)+(t.reasoning||0)+((t.cache&&t.cache.read)||0)+((t.cache&&t.cache.write)||0);

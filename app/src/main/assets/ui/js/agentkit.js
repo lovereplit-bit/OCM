@@ -37,7 +37,7 @@ function patchRules(t) {
   o = o.replace(/## 7\.[\s\S]*$/, SEC7 + '\n\n' + SEC8 + '\n');
   return o;
 }
-if (O.native && O.native.writeText && !O.native._agentkit) {
+if (!O.desktopApp && O.native && O.native.writeText && !O.native._agentkit) {
   const w0 = O.native.writeText;
   O.native.writeText = (p, t) => w0(p, /\/(AGENTS|README)\.md$/.test(String(p)) ? patchRules(t) : t);
   O.native._agentkit = true;
@@ -268,11 +268,28 @@ description: Never report a task as done before the code was built or run and th
 `
 };
 
+if(O.desktopApp){
+  delete SKILLS['launch-android-app'];
+  const desktopSkills={
+    'generate-image':'Use the image model selector in Liry Code for generation. Offer <button data-action="local_models">Локальные модели</button> for local image setup. Use code for diagrams.',
+    'image-output':'Verify that each image exists. Use a Markdown image with the absolute file URL to show it in chat.',
+    'make-website':'Build responsive sites in the active project. Check keyboard navigation and desktop and mobile layouts. Preview the actual HTML entry point.',
+    'attached-files':'Inspect the absolute paths in the attachment list. Quote paths and read large files in parts. Report missing files.',
+    'command-timeout':'Use tool timeouts for slow commands. Check their output and exit status. Avoid interactive prompts and blocking servers.',
+    'background-jobs':'Use the native shell to launch background processes. Track their process IDs, logs and ports. Stop only processes started for this task.',
+    'project-scan':'Inspect the active directory, git status, project instructions, manifests, scripts, entry points and tests with the available tools.',
+    'web-preview':'To preview a local page, offer <button data-action="preview" data-path="index.html">Открыть сайт</button> with the actual project-relative path.'
+  };
+  for(const [name,body] of Object.entries(desktopSkills)){
+    SKILLS[name]=['---','name: '+name,'description: '+JSON.stringify(body.split('.')[0]),'---','',body,''].join('\n');
+  }
+}
 const DIRS = ['/root/.config/opencode/skills', '/root/.opencode/skills'];
 function writeSkills() {
   if (!O.native || !O.native.writeText) return;
   for (const slug of Object.keys(SKILLS)) {
-    for (const d of DIRS) {
+    for (const d of O.desktopApp ? DIRS.slice(0,1) : DIRS) {
+      if(O.desktopApp && O.native.readText(d+'/'+slug+'/SKILL.md').ok)continue;
       try { O.native.writeText(d + '/' + slug + '/SKILL.md', SKILLS[slug]); } catch (_) {}
     }
   }
@@ -373,12 +390,13 @@ function stubT2i() {
   }
 }
 
-O.builtinSkills = [...Object.keys(SKILLS), 'open-android-app', 'web-preview', 'command-timeout'];
+O.builtinSkills = O.desktopApp?Object.keys(SKILLS):[...Object.keys(SKILLS), 'open-android-app', 'web-preview', 'command-timeout'];
 let done = false;
 function run() {
   if (done) return;
   done = true;
-  if (!O.desktopApp) { writeSkills(); writeCli(); stubT2i(); }
+  writeSkills();
+  if (!O.desktopApp) { writeCli(); stubT2i(); }
   try { if (O.updateReadmeForModel) O.updateReadmeForModel(); } catch (_) {}
 }
 if (O.on) O.on('ready', run);

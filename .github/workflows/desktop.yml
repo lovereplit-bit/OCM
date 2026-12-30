@@ -35,11 +35,15 @@ jobs:
         run: |
           echo "opencode_core=v$(node -p "require('./desktop/package.json').devDependencies['opencode-ai']")" > runtime-info.txt
           bash scripts/fetch-ui-deps.sh
+      - name: Prepare Windows inference and speech engines
+        shell: bash
+        run: bash build/engines.sh
       - name: Check desktop workflows on Windows
         shell: bash
         timeout-minutes: 5
         run: |
           set -o pipefail
+          node --test test/native.js
           npm test | tee smoke.log
           grep -q '^Desktop checks passed' smoke.log
       - name: Configure Liry Hub
@@ -48,13 +52,20 @@ jobs:
         shell: bash
         run: |
           node -e "require('node:fs').writeFileSync('../app/src/main/assets/ui/js/hubconfig.js', 'window.LIRY_HUB=' + JSON.stringify(process.env.HUB_URL || '') + ';')"
-      - run: npm run dist
+      - name: Package with release build number
+        shell: bash
+        run: npm run dist -- --config.extraMetadata.liryBuild="$GITHUB_RUN_NUMBER" --config.extraMetadata.coreVersion="$(node -p "require('./package.json').devDependencies['opencode-ai']")"
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Проверка, что внутри есть ядро и интерфейс
         shell: bash
         run: |
           test -f dist/win-unpacked/resources/bin/opencode.exe
+          test -f dist/win-unpacked/resources/engines/llama/llama-server.exe
+          test -f dist/win-unpacked/resources/engines/sd/sd-cli.exe
+          test -f dist/win-unpacked/resources/engines/whisper/whisper-cli.exe
+          test -s dist/win-unpacked/resources/engines/voice.bin
+          node -e "const asar = require('@electron/asar'); const pkg = JSON.parse(asar.extractFile('dist/win-unpacked/resources/app.asar','package.json')); if (+pkg.liryBuild !== +process.env.GITHUB_RUN_NUMBER) throw Error('Wrong build number')"
           test -f dist/win-unpacked/resources/ui/index.html
           test -f dist/win-unpacked/resources/ui/js/winter.js
           dist/win-unpacked/resources/bin/opencode.exe --version

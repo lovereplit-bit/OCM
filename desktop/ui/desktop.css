@@ -59,7 +59,15 @@ html.desktop:root[data-theme] #composer{width:100%;max-width:800px;margin:0 auto
 html.desktop:root #pane-news.show{padding:118px max(20px,calc((100% - 640px)/2)) 0 !important;overflow-y:auto}
 html.desktop:root[data-theme] .dk-main>#banner{position:absolute;top:122px;left:50%;transform:translateX(-50%);z-index:7;width:min(520px,90%)}
 html.desktop:root #banner.hide{display:none}
-html.desktop .mic-btn{display:none !important}
+html.desktop .mic-btn{display:inline-flex !important}
+.dk-update{display:flex;flex-direction:column;gap:14px;overflow-wrap:anywhere}
+.dk-update progress{width:100%;accent-color:var(--fg)}
+.dk-notes{white-space:pre-wrap;max-height:28vh;overflow:auto;line-height:1.55;font-size:14px}
+.dk-model-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.dk-model-tools button{flex:1}
+html.desktop .voice-modal-card{max-width:480px}
+html.desktop .lc-catalog input[type=range]{cursor:pointer}
+html.desktop .lc-catalog .settings-row-text{min-width:0;overflow-wrap:anywhere}
 
 .dk-right{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--dk-soft);border-left:1px solid var(--dk-line)}
 .dk-tabs{display:flex;gap:2px;flex:none;margin:0 10px 8px;padding:3px;border-radius:14px;background:color-mix(in srgb,var(--fg) 6%,transparent)}

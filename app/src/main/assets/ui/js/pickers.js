@@ -141,7 +141,7 @@ O.openModels=()=>{
       h('span',{style:{marginLeft:'6px'}},O.tr('Connect more providers','Подключить провайдеров (API ключи)'))),
     h('div',{class:'detached-card-right'},'›'));
 
-  const container=h('div',{class:'lc-models'},swRow,q,listEl,h('div',{class:'mdl-opts'},effortCard,connectCard));
+  const container=h('div',{class:'lc-models'},swRow,q,O.desktopApp?O.listRow('cpu',O.tr('Local models','Локальные модели'),'GGUF · Hugging Face · Ollama · LM Studio',O.icon('chevR'),()=>{s.close();O.openLocalModels()}):null,listEl,h('div',{class:'mdl-opts'},effortCard,connectCard));
   const s=O.sheet(O.tr('Model','Модель'),container,{hud:true});
   s.box.classList.add('model-sheet');
 

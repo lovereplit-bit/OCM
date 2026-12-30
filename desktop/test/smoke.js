@@ -1,10 +1,11 @@
-const { app } = require('electron');
+const { app, dialog } = require('electron');
 const { strict: assert } = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 
+app.commandLine.appendSwitch('use-fake-device-for-media-stream');
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'liry-test-'));
 const project = path.join(base, 'Demo');
 process.env.LIRY_USERDATA = path.join(base, 'profile');
@@ -84,10 +85,58 @@ app.once('browser-window-created', (_, win) => {
         document.querySelector('.dk-term').hidden && !document.querySelector('.al-step') &&
         document.querySelector('.al-stop').hidden && document.documentElement.dataset.busy==='0'`));
       console.log('ok chat isolation');
+      assert.ok(await js("OCM.S.agents.some(x=>x.name==='liry-studio')"));
+      await js('OCM.openSettings()');
+      for (const label of ['Локальные модели','Голос ответов','Обновления','Профиль','Уведомления']) {
+        assert.ok(await js("OCM.sheets.at(-1).body.innerText.includes('" + label + "')"), label);
+      }
+      await capture('settings');
+      await key('Escape');
+      await js('OCM.openUpdates()');
+      await until('update page', () => js("OCM.sheets.at(-1)?.body.innerText.includes('сборках Windows')"));
+      await key('Escape');
+      await js('OCM.openVoiceSettings()');
+      await capture('voice');
+      await key('Escape');
+      await js("document.querySelector('.mic-btn').click()");
+      await until('audio input', () => js("document.querySelector('.voice-bar.loud') !== null"), 7000);
+      await key('Escape');
+      await wait(400);
+      const sample = process.env.LIRY_TEST_WAV || path.join(__dirname, 'sample.wav');
+      if (fs.existsSync(sample)) {
+        const wav = fs.readFileSync(sample);
+        const pcm = wav.subarray(wav.indexOf('data') + 8);
+        const transcript = await js("LiryNative.invoke('transcribe',[new Int16Array(Uint8Array.from(atob('" +
+          pcm.toString('base64') + "'), c=>c.charCodeAt(0)).buffer),'en'])");
+        assert.match(transcript, /country/i);
+        console.log('ok offline speech recognition');
+      }
+      await js('OCM.openLocalModels()');
+      await capture('models');
+      const model = process.env.LIRY_TEST_MODEL || path.join(__dirname, 'smoke.gguf');
+      if (fs.existsSync(model)) {
+        const original = dialog.showOpenDialog;
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [model] });
+        await js("document.querySelector('.dk-model-tools button').click()");
+        await until('local GGUF in OpenCode', () => js("OCM.S.model?.providerID==='liry-device'"), 50000);
+        const { baseURL, apiKey } = await js("OCM.readCfgObj().provider['liry-device'].options");
+        const response = await fetch(baseURL + '/chat/completions', { method: 'POST',
+          headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: await js('OCM.S.model.modelID'), messages: [{ role: 'user', content: 'Hi' }], max_tokens: 6 }) });
+        assert.equal(response.status, 200);
+        assert.ok((await response.json()).choices.length);
+        await capture('model-ready');
+        await js("OCM.sheets.at(-1).body.querySelector('.lc-catalog > button:last-child').click()");
+        assert.ok(await js("OCM.S.model?.providerID!=='liry-device'"));
+        assert.ok(fs.existsSync(model));
+        dialog.showOpenDialog = original;
+        console.log('ok local inference and shutdown');
+      }
       assert.equal(await js('OCM.errReport()'), '');
       console.log('Desktop checks passed');
     } catch (e) {
       console.error(e, await js('OCM.errReport()'));
+      console.error('Panel:', await js('OCM.sheets.at(-1)?.body.innerText.slice(0,600)'));
       console.error('Window:', await js("document.body.innerText.slice(0,800)"));
       await capture('failed');
       process.exitCode = 1;

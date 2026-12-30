@@ -128,11 +128,11 @@ jobs:
           {
             echo "Liry Code $VERSION_NAME"
             echo
-            echo "Исправлено переключение чатов во время работы Лири и создание проектов."
+            echo "Windows — локальные модели GGUF и Stable Diffusion, Ollama и LM Studio, диктовка Whisper, голосовой чат и студия агентов."
             echo "Windows x64 — установщик Setup или Portable без установки."
             echo "Android 10+ ARM64 — файл APK."
             echo
-            echo "На ПК добавлены быстрый поиск файлов (Ctrl+P), сохранение (Ctrl+S) и снег в настройках оформления."
+            echo "Пользователям сборки 160 нужно установить обновление вручную. Следующие сборки для Windows можно получать в настройках приложения."
           } > notes.md
 
       - name: Report failure details

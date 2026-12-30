@@ -10,12 +10,6 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
   const sockets = new Map();
   const auth = () => 'Basic ' + Buffer.from('opencode:' + password).toString('base64');
 
-  const freePort = () => new Promise((res, rej) => {
-    const s = net.createServer();
-    s.on('error', rej);
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-  });
-
   function request(method, url, body, timeout) {
     return new Promise((res) => {
       const payload = ['POST', 'PUT', 'PATCH'].includes(method) ? (body || '{}') : null;
@@ -160,3 +154,10 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
 
   return { start, restart, stop, request, sseStart, sseStop, wsOpen, wsSend, wsClose, isReady: () => ready };
 };
+
+const freePort = () => new Promise((res, rej) => {
+  const s = net.createServer();
+  s.on('error', rej);
+  s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
+});
+module.exports.freePort = freePort;

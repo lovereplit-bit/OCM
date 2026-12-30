@@ -77,6 +77,7 @@ const web = {
     const id = ++webSeq;
     const u = new SpeechSynthesisUtterance(t);
     u.lang = O.store.get('lang', 'ru') === 'en' ? 'en-US' : 'ru-RU';
+    O.configureVoice?.(u);
     u.rate = sp;
     webPending++;
     u.onstart = () => {
@@ -459,7 +460,7 @@ void main(){
     if (st.state !== 'listening' && st.state !== 'recognizing') return;
     st.partial = txt; st.recActivityAt = Date.now(); setCaption(txt, 'you');
   };
-  st.onVoiceState = s => { if (s === 'processing' && st.state === 'listening') set('recognizing') };
+  st.onVoiceState = s => { st.recActivityAt = Date.now(); if (s === 'processing' && st.state === 'listening') set('recognizing') };
   st.onFinal = txt => {
     if (st.state !== 'listening' && st.state !== 'recognizing') return;
     st.recActive = false;
@@ -750,6 +751,7 @@ void main(){
     ui = null;
   }
   st.close = close;
+  O.closeVoiceChat = close;
 
   ui = st;
   O.voiceChatActive = true; O.voiceSystem = VOICE_HINT[lang];
