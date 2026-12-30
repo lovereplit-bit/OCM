@@ -166,11 +166,11 @@ test('каталог Cloudflare: старые llama-3.3 и qwen2.5-coder выч�
   P.syncEnv(s, env, T0);
   const put = model => { const id = P.modelId('cloudflare', '', model);
     s.models[id] = { id, provider: 'cloudflare', base: '', group: 'cloudflare', model, name: model, kind: 'text', enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' }; };
-  put('@cf/meta/llama-3.3-70b-instruct-fp8-fast'); put('@cf/qwen/qwen2.5-coder-32b-instruct');
+  put('@cf/meta/llama-3.3-70b-instruct-fp8-fast'); put('@cf/qwen/qwen2.5-coder-32b-instruct'); put('@cf/nvidia/nemotron-3-120b-a12b'); // deprecated, 410
   delete s.models[P.modelId('cloudflare', '', '@cf/openai/gpt-oss-120b')];
   assert.equal(P.syncEnv(s, env, T0), true, 'каталог применился при неизменных секретах');
   assert.deepEqual(Object.values(s.models).filter(m => m.group === 'cloudflare').map(m => m.model).sort(), [
-    '@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/nvidia/nemotron-3-120b-a12b',
+    '@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct',
     '@cf/openai/gpt-oss-120b', '@cf/qwen/qwen3.8-27b', '@cf/zai-org/glm-4.7-flash']);
 });
 
