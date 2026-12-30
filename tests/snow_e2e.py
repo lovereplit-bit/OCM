@@ -46,6 +46,17 @@ try:
     chk('snow boxes match elements after attach', pg.evaluate("OCM.winter.syncError?OCM.winter.syncError()<2:false"))
     pg.wait_for_timeout(700)
 
+    pg.set_viewport_size({"width":390,"height":470})
+    pg.fill('#composer .cbox textarea','Добавь обход лимитов как тут, на пк и на телефоны (по умолчанию выключено, находится в настройках) проверь на работоспособность\n\nСкинь зип архив именно с патчем, только то что надо заменить')
+    pg.focus('#composer .cbox textarea'); pg.wait_for_timeout(300)
+    pg.evaluate("OCM.winter.fill(1)"); pg.wait_for_timeout(500)
+    pg.screenshot(path=SHOTS+'/%s_composer_under_liry.png'%PHASE)
+    chk('composer snow clipped under liry top bar', pg.evaluate("""()=>{
+      const c=document.querySelector('#composer .cbox').getBoundingClientRect();
+      const t=document.querySelector('#top').getBoundingClientRect();
+      return c.top<t.bottom&&OCM.winter.state().composerClip>=t.bottom}"""))
+    pg.fill('#composer .cbox textarea',''); pg.wait_for_timeout(300)
+
     pg.set_viewport_size({"width":390,"height":780}); pg.wait_for_timeout(700)
     pg.evaluate("OCM.winter.fill(1)"); pg.wait_for_timeout(300)
     pg.click('.top-menu-btn'); pg.wait_for_timeout(100)
