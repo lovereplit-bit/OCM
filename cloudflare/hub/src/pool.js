@@ -230,7 +230,7 @@ function putModel(state, provider, base, model, kind) {
   if (deniedModel(provider, base, model)) return;
   const id = modelId(provider, base, model);
   if (state.models[id]) { state.models[id].kind = modelKind(model, kind || state.models[id].kind); return; }
-  state.models[id] = { id, provider, base, group: groupOf(provider, base), model, name: model, kind: modelKind(model, kind), enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '', hiddenUntil: 0 };
+  state.models[id] = { id, provider, base, group: groupOf(provider, base), model, name: model, kind: modelKind(model, kind), enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '', hiddenUntil: 0, wakeDown: false, quotaUntil: 0 };
 }
 /** Каталог известного провайдера из кода — источник правды для его группы в пуле:
  *  актуальные модели добавляются, ушедшие из каталога вычищаются. Custom и провайдеры
@@ -308,7 +308,7 @@ export function setModels(state, list, now = Date.now()) {
     const id = modelId(m.provider, base, m.model);
     const old = state.models[id];
     next[id] = { id, provider: m.provider, base, group: groupOf(m.provider, base), model: m.model, kind: modelKind(m.model, m.kind || old?.kind),
-      name: m.name || old?.name || m.model, enabled: m.enabled !== false, fails: old?.fails || 0, checked: old?.checked || 0, lastOk: old?.lastOk || 0, ms: old?.ms || 0, note: old?.note || '', hiddenUntil: old?.hiddenUntil || 0 };
+      name: m.name || old?.name || m.model, enabled: m.enabled !== false, fails: old?.fails || 0, checked: old?.checked || 0, lastOk: old?.lastOk || 0, ms: old?.ms || 0, note: old?.note || '', hiddenUntil: old?.hiddenUntil || 0, wakeDown: !!old?.wakeDown, quotaUntil: old?.quotaUntil || 0 };
   }
   state.models = next;
 }
@@ -324,18 +324,31 @@ export const probed = provider => !!PROVIDERS[provider]?.custom;
  *  было бы некому: успешный запрос сбрасывает раньше, по истечении срока модель снова в списке
  *  и следующая ошибка прячет её опять. */
 export const HIDE_MS = 5 * MIN;
+/** Квота генератора (ZeroGPU) без времени повтора в ошибке: прячем на 6 часов, до сброса лимита. */
+export const QUOTA_HIDE_MS = 6 * HOUR;
+/** «Try again in 6:26:30» из ошибки квоты HF -> миллисекунды; нет времени — null. */
+export function quotaRetryMs(note) {
+  const m = /try again in\s+(?:(\d+):)?(\d{1,2}):(\d{2})/i.exec(String(note || ''));
+  return m ? ((+m[1] || 0) * 3600 + (+m[2]) * 60 + (+m[3])) * 1000 : null;
+}
 export const answering = (m, now = Date.now()) =>
-  !(m.hiddenUntil > now) && (modelKind(m.model, m.kind) === 'image' || !probed(m.provider) || !m.fails);
+  !m.wakeDown && !(m.quotaUntil > now) && !(m.hiddenUntil > now)
+  && (modelKind(m.model, m.kind) === 'image' || !probed(m.provider) || !m.fails);
 /** Результат живого запроса по модели: успех сбрасывает скрытие, любая ошибка (502/503/429/
  *  таймаут/404/client/transient/invalid) прячет сразу. Ротация на другой ключ следом придёт
  *  сюда с ok и вернёт модель до того, как пользователь что-то заметит. */
 export function markModelResult(state, id, cls, now, note = '') {
   const m = state.models[id];
   if (!m || !cls) return false;
-  if (cls.kind === 'ok') { m.lastOk = now; m.fails = 0; m.note = ''; m.hiddenUntil = 0; return true; }
+  if (cls.kind === 'ok') { m.lastOk = now; m.fails = 0; m.note = ''; m.hiddenUntil = 0; m.wakeDown = false; m.quotaUntil = 0; return true; }
   m.fails = (m.fails || 0) + 1;
   if (note) m.note = note;
-  if (modelKind(m.model, m.kind) === 'image' || !probed(m.provider)) m.hiddenUntil = now + HIDE_MS;
+  // Квота генератора: модель вне списка до сброса лимита — срок из «Try again in H:MM:SS»,
+  // без него 6 часов. Wake-пинг /models в этот срок её не возвращает (см. applyWake),
+  // возвращает истечение срока или успешная генерация.
+  if (modelKind(m.model, m.kind) === 'image' && /quota/i.test(note || ''))
+    m.quotaUntil = now + (quotaRetryMs(note) ?? QUOTA_HIDE_MS);
+  else if (modelKind(m.model, m.kind) === 'image' || !probed(m.provider)) m.hiddenUntil = now + HIDE_MS;
   return true;
 }
 /** Модель видна пользователям: включена, есть ключ, который прямо сейчас может её обслужить
@@ -375,21 +388,26 @@ export function dueWakes(state, now, limit = 10) {
   }
   return out;
 }
-/** Пинг-пробуждение: только отметка времени. Неудача пинга модель НЕ прячет и fails не трогает —
- *  хостинг мог просто просыпаться; видимость image решает скрытие после живой ошибки генерации. */
-export function applyWake(state, id, now) {
+/** Пинг-пробуждение решает видимость image: неудача прячет до успешного пинга/генерации. */
+export function applyWake(state, id, now, ok = true, note = '') {
   const m = state.models[id];
   if (!m) return;
-  // пинг один на хостинг — отметку ставим всем image-моделям группы, иначе следующая
-  // модель группы тут же запросит второй пинг
-  for (const x of Object.values(state.models))
-    if (x.group === m.group && modelKind(x.model, x.kind) === 'image') x.checked = now;
+  // пинг один на хостинг — результат ставим всем image-моделям группы, иначе следующая
+  // модель группы тут же запросит второй пинг. Не ответил — модель сразу вне списка до
+  // следующего успешного пинга или успешной генерации; ответил — возвращается сама,
+  // кроме срока квоты: quotaUntil пинг не сбрасывает.
+  for (const x of Object.values(state.models)) {
+    if (x.group !== m.group || modelKind(x.model, x.kind) !== 'image') continue;
+    x.checked = now;
+    if (ok) { x.wakeDown = false; x.hiddenUntil = 0; x.fails = 0; x.lastOk = now; if (!(x.quotaUntil > now)) x.note = ''; }
+    else { x.wakeDown = true; if (note) x.note = note; }
+  }
 }
 export function applyProbe(state, id, ok, now, { ms = 0, note = '' } = {}) {
   const m = state.models[id];
   if (!m) return;
   m.checked = now; m.ms = ok ? ms : 0; m.note = ok ? '' : note;
-  if (ok) { m.fails = 0; m.lastOk = now; m.hiddenUntil = 0; }
+  if (ok) { m.fails = 0; m.lastOk = now; m.hiddenUntil = 0; m.wakeDown = false; }
   else { m.fails = (m.fails || 0) + 1;   // одна ошибка — скрыта сразу, до удачной проверки
     if (modelKind(m.model, m.kind) === 'image' || !probed(m.provider)) m.hiddenUntil = now + HIDE_MS; }
 }

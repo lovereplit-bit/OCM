@@ -129,7 +129,9 @@ async function chat(req, env, user) {
     }
     let cls = classify(res, l.key.provider, Date.now(), l.key.base);
     if (cls.kind === 'ok' && !body.stream && await emptyOk(up, 'text')) cls = { kind: 'transient', reason: 'empty' };
-    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : cls.reason === 'empty' ? 'пустой ответ' : upstreamNote(res) });
+    await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : cls.reason === 'empty' ? 'пустой ответ'
+        : upstreamNote(res) + ((/try again in\s+[\d:]+/i.exec(String(res.body || '')) || [''])[0] && !/try again/i.test(upstreamNote(res))
+          ? ' ' + /try again in\s+[\d:]+/i.exec(String(res.body || ''))[0] : '') });
     if (cls.kind === 'ok') {
       const h = up.response.headers;
       return new Response(up.response.body, { headers: { ...CORS, 'Content-Type': h.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } });
@@ -266,15 +268,22 @@ export async function runProbes(env, limit = 40) {          // до 50 внеш�
     }));
   }
   // Картиночные модели: лёгкий GET /models раз в интервал проверки, чтобы хостинг (HF Space)
-  // не засыпал. Генерацию не дёргаем — квоту не тратим; неудача пинга модель не прячет.
+  // не засыпал. Генерацию не дёргаем — квоту не тратим. Не ответил пинг — модель сразу вне
+  // списка до следующего успешного пинга или успешной генерации.
   const { models: wakes } = await pool(env, { op: 'dueWakes', limit: 10 });
   let woken = 0;
   await Promise.all((wakes || []).map(async id => {
     const r = await pool(env, { op: 'resolve', model: id, probe: true });
     const m = r.model; if (!m) return;
     const l = await pool(env, { op: 'lease', group: m.group, model: m.model, user: 'probe', skipLimit: true });
-    if (l.key) { const up = await fetchUpstream(l.key, '/models', { method: 'GET' }, PROBE_MS); up.done?.(); }
-    await pool(env, { op: 'wakeDone', id }); woken++;
+    let ok = false, note = 'пинг /models: нет доступного ключа';
+    if (l.key) {
+      const up = await fetchUpstream(l.key, '/models', { method: 'GET' }, PROBE_MS);
+      const res = await toResult(up); up.done?.();
+      ok = res.status >= 200 && res.status < 300;
+      note = ok ? '' : 'пинг /models: ' + (res.network ? 'не ответила за ' + PROBE_MS / 1000 + ' секунд' : upstreamNote(res).split(l.key.secret).join('•••'));
+    }
+    await pool(env, { op: 'wakeDone', id, ok, note }); woken++;
   }));
   return { due: models.length, checked: done, wakes: woken };
 }

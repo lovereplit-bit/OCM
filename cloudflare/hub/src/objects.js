@@ -71,7 +71,7 @@ export class Pool {
       }
       case 'due': return J({ models: P.dueProbes(s, now, q.limit || 30).map(m => m.id) });
       case 'dueWakes': return J({ models: P.dueWakes(s, now, q.limit || 10).map(m => m.id) });
-      case 'wakeDone': P.applyWake(s, q.id, now); await this.save(); return J({ ok: true });
+      case 'wakeDone': P.applyWake(s, q.id, now, !!q.ok, q.note || ''); await this.save(); return J({ ok: true });
       case 'probeDone': P.applyProbe(s, q.id, !!q.ok, now, { ms: q.ms, note: q.note }); await this.save(); return J({ ok: true });
       case 'needModels': return J({ need: P.needModels(s) });
       case 'addModels': P.addModels(s, q.provider, q.provider === 'custom' ? cleanBase(q.base) : '', Array.isArray(q.models) ? q.models : []); await this.save(); return J({ ok: true });
