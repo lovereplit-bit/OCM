@@ -191,7 +191,7 @@ test('UTIM: проверяется как обычный custom, молчаща�
   assert.deepEqual(P.dueProbes(s, T0 + 60 * P.MIN).map(m => m.model).sort(), ['a', 'utim/glm-5.3-flash-free'], 'UTIM попадает в dueProbes как остальные custom');
   assert.ok(P.visible(s, um, T0), 'до проверки модель видна');
   P.applyProbe(s, um.id, false, T0 + 60 * P.MIN, { note: 'timeout' });   // молчит дольше лимита проверки
-  assert.ok(!P.answering(um), 'answering обычная: fails>=2 прячет');
+  assert.ok(!P.answering(um), 'одна ошибка прячет сразу');
   assert.ok(!P.visible(s, um, T0 + 60 * P.MIN), 'молчащая UTIM-модель скрыта из списка');
   P.applyProbe(s, um.id, true, T0 + 65 * P.MIN, { ms: 900 });
   assert.ok(P.visible(s, um, T0 + 65 * P.MIN), 'ответила на следующей проверке — снова видна');
@@ -242,12 +242,12 @@ test('квота другого custom API: поведение как раньш
   assert.notEqual(cls2.until, T0 + P.DAY, '402 у другого custom — до сброса провайдера, как раньше');
 });
 
-test('денайлист iishko: три модели навсегда убраны у любого custom, остальные остались', () => {
+test('денайлист iishko: три модели навсегда убраны у любого custom, сам iishko отключён целиком', () => {
   const s = P.emptyState(), base = 'https://iishko.com/v1', other = 'https://api.example.com/v1';
   const env = { CUSTOM_APIS: `${base} k1 iishko-auto,iishko-code,iishko-fast,iishko-pro,gpt-5.4-mini\n${other} k2 iishko-code,iishko-fast,iishko-pro` };
   P.syncEnv(s, env, T0);
   const names = b => Object.values(s.models).filter(m => m.base === b).map(m => m.model).sort();
-  assert.deepEqual(names(base), ['gpt-5.4-mini', 'iishko-auto'], 'из секрета три модели не добавились, остальные iishko на месте');
+  assert.deepEqual(names(base), [], 'iishko отключён целиком: из секрета не добавилась ни одна модель');
   assert.deepEqual(names(other), [], 'те же имена у другого custom тоже убраны: в пуле они под reformboss');
   // уже сохранённые записи вычищаются при синхронизации даже без изменения секретов
   for (const n of ['iishko-code', 'iishko-fast', 'iishko-pro']) {
@@ -256,12 +256,12 @@ test('денайлист iishko: три модели навсегда убран
     assert.ok(!P.visible(s, s.models[id], T0), n + ' не видна и в чат не попадёт');
   }
   assert.equal(P.syncEnv(s, env, T0), true, 'syncEnv сообщил об изменении при неизменном секрете');
-  assert.deepEqual(names(base), ['gpt-5.4-mini', 'iishko-auto']);
+  assert.deepEqual(names(base), []);
   assert.ok(!P.publicState(s, T0).models.some(m => m.base === base && ['iishko-code', 'iishko-fast', 'iishko-pro'].includes(m.model)));
   P.setModels(s, [{ provider: 'custom', base, model: 'iishko-pro' }, { provider: 'custom', base, model: 'iishko-auto' }], T0);
-  assert.deepEqual(names(base), ['iishko-auto'], 'setModels денайлист не возвращает');
-  P.addModels(s, 'custom', base, ['iishko-fast']);
-  assert.deepEqual(names(base), ['iishko-auto'], 'addModels денайлист не возвращает');
+  assert.deepEqual(names(base), [], 'setModels отключённый iishko не возвращает');
+  P.addModels(s, 'custom', base, ['iishko-fast', 'iishko-auto']);
+  assert.deepEqual(names(base), [], 'addModels отключённый iishko не возвращает');
 });
 
 test('Groq навсегда убран: секрет, ручные ключи и модели не попадают в пул, старые записи вычищаются', () => {
@@ -289,4 +289,48 @@ test('Groq навсегда убран: секрет, ручные ключи и
   assert.deepEqual(Object.values(s.models).map(m => m.id), ['mistral/mistral-small-latest'], 'setModels Groq не возвращает');
   P.addModels(s, 'groq', '', ['llama']);
   assert.ok(!Object.values(s.models).some(m => m.provider === 'groq'), 'addModels Groq не возвращает');
+});
+
+test('iishko отключён целиком: reformboss и iishko.com вычищаются, секрет не возвращает, остальные целы', () => {
+  const s = P.emptyState();
+  const putKey = (provider, base, secret) => { const id = provider.slice(0, 3) + '_old' + secret;
+    s.keys[id] = { id, provider, group: P.groupOf(provider, base), base, secret, label: '', status: 'ok', until: 0, reason: '', used: 0, dayUsed: 0, day: '', fails: 0, strikes: 0, lastLease: 0, lastOk: 0, reenabledAt: 0, added: T0, env: true }; };
+  const putModel = (provider, base, model, kind = 'text') => { const id = P.modelId(provider, base, model);
+    s.models[id] = { id, provider, base, group: P.groupOf(provider, base), model, name: model, kind, enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '', hiddenUntil: 0 }; };
+  // состояние до отключения: модели под reformboss, ключ на iishko.com, старый api.iishko.com
+  putKey('custom', 'https://api.reformboss.com/v1', 'rb-old');
+  for (const n of ['iishko-auto', 'gpt-5.4-mini', 'claude-haiku-5-5']) putModel('custom', 'https://api.reformboss.com/v1', n);
+  putKey('custom', 'https://iishko.com/v1', 'ii-old'); putModel('custom', 'https://iishko.com/v1', 'iishko-auto');
+  putKey('custom', 'https://api.iishko.com/v1', 'ii-old2'); putModel('custom', 'https://api.iishko.com/v1', 'gpt-5.4-mini');
+  // остальные провайдеры, которых трогать нельзя
+  putKey('cloudflare', '', 'cf-old'); putModel('cloudflare', '', '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  putKey('custom', 'https://max-hohlorez-333-hassaku-api.hf.space/v1', 'hs-old');
+  putModel('custom', 'https://max-hohlorez-333-hassaku-api.hf.space/v1', 'liry-photo', 'image');
+  putKey('custom', 'https://api.utim.dev/v1', 'ut-old'); putModel('custom', 'https://api.utim.dev/v1', 'utim/glm-5.4-free');
+  putKey('custom', 'https://veida.ai/api/v1', 'vd-old'); putModel('custom', 'https://veida.ai/api/v1', 'veida-image-v1', 'image');
+  s.envModels = { [P.groupOf('custom', 'https://api.reformboss.com/v1')]: true, [P.groupOf('custom', 'https://iishko.com/v1')]: true };
+  const gone = s.models[P.modelId('custom', 'https://api.reformboss.com/v1', 'iishko-auto')];
+  assert.ok(!P.visible(s, gone, T0), 'iishko не видна пользователям даже до чистки');
+  assert.ok(!P.dueProbes(s, T0).some(m => /reformboss|iishko/.test(m.base)), 'iishko не попадает в проверки');
+  // секреты с обоими адресами вернулись — в пул всё равно не попадают
+  const env = { CUSTOM_APIS: 'https://api.reformboss.com/v1 rb-1 iishko-auto,gpt-5.4-mini,claude-haiku-5-5\nhttps://iishko.com/v1 ii-1 iishko-auto\nhttps://api.iishko.com/v1 ii-2 gpt-5.4-mini',
+    CUSTOM_APIS_2: 'https://max-hohlorez-333-hassaku-api.hf.space/v1 hs-1 liry-photo',
+    CUSTOM_APIS_3: 'https://api.utim.dev/v1 ut-1 utim/glm-5.4-free' };
+  P.syncEnv(s, env, T0);
+  assert.ok(!Object.values(s.keys).some(k => /reformboss|iishko/.test(k.base)), 'ключи iishko вычищены и не добавились');
+  assert.ok(!Object.values(s.models).some(m => /reformboss|iishko/.test(m.base)), 'модели iishko вычищены и не добавились');
+  assert.ok(!P.publicState(s, T0).models.some(m => /reformboss|iishko/.test(m.base)), 'в публичном состоянии iishko нет');
+  assert.ok(!s.envModels[P.groupOf('custom', 'https://api.reformboss.com/v1')], 'флаг группы reformboss вычищен');
+  for (const id of ['cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    P.modelId('custom', 'https://max-hohlorez-333-hassaku-api.hf.space/v1', 'liry-photo'),
+    P.modelId('custom', 'https://api.utim.dev/v1', 'utim/glm-5.4-free'),
+    P.modelId('custom', 'https://veida.ai/api/v1', 'veida-image-v1')])
+    assert.ok(s.models[id], id + ' не тронута');
+  // ручное добавление тоже закрыто
+  assert.deepEqual(P.addKeys(s, 'custom', ['rb-manual'], { base: 'https://api.reformboss.com/v1' }, T0), { added: 0, dup: 0 });
+  assert.deepEqual(P.addKeys(s, 'custom', ['ii-manual'], { base: 'https://iishko.com/v1' }, T0), { added: 0, dup: 0 });
+  P.addModels(s, 'custom', 'https://api.reformboss.com/v1', ['iishko-auto']);
+  P.setModels(s, [{ provider: 'custom', base: 'https://iishko.com/v1', model: 'iishko-auto' },
+    { provider: 'custom', base: 'https://api.utim.dev/v1', model: 'utim/glm-5.4-free' }], T0);
+  assert.ok(!Object.values(s.models).some(m => /reformboss|iishko/.test(m.base)), 'addModels/setModels iishko не возвращают');
 });
