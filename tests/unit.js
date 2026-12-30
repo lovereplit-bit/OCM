@@ -320,4 +320,25 @@ ok('auto default never picks an image model', () => {
   assert(/allModels\(\)\.filter\(x=>\(!O\.modelOnline\|\|O\.modelOnline\(x\)\)&&!isImg\(x\)\)/.test(src));
 });
 
+ok('jailbreak replaces Liry system prompt only on its model, library keeps [1214] and own', () => {
+  const src = fs.readFileSync(path.join(UI, 'settings.js'), 'utf8');
+  assert(!/jbSections[^;]*BASE_SYSTEM_INSTRUCTIONS/.test(src));
+  assert(/content = jbSections;/.test(src));
+  const store = { author_token: 'usr_me' };
+  const O2 = { store: { get: (k, d) => (k in store ? store[k] : d) } };
+  const SYSTEM_JB_IDS = new Set(), LEGACY_JB_IDS = new Set(), LEGACY_MODEL_IDS = new Set();
+  const jbKept = eval(src.match(/const jbKept=([\s\S]*?);\nO\.getJailbreaks/)[1].replace(/O\.store/g, 'O2.store'));
+  assert(jbKept({ title: '[1214] DeepSeek', author: 'someone' }));
+  assert(!jbKept({ title: 'Universal', author: 'someone' }));
+  assert(!jbKept({ title: 'DeepSeek 1214', author: 'someone' }));
+  assert(jbKept({ title: 'Мой пресет', author: 'local' }));
+  assert(jbKept({ title: 'Мой второй', author: 'usr_me' }));
+  const active = [{ title: 'JB', model: 'model-a', prompt: 'JB-PROMPT' }];
+  const forModel = mid => active.filter(j => !j.model || j.model === 'Все модели' || j.model === mid);
+  const contentA = forModel('model-a').length ? forModel('model-a')[0].prompt : base;
+  const contentB = forModel('model-b').length ? forModel('model-b')[0].prompt : base;
+  assert.strictEqual(contentA, 'JB-PROMPT');
+  assert(!contentA.includes('Liry Code Environment'));
+  assert(contentB.includes('Liry Code Environment'));
+});
 console.log(n + ' checks passed');
