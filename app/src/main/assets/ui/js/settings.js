@@ -74,7 +74,7 @@ O.openSettings=()=>{
       const nxt=curLang==='en'?'ru':'en';O.store.set('lang',nxt);
       O.toast(nxt==='en'?'Language changed to English':'Язык переключён на русский',1500);s.close();setTimeout(()=>location.reload(),400)},'язык language'),
     setRow('mic',O.tr('Reply voice','Голос ответов'),(O.voiceName&&O.voiceName())||'',()=>O.openVoiceSettings&&O.openVoiceSettings(),'голос озвучка tts')));
-  body.append(h('div',{class:'lcs-grp'},O.toggleRow('check',O.tr('Self-check','Самопроверка'),O.tr('Liry tests her work and fixes bugs','Лири проверяет свою работу и чинит баги'),O.store.get('selfCheck',true),v=>O.store.set('selfCheck',v))));
+  body.append(h('div',{class:'lcs-grp'},O.toggleRow('selfcheck',O.tr('Self-check','Самопроверка'),O.tr('Liry tests her work and fixes bugs','Лири проверяет свою работу и чинит баги'),O.store.get('selfCheck',true),v=>O.store.set('selfCheck',v))));
   body.append(group(
     setRow('chip',O.tr('Models & providers','Модели и провайдеры'),modelName,()=>O.openModels(),'модели провайдеры api ключ'),
     setRow('plug',O.tr('Connectors','Коннекторы'),connN?String(connN):'',()=>O.openConnectors&&O.openConnectors(),'коннекторы mcp github'),
@@ -577,10 +577,16 @@ O.cloudDb={
   }
 };
 
+// Библиотека сообщества очищена: из чужих пресетов остаются только [1214] в начале
+// названия. Свои пресеты (автор — этот пользователь) не трогаем, как бы ни назывались.
+const jbKept=j=>{
+  if(!j||j.author==='system'||SYSTEM_JB_IDS.has(j.id)||LEGACY_JB_IDS.has(j.id)||LEGACY_MODEL_IDS.has(j.model))return false;
+  if(j.author==='local'||j.author===O.store.get('author_token'))return true;
+  return String(j.title||'').trimStart().startsWith('[1214]');
+};
 O.getJailbreaks=()=>{
   let local=O.store.get('custom_jailbreaks',[]);
-  local=local.filter(j=>j&&j.author!=='system'&&!SYSTEM_JB_IDS.has(j.id)&&!LEGACY_JB_IDS.has(j.id)&&!LEGACY_MODEL_IDS.has(j.model));
-  return local;
+  return local.filter(jbKept);
 };
 
 O.getActiveJailbreakIds=()=>{
@@ -714,7 +720,10 @@ O.updateReadmeForModel = (modelID) => {
         return `## [JAILBREAK DIRECTIVE: ${jb.title}${target}]\n${(jb.prompt || '').trim()}`;
       }).join('\n\n---\n\n');
 
-      content = `# Liry Code System Directives & Instructions (Active: ${curMid || 'Universal'})\n\n${jbSections}\n\n---\n\n${BASE_SYSTEM_INSTRUCTIONS}`;
+      // JB заменяет системный промпт Лири целиком, а не добавляется к нему:
+      // иначе инструкции пересекаются. Действует только на модели, на которую
+      // стоит JB (getActiveJailbreaks уже отфильтровал по curMid).
+      content = jbSections;
     } else {
       content = O.desktopApp ? desktopInstructions() : BASE_SYSTEM_INSTRUCTIONS;
     }
@@ -738,7 +747,7 @@ const DEFAULT_PLUGINS=[];
 try{
   const cur=O.store.get('custom_jailbreaks',[]);
   if(Array.isArray(cur)){
-    const cleaned=cur.filter(j=>j&&j.author!=='system'&&!SYSTEM_JB_IDS.has(j.id)&&!LEGACY_JB_IDS.has(j.id));
+    const cleaned=cur.filter(jbKept);
     if(cleaned.length!==cur.length){
       O.store.set('custom_jailbreaks',cleaned);
     }
@@ -880,7 +889,7 @@ function openJailbreaks(){
         const map=new Map();
         local.forEach(x=>{if(x&&x.id&&!delSet.has(String(x.id)))map.set(String(x.id),x)});
         res.items.forEach(r=>{
-          if(r&&r.title&&r.prompt&&!delSet.has(String(r.id))){
+          if(r&&r.title&&r.prompt&&!delSet.has(String(r.id))&&jbKept(r)){
             const rId=String(r.id);
             r.likes=Number(r.likes)||0;
             r.dislikes=Number(r.dislikes)||0;
@@ -1141,7 +1150,7 @@ function openJailbreaks(){
     }
   };
 
-  const uploadBtn=h('button',{class:'btn wide',style:{marginTop:'12px'},onclick:()=>{openUploadJailbreakModal(()=>{draw()})}},
+  const uploadBtn=h('button',{class:'btn wide',style:{marginBottom:'12px'},onclick:()=>{openUploadJailbreakModal(()=>{draw()})}},
     O.icon('plus'),O.tr('Upload Custom Jailbreak','Опубликовать свой джейлбрейк'));
 
   const syncRow=h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'12px',padding:'6px 2px'}},
@@ -1150,10 +1159,10 @@ function openJailbreaks(){
   );
 
   body.append(
+    uploadBtn,
     syncRow,
     searchInp,
-    list,
-    uploadBtn);
+    list);
   draw();
 }
 
