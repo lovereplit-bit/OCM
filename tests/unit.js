@@ -393,4 +393,22 @@ ok('config is lirycode.json in UI and on disk via OPENCODE_CONFIG', () => {
   assert(desktopMain.includes("'lirycode.json'"));
   assert(desktopCore.includes("OPENCODE_CONFIG: path.join(dirs.config, 'opencode', 'lirycode.json')"));
 });
+
+ok('visible UI labels say Liry Code, internal opencode ids untouched', () => {
+  const uiDir = UI;
+  const files = fs.readdirSync(uiDir).filter(f => f.endsWith('.js'));
+  const visible = [];
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(uiDir, f), 'utf8');
+    for (const m of src.matchAll(/'([^'\n]*OpenCode[^'\n]*)'/g)) visible.push(f + ': ' + m[1]);
+  }
+  // Единственная видимая строка — лицензионная атрибуция ядра в «Сторонних компонентах».
+  const labels = visible.filter(v => !v.includes('/storage/emulated/0/OpenCode'));
+  assert.deepStrictEqual(labels.length, 1, visible.join(' | '));
+  assert(labels[0].includes('Electron, OpenCode, llama.cpp'), labels[0]);
+  const pickers = fs.readFileSync(path.join(uiDir, 'pickers.js'), 'utf8');
+  assert(pickers.includes("p.id==='opencode'?'Zen'"), 'provider shown as Zen, id kept');
+  const store = fs.readFileSync(path.join(uiDir, 'store.js'), 'utf8');
+  assert(store.includes("opencode:'Бесплатные'"), 'provider label mapped, id kept');
+});
 console.log(n + ' checks passed');
