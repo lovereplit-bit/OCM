@@ -347,16 +347,32 @@ test('CUSTOM_APIS_4 и _5 читаются: Veida из четвёртого се
   assert.equal(P.visible(s, veida, T0), true, 'Veida видна в списке');
 });
 
-test('dueWakes: image пингуется раз в интервал, один пинг на группу, неудача не прячет', () => {
+test('dueWakes: неудачный пинг прячет image до успешного, квота — до сброса лимита', () => {
   const s = P.emptyState();
   P.syncEnv(s, { CUSTOM_APIS_2: 'https://max-hohlorez-333-hassaku-api.hf.space/v1 hs-1 liry-photo,paint-x' }, T0);
   for (const m of Object.values(s.models)) m.kind = 'image';
   assert.equal(P.dueProbes(s, T0).length, 0, 'генерацией image не проверяем');
   const wakes = P.dueWakes(s, T0);
   assert.equal(wakes.length, 1, 'один wake-пинг на группу из двух image-моделей');
-  P.applyWake(s, wakes[0].id, T0);
-  assert.equal(wakes[0].fails, 0, 'пинг fails не трогает');
-  assert.equal(P.visible(s, wakes[0], T0), true, 'пинг модель не прячет');
+  P.applyWake(s, wakes[0].id, T0, false, 'пинг /models: нет связи');
+  assert.equal(P.visible(s, wakes[0], T0), false, 'не ответил на пинг — сразу вне списка');
   assert.equal(P.dueWakes(s, T0 + 3 * P.MIN).length, 0, 'раньше интервала не пингуем');
-  assert.equal(P.dueWakes(s, T0 + 5 * P.MIN).length, 1, 'через интервал пингуем снова');
+  assert.equal(P.visible(s, wakes[0], T0 + 3 * P.MIN), false, 'сама по времени не возвращается');
+  const again = P.dueWakes(s, T0 + 5 * P.MIN);
+  assert.equal(again.length, 1, 'через интервал пингуем снова, скрытую тоже');
+  P.applyWake(s, again[0].id, T0 + 5 * P.MIN, true);
+  assert.equal(P.visible(s, wakes[0], T0 + 5 * P.MIN), true, 'успешный пинг вернул модель сам');
+  // квота ZeroGPU с временем повтора: скрыта на этот срок, пинг не возвращает
+  P.markModelResult(s, wakes[0].id, { kind: 'transient' }, T0,
+    'HTTP 500: ZeroGPUQuotaExceeded: exceeded your free ZeroGPU quota. Try again in 6:26:30');
+  assert.equal(wakes[0].quotaUntil, T0 + (6 * 3600 + 26 * 60 + 30) * 1000);
+  assert.equal(P.visible(s, wakes[0], T0 + P.HIDE_MS + 1), false, 'не 5 минут, а до сброса лимита');
+  P.applyWake(s, wakes[0].id, T0 + 10 * P.MIN, true);
+  assert.equal(P.visible(s, wakes[0], T0 + 10 * P.MIN), false, 'успешный пинг в срок квоты не возвращает');
+  assert.equal(P.visible(s, wakes[0], wakes[0].quotaUntil + 1), true, 'срок истёк — снова в списке');
+  // квота без времени повтора — 6 часов; успешная генерация возвращает раньше
+  P.markModelResult(s, wakes[0].id, { kind: 'transient' }, T0, 'HTTP 503: ZeroGPU quota exceeded');
+  assert.equal(wakes[0].quotaUntil, T0 + 6 * P.HOUR);
+  P.markModelResult(s, wakes[0].id, { kind: 'ok' }, T0 + P.MIN);
+  assert.equal(P.visible(s, wakes[0], T0 + P.MIN), true, 'успешная генерация вернула модель');
 });

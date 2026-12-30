@@ -219,18 +219,25 @@ test('картиночная модель: только wake-пинг /models б
   assert.equal(chatR.status, 400, 'chat для картиночной модели отклоняется честно');
 });
 
-test('картиночная модель не прячется от неудачного wake-пинга, даже если хостинг спит', async t => {
-  const env = makeEnv(); const calls = [];
-  t.mock.method(globalThis, 'fetch', async (url) => { calls.push(url); return new Response('not found', { status: 404 }); });
+test('картиночная модель прячется от неудачного wake-пинга до успешного', async t => {
+  const env = makeEnv(); const calls = []; let alive = false;
+  t.mock.method(globalThis, 'fetch', async (url) => { calls.push(url);
+    return alive ? Response.json({ data: [{ id: 'liry-photo' }] }) : new Response('not found', { status: 404 }); });
   await addCustom(env, 'liry-photo');
   const probe = await (await req(env, '/admin/probe', { method: 'POST' })).json();
   assert.equal(probe.checked, 0, 'probe генерацией нет');
   assert.equal(probe.wakes, 1);
   assert.deepEqual(calls, [BASE + '/models'], 'только лёгкий пинг /models, без генерации');
-  assert.equal(await count(env), 1, 'неудача пинга модель из списка не убирает');
+  assert.equal(await count(env), 0, 'не ответила на пинг — сразу вне списка');
   const st = await (await req(env, '/admin/state')).json();
   assert.equal(st.models[0].kind, 'image');
-  assert.equal(st.models[0].available, true);
+  assert.equal(st.models[0].available, false);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.tick(5 * 60e3 + 1e3);
+  assert.equal(await count(env), 0, 'сама по истечении 5 минут не возвращается');
+  alive = true;
+  await req(env, '/admin/probe', { method: 'POST' });
+  assert.equal(await count(env), 1, 'успешный пинг вернул модель сам');
 });
 
 test('discover/ping своим API: сохранённый ключ, пустой список не маскируется', async t => {
@@ -393,4 +400,5 @@ test('генерация на hf.space: сон (503) — ожидание и о�
   const r2 = await go();
   assert.notEqual(r2.status, 200);
   assert.equal(calls, 1, 'ошибку квоты не повторяем — повтор квоту не вернёт');
+  assert.equal(await count(env), 0, 'квота убрала модель из списка до сброса лимита');
 });
