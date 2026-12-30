@@ -3,7 +3,7 @@ const O=window.OCM,h=O.h;
 
 O.openImageLightbox=(src,caption,filename,prompt)=>{
   const resolved=(O.resolveMediaUrl?O.resolveMediaUrl(src):src)||src;
-  const fname=filename||(caption&&!/\s{3,}/.test(caption)?caption:'')||'opencode_image.png';
+  const fname=filename||(caption&&!/\s{3,}/.test(caption)?caption:'')||'lirycode_image.png';
   const img=h('img',{class:'ocm-lb-img',src:resolved,alt:prompt||caption||fname,draggable:false});
   const stage=h('div',{class:'ocm-lb-stage'},img);
   const close=()=>{

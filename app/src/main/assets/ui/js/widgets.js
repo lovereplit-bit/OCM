@@ -250,7 +250,7 @@ O.openWidgetsModal=function(){
 };
 
 O.openCustomWidgetCreator=function(){
-  const ta=h('textarea',{class:'editor',style:{height:'160px'},placeholder:'<div class="ocm-widget" data-title="Мой кастомный виджет">\n  <p>Привет из OpenCode!</p>\n  <button data-action="new_chat">Новый чат</button>\n  <button data-action="open_app" data-target="telegram">Открыть Telegram</button>\n</div>'});
+  const ta=h('textarea',{class:'editor',style:{height:'160px'},placeholder:'<div class="ocm-widget" data-title="Мой кастомный виджет">\n  <p>Привет из Liry Code!</p>\n  <button data-action="new_chat">Новый чат</button>\n  <button data-action="open_app" data-target="telegram">Открыть Telegram</button>\n</div>'});
   ta.value=`<div class="ocm-widget" data-title="Мой Инструмент">\n  <p style="color:var(--mut);margin-bottom:10px;">Быстрые действия на устройстве:</p>\n  <div style="display:flex;gap:8px;flex-wrap:wrap;">\n    <button class="btn sm pri" data-action="new_chat">Новый чат</button>\n    <button class="btn sm" data-action="open_app" data-target="telegram">Telegram</button>\n    <button class="btn sm" data-action="preview">Предпросмотр</button>\n  </div>\n</div>`;
   const previewBox=h('div',{class:'custom-widget-preview-area',style:{marginTop:'12px'}});
   const renderPrev=()=>{

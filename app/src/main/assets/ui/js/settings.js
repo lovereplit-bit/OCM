@@ -278,7 +278,7 @@ O.openMcp=async()=>{const body=h('div');const s=sub('Серверы MCP',body,{a
 O.openPlugins=()=>{const body=h('div');const s=sub('Плагины',body);
   const draw=()=>{body.textContent='';const c=cfg.read();if(!c.obj){body.append(h('div',{class:'errbox'},'Ошибки в конфигурации: '+c.err));return}
     const pl=c.obj.plugin||[];
-    const inp=h('input',{class:'mono',placeholder:'npm-пакет, напр. opencode-gemini-auth',autocapitalize:'off',autocorrect:'off'});
+    const inp=h('input',{class:'mono',placeholder:'npm-пакет плагина',autocapitalize:'off',autocorrect:'off'});
     body.append(h('div',{class:'grp'},'Установленные (npm)'));
     if(!pl.length)body.append(h('div',{class:'mut',style:{padding:'8px'}},'Нет'));
     pl.forEach((p,i)=>body.append(O.listRow('plug',Array.isArray(p)?p[0]:p,'',h('button',{class:'ibtn s',onclick:async e=>{e.stopPropagation();if(!await O.confirm('Убрать плагин?',String(Array.isArray(p)?p[0]:p),'Убрать',true))return;const cc=cfg.read();cc.obj.plugin.splice(i,1);cfg.write(cc.obj);draw()}},O.icon('trash')))));
@@ -289,8 +289,8 @@ O.openPlugins=()=>{const body=h('div');const s=sub('Плагины',body);
       h('div',{class:'note',style:{marginTop:'10px'}},'npm-плагины установятся автоматически при следующем запуске сервера.'),restartBar())};
   draw();const off=O.on('picked',()=>{if(s.root.isConnected)draw();else off()})};
 
-function openConfig(){const c=cfg.read();const ta=h('textarea',{class:'mono',rows:20,spellcheck:'false'});ta.value=c.raw||'{\n}\n';let saved=ta.value;
-  sub('opencode.json',h('div',null,c.err?h('div',{class:'errbox'},c.err):null,ta,h('button',{class:'btn pri wide',style:{marginTop:'8px'},onclick:()=>{try{O.parseJsonc(ta.value||'{}')}catch(e){return O.toast('Неверный JSON: '+e.message,4000)}
+function openConfig(){const c=cfg.read();const ta=h('textarea',{class:'mono',rows:20,spellcheck:'false'});ta.value=(c.raw||'{\n}\n').replace(/\s*"\$schema"\s*:\s*"https?:\/\/opencode\.ai[^"]*"\s*,?/,'');let saved=ta.value;
+  sub('lirycode.json',h('div',null,c.err?h('div',{class:'errbox'},c.err):null,ta,h('button',{class:'btn pri wide',style:{marginTop:'8px'},onclick:()=>{try{O.parseJsonc(ta.value||'{}')}catch(e){return O.toast('Неверный JSON: '+e.message,4000)}
     const w=cfg.write(ta.value);if(w.ok)saved=ta.value;w.ok?O.toast('Сохранено',1200):O.toast(w.err||'Не удалось')}},'Сохранить'),restartBar()),{guard:O.unsaved(()=>ta.value!==saved)})}
 
 let updUI=null;
@@ -859,7 +859,7 @@ function openModelPickerSheet({title,current,includeAll,onSelect}){
       const isAll=(m==='Все модели');
       const info=!isAll?(O.modelInfo('opencode',m)||(O.allModels?O.allModels().find(x=>x.mid===m):null)):null;
       const titleText=(info&&info.name)||m;
-      const subText=isAll?O.tr('Applies to all current models','Применяется ко всем текущим моделям'):(m!==titleText?m:(info&&info.pname?info.pname:'OpenCode Zen (free)'));
+      const subText=isAll?O.tr('Applies to all current models','Применяется ко всем текущим моделям'):(m!==titleText?m:(info&&info.pname?info.pname:'Zen (бесплатно)'));
 
       const row=h('button',{
         class:'model-row'+(isSel?' on':''),

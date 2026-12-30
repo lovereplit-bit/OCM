@@ -436,7 +436,7 @@ O.openCustomProvider=(parentSheet,editPid)=>{
       }
     }
     if(url.includes('openrouter.ai')||idInp.value.trim()==='openrouter'){
-      hd['HTTP-Referer']='https://opencode.mobile';
+      hd['HTTP-Referer']='https://lirycode.local';
       hd['X-Title']='Liry Code';
     }
     return hd;
@@ -619,7 +619,7 @@ O.openCustomProvider=(parentSheet,editPid)=>{
 
     const provOpts={baseURL:url,apiKey:key||(pid.includes('ollama')?'ollama':'sk-local')};
     if(pid==='openrouter'||url.includes('openrouter.ai')){
-      provOpts.headers={'HTTP-Referer':'https://opencode.mobile','X-Title':'Liry Code'};
+      provOpts.headers={'HTTP-Referer':'https://lirycode.local','X-Title':'Liry Code'};
     }
     const provDef={name:pname,npm:curProto,options:provOpts,models:mo};
 
@@ -629,7 +629,7 @@ O.openCustomProvider=(parentSheet,editPid)=>{
       try{
         res=await O.saveProviderConfig(pid,provDef,key);
       }catch(e){
-        return O.toast(e.message||'Ошибка записи opencode.json');
+        return O.toast(e.message||'Ошибка записи lirycode.json');
       }
 
       const firstMid=Object.keys(mo)[0];
@@ -644,7 +644,7 @@ O.openCustomProvider=(parentSheet,editPid)=>{
           OC.restartServer();
           O.toast('Сохранено! Перезапуск ядра для активации '+pname+'...',3500);
         }else{
-          O.toast('Сохранено в opencode.json ('+pname+')',2500);
+          O.toast('Сохранено в lirycode.json ('+pname+')',2500);
         }
         sh.close();if(parentSheet&&parentSheet.close)parentSheet.close();
       }

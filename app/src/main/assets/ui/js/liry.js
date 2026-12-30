@@ -6,7 +6,7 @@ var h = hasDom ? O.h : null;
 
 var SERVICES = {
   github: 'GitHub', gitlab: 'GitLab', gmail: 'Gmail', google: 'Google',
-  notion: 'Notion', figma: 'Figma', linear: 'Linear', supabase: 'Supabase',
+  notion: 'Notion', linear: 'Linear', supabase: 'Supabase',
   stripe: 'Stripe', slack: 'Slack', context7: 'Context7', exa: 'Exa',
   magnific: 'Magnific', meshy: 'Meshy', fal: 'fal', elevenlabs: 'ElevenLabs',
   cloudflare: 'Cloudflare', sentry: 'Sentry', vercel: 'Vercel',

@@ -10,7 +10,6 @@ const LOGOS = {
   'creative-claw': '<path fill="currentColor" d="M7.8 2.6c.6 6.2-.7 12.4-3.9 18.2-.5.9-1.9.6-2-.4C1.3 14.6 3.4 7.6 7.8 2.6z"/><path fill="currentColor" opacity=".75" d="M14.2 2.2c.7 6.8-.7 13.6-4.2 20-.5.9-1.9.6-2-.4-.7-6.4 1.5-13.7 6.2-19.6z"/><path fill="currentColor" opacity=".48" d="M20.4 3c.6 6-.6 12-3.7 17.6-.5.9-1.9.6-2-.4-.6-5.9 1.4-12.4 5.7-17.2z"/>',
   context7: '<path fill="currentColor" opacity=".4" d="M12 3.2 22 8l-10 4.8L2 8z"/><path fill="currentColor" opacity=".68" d="m2 12.4 10 4.8 10-4.8 1.8.9L12 19.1.2 13.3z" transform="translate(-.2 -1)"/><path fill="currentColor" d="m2.2 16.6 9.8 4.7 9.8-4.7 1.6.8L12 22.7.6 17.4z" transform="translate(0 -1.4)"/>',
   notion: '<path fill="currentColor" d="M5.4 3h13.2c.9 0 1.6.7 1.6 1.6v14.8c0 .9-.7 1.6-1.6 1.6H5.4c-.9 0-1.6-.7-1.6-1.6V4.6C3.8 3.7 4.5 3 5.4 3z"/><path fill="var(--conn-tile-fg,#fff)" d="M16.9 7.2v9.6c0 .5-.4.8-.9.7l-6.6-7v6.3H7.1V7.2h2.3l6.6 7V7.2z" opacity=".92"/>',
-  figma: '<path fill="currentColor" d="M8.5 2.5h3.5v7H8.5a3.5 3.5 0 0 1 0-7z"/><path fill="currentColor" opacity=".55" d="M12 2.5h3.5a3.5 3.5 0 0 1 0 7H12z"/><path fill="currentColor" opacity=".8" d="M8.5 9.5H12v7H8.5a3.5 3.5 0 0 1 0-7z"/><circle cx="15.5" cy="13" r="3.5" fill="currentColor" opacity=".65"/><path fill="currentColor" d="M8.5 16.5H12v3.2a3.5 3.5 0 1 1-3.5-3.2z"/>',
   linear: '<circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="2.1"/><path fill="currentColor" d="M5.1 15.9a9.4 9.4 0 0 0 13.8 2.9L5.7 5.6A9.4 9.4 0 0 0 5.1 15.9z" opacity=".92"/><path stroke="var(--conn-tile-fg,#fff)" stroke-width="1.5" d="m7.2 16.8 9.6-9.6M10 18.6l8.6-8.6M5.6 14.4l8.8-8.8" opacity=".85"/>',
   supabase: '<path fill="currentColor" d="M13.9 2.2 4.6 13.6c-.4.5 0 1.2.6 1.2h6.1l-1.9 6.6c-.2.7.8 1.2 1.3.6l8.7-11.2c.4-.5 0-1.2-.6-1.2h-6l2.4-6.8c.2-.7-.8-1.1-1.3-.6z"/><path fill="currentColor" opacity=".45" d="M13.9 2.2 4.6 13.6c-.4.5 0 1.2.6 1.2h6.1l1.3-5.2H8.4z"/>',
   vercel: '<path fill="currentColor" d="M12 4.2 22.4 20H1.6z"/><path fill="currentColor" opacity=".4" d="M12 4.2 22.4 20h-6.2L12 11.4z"/>',
@@ -33,7 +32,6 @@ const CATALOG = [
   { id: 'meshy', name: 'Meshy', cat: 'Медиа и 3D', url: 'https://mcp.meshy.ai/mcp', auth: 'oauth-or-key', authLabel: 'OAuth или API-ключ', keyLabel: 'API-ключ Meshy', desc: 'Генерация и анимация 3D-моделей' },
   { id: 'creative-claw', name: 'Creative Claw', cat: 'Медиа и 3D', url: 'https://app.creativeclaw.co/mcp', auth: 'oauth', authLabel: 'OAuth', desc: 'Изображения, видео, голос и брендовые ассеты' },
   { id: 'context7', name: 'Context7', cat: 'Код', url: 'https://mcp.context7.com/mcp', auth: 'key-optional', authLabel: 'Без ключа, ключ повышает лимиты', keyLabel: 'API-ключ Context7', desc: 'Актуальная документация библиотек' },
-  { id: 'figma', name: 'Figma', cat: 'Медиа и 3D', url: 'https://mcp.figma.com/mcp', auth: 'oauth', authLabel: 'OAuth', blocked: 'Figma пускает только приложения из своего списка, Liry Code в нём нет.', desc: 'Макеты Figma в код и обратно' },
   { id: 'notion', name: 'Notion', cat: 'Продуктивность', url: 'https://mcp.notion.com/mcp', auth: 'oauth', authLabel: 'OAuth', desc: 'Страницы, базы данных и поиск в Notion' },
   { id: 'linear', name: 'Linear', cat: 'Продуктивность', url: 'https://mcp.linear.app/mcp', auth: 'oauth-or-key', authLabel: 'OAuth или API-ключ', keyLabel: 'API-ключ Linear', desc: 'Задачи, проекты и циклы Linear' },
   { id: 'atlassian', name: 'Atlassian', cat: 'Продуктивность', url: 'https://mcp.atlassian.com/v2/mcp', auth: 'oauth', authLabel: 'OAuth', desc: 'Jira и Confluence вашей организации' },
@@ -366,7 +364,7 @@ function askKey(def, done) {
   const body = h('div', { class: 'conn-detail' },
     h('div', { class: 'conn-detail-head' }, logoTile(def, 'lg'), h('div', null, h('b', null, def.name), h('span', null, 'Подключается по токену'))),
     def.keyUrl ? h('button', { class: 'btn wide', onclick: () => O.native.open(def.keyUrl) }, O.icon('key'), 'Где взять токен') : null,
-    h('div', { class: 'field' }, inp, h('div', { class: 'mut s', style: { marginTop: '4px' } }, 'Токен сохранится только в opencode.json на телефоне.')),
+    h('div', { class: 'field' }, inp, h('div', { class: 'mut s', style: { marginTop: '4px' } }, 'Токен сохранится только в lirycode.json на телефоне.')),
     err, h('div', { class: 'conn-detail-actions' }, go));
   const sheet = O.sheet(def.name, body, {});
   go.onclick = async () => {
@@ -387,7 +385,7 @@ function askKey(def, done) {
 async function connectDef(def, opts) {
   opts = opts || {};
   const c = cfg.read();
-  if (!c.obj) throw new Error('Ошибки в opencode.json: ' + c.err);
+  if (!c.obj) throw new Error('Ошибки в lirycode.json: ' + c.err);
   c.obj.mcp = c.obj.mcp || {};
   const prev = c.obj.mcp[def.id];
   const conf = mcpConfigFor(def, opts);
@@ -572,7 +570,7 @@ O.openConnectors = () => {
     chipsEl,
     h('button', { class: 'conn-add', onclick: () => O.openCustomConnectorForm(null, drawList) }, O.icon('plus'), 'Добавить свой коннектор'),
     listEl,
-    h('div', { class: 'conn-foot' }, 'Подключение добавляет MCP-сервер в opencode.json. Продвинутые настройки — в разделе «Серверы MCP».'));
+    h('div', { class: 'conn-foot' }, 'Подключение добавляет MCP-сервер в lirycode.json. Продвинутые настройки — в разделе «Серверы MCP».'));
   const s = O.sheet('Коннекторы', body, { full: true });
   const drawCats = () => {
     chipsEl.textContent = '';
@@ -666,7 +664,7 @@ function openDetail(def, redraw) {
       keyInp = h('input', { class: 'mono', type: 'password', placeholder: def.keyLabel + (must ? '' : ' (необязательно)'), autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off' });
       if (must && def.keyUrl) body.append(h('button', { class: 'btn wide', onclick: () => O.native.open(def.keyUrl) }, O.icon('key'), 'Где взять токен'));
       body.append(h('div', { class: 'field' }, h('label', null, must ? 'Токен' : 'Или подключите по ключу вместо OAuth'), keyInp,
-        h('div', { class: 'mut s', style: { marginTop: '4px' } }, 'Ключ сохранится только в opencode.json на телефоне.')));
+        h('div', { class: 'mut s', style: { marginTop: '4px' } }, 'Ключ сохранится только в lirycode.json на телефоне.')));
     }
     const actions = h('div', { class: 'conn-detail-actions' });
     if (st.state === 'connected' || st.state === 'configured' || st.state === 'disabled') {
@@ -692,7 +690,7 @@ function openDetail(def, redraw) {
     if (def.kind === 'custom') {
       actions.append(h('button', { class: 'btn wide', onclick: () => { s.close(); O.openCustomConnectorForm(def, redraw); } }, O.icon('edit'), 'Изменить'));
       actions.append(h('button', { class: 'btn wide dng', onclick: async () => {
-        if (await O.confirm('Удалить коннектор ' + def.name + '?', 'Сервер будет убран из opencode.json, вход сброшен.', 'Удалить', true)) {
+        if (await O.confirm('Удалить коннектор ' + def.name + '?', 'Сервер будет убран из lirycode.json, вход сброшен.', 'Удалить', true)) {
           await removeDef(def); s.close(); redraw && redraw();
         }
       } }, O.icon('trash'), 'Удалить'));

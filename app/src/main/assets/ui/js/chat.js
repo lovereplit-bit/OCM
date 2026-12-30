@@ -1252,7 +1252,7 @@ async function onSend(opts){
     O.openModels();return false;
   }
   if(!voice&&text.startsWith('!')){const cmd=text.slice(1).trim();
-    if(/^opencode(\s+tui)?\s*$/i.test(cmd)){O.toast('Это уже чат с агентом. Терминальный интерфейс — во вкладке «Терминал» → Shell',6000);clear();return}
+    if(/^(opencode|lirycode)(\s+tui)?\s*$/i.test(cmd)){O.toast('Это уже чат с агентом. Терминальный интерфейс — во вкладке «Терминал» → Shell',6000);clear();return}
     clear();try{const sid=await sess();api('POST','/session/'+sid+'/shell',{agent:S.agent,model:S.model,command:cmd},{timeout:3600000}).catch(e=>O.toast(e.message))}catch(e){O.toast(e.message)}return}
   if(O.imggen.isSelected()){
     if(voice){O.toast(O.tr('Image models do not work in voice chat','Картиночная модель не работает в голосовом чате'));return false}

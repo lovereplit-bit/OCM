@@ -286,6 +286,7 @@ O.readCfgObj=()=>{
   let obj={};
   try{if(t&&t.trim())obj=O.parseJsonc(t)}catch(_){}
   if(!obj||typeof obj!=='object'||Array.isArray(obj))obj={};
+  if(typeof obj.$schema==='string'&&obj.$schema.includes('opencode.ai'))delete obj.$schema;
   obj.provider=obj.provider||{};
   return obj;
 };
@@ -309,10 +310,8 @@ O.saveProviderConfig=async(pid,provDef,apiKey)=>{
     }catch(_){}
   }
 
-  if(!hotLoaded){
-    const w=O.native.cfgWrite(JSON.stringify(fullObj,null,2));
-    if(!w.ok)throw new Error(w.err||'Ошибка записи конфигурации');
-  }
+  const w=O.native.cfgWrite(JSON.stringify(fullObj,null,2));
+  if(!w.ok&&!hotLoaded)throw new Error(w.err||'Ошибка записи конфигурации');
 
   if(apiKey)try{await api('PUT','/auth/'+pid,{type:'api',key:apiKey})}catch(_){}
   try{await api('POST','/instance/dispose',null)}catch(_){}
@@ -336,17 +335,13 @@ O.removeProviderConfig=async pid=>{
       if(ao[pid]){delete ao[pid];O.native.writeText('/root/.local/share/opencode/auth.json',JSON.stringify(ao,null,2))}
     }
   }catch(_){}
-  const schemaUrl=cc.$schema||'https://opencode.ai/config.json';
   const diskObj=Object.assign({},cc);delete diskObj.$schema;
   O.native.cfgWrite(JSON.stringify(diskObj,null,2));
-  if(S.up){
-    try{await api('PATCH','/global/config',{$schema:schemaUrl},{dir:false,timeout:8000})}catch(_){}
-  }
   try{await api('POST','/instance/dispose',null)}catch(_){}
   await new Promise(r=>setTimeout(r,200));
   await O.loadMeta();
   if(S.providers.some(p=>p.id===pid)){
-    O.native.cfgWrite(JSON.stringify(Object.assign({$schema:schemaUrl},diskObj),null,2));
+    O.native.cfgWrite(JSON.stringify(diskObj,null,2));
     if(window.OC&&OC.restartServer)OC.restartServer();
   }
   return existed;

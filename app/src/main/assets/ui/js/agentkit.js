@@ -25,7 +25,7 @@ The app has a connector catalog. When the task needs a service that is not conne
 {"id":"meshy","reason":"Для генерации 3D-модели подключи Meshy"}
 \`\`\`
 
-Catalog ids: github, magnific, meshy, creative-claw, context7, figma, notion, linear, atlassian, slack, supabase, stripe, huggingface, vercel, cloudflare, sentry, elevenlabs, fal, exa, tavily.
+Catalog ids: github, magnific, meshy, creative-claw, context7, notion, linear, atlassian, slack, supabase, stripe, huggingface, vercel, cloudflare, sentry, elevenlabs, fal, exa, tavily.
 Rules: at most one connector per reply; only when it clearly helps the current task; never repeat an offer the user declined in this conversation; keep reason to one short sentence in the user's language; for catalog ids send only id and reason (the app takes the endpoint from its catalog). For a service outside the catalog you may propose a custom remote MCP server: {"name":"...","description":"...","url":"https://...","logo":"https://...","reason":"..."} — the user sees the URL on the card and decides. Never claim a connector is connected before the user taps Connect and the tools actually appear.`;
 
 function patchRules(t) {
@@ -251,7 +251,7 @@ When the task needs a service whose tools you do not have, emit exactly one fenc
 {"id":"magnific","reason":"Для генерации картинок и видео подключи Magnific"}
 \`\`\`
 
-Catalog ids: github, magnific, meshy, creative-claw, context7, figma, notion, linear, atlassian, slack, supabase, stripe, huggingface, vercel, cloudflare, sentry, elevenlabs, fal, exa, tavily.
+Catalog ids: github, magnific, meshy, creative-claw, context7, notion, linear, atlassian, slack, supabase, stripe, huggingface, vercel, cloudflare, sentry, elevenlabs, fal, exa, tavily.
 Custom service: {"name":"...","description":"...","url":"https://...","logo":"https://...","reason":"..."}.
 One offer per reply, never repeat a declined offer, reason is one short sentence in the user's language. The app renders Connect / Not now buttons; nothing connects without the user's tap.
 `,

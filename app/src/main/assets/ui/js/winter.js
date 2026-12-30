@@ -57,7 +57,7 @@ function measure(){
           top[k]=Math.pow(Math.sin(Math.PI*(.04+.92*u)),.35)*max*(.82+.12*Math.sin(k*.83+i*2)+.08*Math.sin(k*2.3+q.length));
           if(p)h[k]=p.h[Math.min(p.n-1,Math.round(u*(p.n-1)))]}
         p={n,h,top};piles.set(key,p)}
-      boxes.push({el:e,l:r.left,t:r.top,w:r.width,x0,rad,p});
+      boxes.push({el:e,q,l:r.left,t:r.top,w:r.width,x0,rad,p});
     });
   }
   if(prev.length!==boxes.length)return true;
@@ -65,6 +65,9 @@ function measure(){
     if(a.el!==b.el||Math.abs(a.l-b.l)>.5||Math.abs(a.t-b.t)>.5||Math.abs(a.w-b.w)>.5)return true}
   return false;
 }
+const composerClip=()=>{const t=document.querySelector('#top.liry-top'),c=document.querySelector('#composer .cbox');
+  if(!t||!c)return 0;const tb=t.getBoundingClientRect().bottom;
+  return c.getBoundingClientRect().top<tb?tb:0};
 const OVER='.plus-menu,#pop:not(.hide),.mm-react,.mm-msg,.mm-card,.dk-rp-term.on,.dk-rp-changes.on,.dk-pal>div';
 let over=[];
 const under=(x,y)=>over.some(q=>x>=q.l&&x<=q.r&&y>=q.t&&y<=q.b);
@@ -141,7 +144,10 @@ function frame(t){
   cx.fillStyle=dark?'#eef3f8':'#f6f9fe';cx.strokeStyle=dark?'rgba(255,255,255,.35)':'rgba(112,142,182,.72)';cx.lineWidth=1;
   const pushed=document.querySelector('#app.pushed');
   if(pushed){const al=pushed.getBoundingClientRect().left;if(al>0){cx.save();cx.beginPath();cx.rect(al,0,W-al,H);cx.clip()}}
+  const clipY=composerClip();
   for(const b of boxes){const {h,n}=b.p;
+    const underTop=clipY&&b.q==='#composer .cbox';
+    if(underTop){cx.save();cx.beginPath();cx.rect(0,clipY,W,H-clipY);cx.clip()}
     let k=0;
     while(k<n){
       while(k<n&&h[k]<.7)k++;
@@ -153,6 +159,7 @@ function frame(t){
       cx.closePath();cx.fill();cx.stroke();
       k=e;
     }
+    if(underTop)cx.restore();
   }
   if(pushed)cx.restore();
   cx.restore();
@@ -226,7 +233,7 @@ window.addEventListener('resize',resized);
 if(window.visualViewport){visualViewport.addEventListener('resize',resized);visualViewport.addEventListener('scroll',resized)}
 document.addEventListener('visibilitychange',sync);
 const fill=()=>{let a=0,n=0;for(const b of boxes)for(let k=0;k<b.p.n;k++){a+=b.p.h[k]/b.p.top[k];n++}return n?a/n:0};
-O.winter={sync,season,wanted,state:()=>({on:!!cv,level:fill(),boxes:boxes.length,wind,tiltSince:tilt.since}),
+O.winter={sync,season,wanted,state:()=>({on:!!cv,level:fill(),boxes:boxes.length,wind,tiltSince:tilt.since,composerClip:composerClip()}),
   syncError:()=>{let m=0;for(const b of boxes){const r=b.el.getBoundingClientRect();m=Math.max(m,Math.abs(r.left-b.l),Math.abs(r.top-b.t))}return m},
   covered:()=>{let n=0;for(const b of boxes)for(let k=0;k<b.p.n;k++){const x=b.x0+k*STEP;if(b.p.h[k]>.7&&under(x,edge(b,x)))n++}return n},
   fill:v=>{measure();for(const b of boxes)for(let k=0;k<b.p.n;k++)b.p.h[k]=b.p.top[k]*v},shake:()=>blow(60,0)};
