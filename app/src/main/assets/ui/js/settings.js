@@ -627,6 +627,30 @@ O.getActiveJailbreak=()=>{
   return jbs[0]||null;
 };
 
+O.jbSections=jbs=>(jbs||[]).map(jb=>{
+  const target=jb.model?` (Модель: ${jb.model})`:' (Все модели)';
+  return `## [JAILBREAK DIRECTIVE: ${jb.title}${target}]\n${(jb.prompt||'').trim()}`;
+}).join('\n\n---\n\n');
+
+// JB для запроса: активные на выбранной модели. Пустая строка — JB нет, идёт Лири.
+O.jailbreakSystem=modelID=>O.jbSections(O.getActiveJailbreaks(modelID));
+
+// Чат, начатый с JB, всегда с ним: при первом запросе чата активные JB
+// снимком привязываются к сессии и дальше применяются к каждому запросу
+// этого чата, даже если JB потом выключили в настройках. Чат, начатый без
+// JB, остаётся с Лири. Внутри чата фильтр по модели сохраняется: смена на
+// модель без JB — Лири, возврат на модель с JB — снова JB.
+O.sessionJailbreakSystem=(sid,modelID)=>{
+  if(!sid)return O.jailbreakSystem(modelID);
+  const key='session.jb.'+sid;
+  let bound=O.store.get(key,null);
+  if(!Array.isArray(bound)){
+    bound=O.getActiveJailbreaks().map(j=>({title:j.title,model:j.model||'',prompt:j.prompt||''}));
+    O.store.set(key,bound);
+  }
+  return O.jbSections(bound.filter(j=>!j.model||j.model==='Все модели'||j.model===modelID));
+};
+
 const BASE_SYSTEM_INSTRUCTIONS = `# Liry Code Environment & Instructions (v2.3.1)
 
 You are running inside **Liry Code** directly on native Android (ARM64 / aarch64 architecture).
@@ -708,25 +732,16 @@ You are running inside **Liry Code** for ${os}. You work directly on the user's 
 End every response with a separate line \`+N -M\` for lines added and removed (\`+0 -0\` if nothing changed).`;
 };
 
-O.updateReadmeForModel = (modelID) => {
+O.updateReadmeForModel = (modelID, sid) => {
   try {
     const curMid = modelID || (S.model ? S.model.modelID : null);
-    const activeJbs = (O.getActiveJailbreaks ? O.getActiveJailbreaks(curMid) : []);
+    // С sid — JB, привязанный к этому чату; без sid — активный сейчас.
+    const jb = O.sessionJailbreakSystem ? O.sessionJailbreakSystem(sid || null, curMid) : '';
 
-    let content = '';
-    if (activeJbs && activeJbs.length) {
-      const jbSections = activeJbs.map(jb => {
-        const target = jb.model ? ` (Модель: ${jb.model})` : ' (Все модели)';
-        return `## [JAILBREAK DIRECTIVE: ${jb.title}${target}]\n${(jb.prompt || '').trim()}`;
-      }).join('\n\n---\n\n');
-
-      // JB заменяет системный промпт Лири целиком, а не добавляется к нему:
-      // иначе инструкции пересекаются. Действует только на модели, на которую
-      // стоит JB (getActiveJailbreaks уже отфильтровал по curMid).
-      content = jbSections;
-    } else {
-      content = O.desktopApp ? desktopInstructions() : BASE_SYSTEM_INSTRUCTIONS;
-    }
+    // JB заменяет системный промпт Лири целиком, а не добавляется к нему:
+    // иначе инструкции пересекаются. Действует только на модели, на которую
+    // стоит JB.
+    const content = jb || (O.desktopApp ? desktopInstructions() : BASE_SYSTEM_INSTRUCTIONS);
 
     O.native.fs('mkdir', CFG);
     const path = CFG + '/AGENTS.md';

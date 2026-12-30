@@ -130,7 +130,7 @@ O.chatInit=root=>{
     const mid=O.mid();
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=[{id:'prt_local0',sessionID:sid,messageID:mid,type:'text',text}];bus.emit('msg',sid,m);scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:S.agent,model:S.model,variant:S.variant||undefined,parts:[{type:'text',text}]},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:S.agent,model:S.model,variant:S.variant||undefined,system:(O.sessionJailbreakSystem?O.sessionJailbreakSystem(sid,S.model&&S.model.modelID):'')||undefined,parts:[{type:'text',text}]},{timeout:30000});
   };
   setInterval(()=>{
     if(!busy()){lastAct=Date.now();clearStuck();return}
@@ -1286,9 +1286,14 @@ async function onSend(opts){
     owner=sid;
     if(!sid)throw new Error(O.tr('Could not create session','Не удалось создать сессию'));
     if(chatRoot)chatRoot.classList.remove('chat-launching','is-empty');
+    // JB чата идёт в system КАЖДОГО запроса и заменяет промпт Лири целиком.
+    // Раньше JB жил только в AGENTS.md, а system каждого запроса нёс Лири,
+    // поэтому после первого запроса чат уходил под Лири.
+    const jbSystem=O.sessionJailbreakSystem?O.sessionJailbreakSystem(sid,S.model.modelID):'';
+    try{if(O.updateReadmeForModel)O.updateReadmeForModel(S.model.modelID,sid)}catch(_){}
     const m=O.upsertMsg({id:mid,sessionID:sid,role:'user',time:{created:Date.now()},agent:S.agent,model:S.model});m.local=true;
     m.parts=parts.map((p,i)=>Object.assign({id:'prt_local'+i,sessionID:sid,messageID:mid},p));pending=null;bus.emit('msg',sid,m);hidePending();scrollEnd(true);
-    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),O.chatSystem?O.chatSystem():'',O.desktopApp?'You are Liry, the coding assistant in Liry Code for '+window.LiryDesktop.platform+'. Use the user’s language. Work in the active project directory. Verify edits with available checks and report failures.':'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',!O.desktopApp&&O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
+    await api('POST','/session/'+sid+'/prompt_async',{messageID:mid,agent:sendAgent(),model:S.model,variant:(O.voiceChatActive?voiceVariant():S.variant)||undefined,system:jbSystem?jbSystem:onDevice()?(nickPrompt()||undefined):[nickPrompt(),selfCheck(),O.chatSystem?O.chatSystem():'',O.desktopApp?'You are Liry, the coding assistant in Liry Code for '+window.LiryDesktop.platform+'. Use the user’s language. Work in the active project directory. Verify edits with available checks and report failures.':'You are Liry, the coding assistant in Liry Code for Android. Use the user’s language. When asked for app controls, offer a button such as <button data-action="settings">Настройки</button>. Allowed navigation: settings, appearance, models, local_models, voices, files, term. Only claim navigation after user interaction. For independent tasks you may delegate to available subagents via the Task tool.',!O.desktopApp&&O.store.get('localImage',false)?'For explicit image requests, run ~/.liry/models/sd/build/bin/sd-cli -m ~/.liry/models/sd.gguf -p PROMPT --steps 12 -o /root/picture.png with a properly quoted prompt. Show the resulting file as a Markdown image only after verifying it exists.':'',O.voiceChatActive?O.voiceSystem:''].join(' '),parts},{timeout:30000});
     return true;
   }catch(e){
     pending=null;hidePending();if(!S.sid)renderAll();
