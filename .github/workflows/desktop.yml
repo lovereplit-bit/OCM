@@ -35,6 +35,13 @@ jobs:
         run: |
           echo "opencode_core=v$(node -p "require('./desktop/package.json').devDependencies['opencode-ai']")" > runtime-info.txt
           bash scripts/fetch-ui-deps.sh
+      - name: Check desktop workflows on Windows
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          npm test | tee smoke.log
+          grep -q '^Desktop checks passed' smoke.log
       - name: Configure Liry Hub
         env:
           HUB_URL: ${{ secrets.HUB_URL }}

@@ -84,6 +84,7 @@ app.once('browser-window-created', (_, win) => {
         document.querySelector('.al-stop').hidden && document.documentElement.dataset.busy==='0'`));
       console.log('ok chat isolation');
       assert.equal(await js('OCM.errReport()'), '');
+      console.log('Desktop checks passed');
     } catch (e) {
       console.error(e, await js('OCM.errReport()'));
       await capture('failed');
