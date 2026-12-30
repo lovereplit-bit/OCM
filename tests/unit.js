@@ -48,6 +48,8 @@ ok('catalog has required connectors with logo, endpoint, description', () => {
   for (const id of ['github', 'magnific', 'meshy', 'creative-claw'])
     assert(C.byId(id), 'missing ' + id);
   assert(C.CATALOG.length >= 14 && C.CATALOG.length <= 24);
+  assert(!C.byId('figma') && !C.CATALOG.some(c => c.id === 'figma'), 'figma removed from catalog');
+  assert.strictEqual(C.parseProposals('```ocm-connector\n{"id":"figma"}\n```')[0].type, 'invalid', 'saved figma proposal does not crash');
   const ids = new Set();
   for (const c of C.CATALOG) {
     assert(!ids.has(c.id), 'dup ' + c.id); ids.add(c.id);
@@ -373,5 +375,22 @@ ok('chat started with JB keeps JB on every request, chat without JB stays Liry',
   assert(sysFor('s2', 'model-a').includes('You are Liry'));
   // а новый чат с включённым JB — с JB
   assert(sysFor('s3', 'model-a').includes('JB-PROMPT'));
+});
+
+ok('config is lirycode.json in UI and on disk via OPENCODE_CONFIG', () => {
+  const root = path.join(__dirname, '..');
+  const ui = ['settings.js', 'connectors.js', 'pickers.js'].map(f => fs.readFileSync(path.join(UI, f), 'utf8')).join('\n');
+  assert(!ui.includes('opencode.json'), 'no opencode.json in UI');
+  assert(ui.includes("sub('lirycode.json'"), 'config editor titled lirycode.json');
+  assert(!ui.includes('opencode.ai/config.json'), 'no opencode $schema in UI');
+  const store = fs.readFileSync(path.join(UI, 'store.js'), 'utf8');
+  assert(!store.includes('opencode.ai/config.json'), 'store does not write opencode $schema');
+  const runtime = fs.readFileSync(path.join(root, 'app/src/main/java/app/opencodemob/Runtime.kt'), 'utf8');
+  assert(runtime.includes('File(dir, "lirycode.json")'));
+  assert(runtime.includes('put("OPENCODE_CONFIG", "/root/.config/opencode/lirycode.json")'));
+  const desktopMain = fs.readFileSync(path.join(root, 'desktop/src/main.js'), 'utf8');
+  const desktopCore = fs.readFileSync(path.join(root, 'desktop/src/core.js'), 'utf8');
+  assert(desktopMain.includes("'lirycode.json'"));
+  assert(desktopCore.includes("OPENCODE_CONFIG: path.join(dirs.config, 'opencode', 'lirycode.json')"));
 });
 console.log(n + ' checks passed');
