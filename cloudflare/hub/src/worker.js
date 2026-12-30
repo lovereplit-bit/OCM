@@ -260,6 +260,16 @@ async function images(req, env, user) {
       up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);
       res = await toResult(up);
     }
+    // Veida (и подобные): бесплатный план держит одну генерацию, предыдущая ещё рендерится —
+    // 429 «current run is rendering / Active task_id». Это не квота и не падение модели:
+    // ждём и повторяем тем же ключом, в пул отчитываемся только финальным результатом.
+    const busyRendering = r => r.status === 429 && /rendering|active task_id/i.test(String(r.body || ''))
+      && !/quota/i.test(String(r.body || ''));
+    for (let retry = 0; busyRendering(res) && retry < 3; retry++) {
+      await new Promise(r => setTimeout(r, Number(env.RENDER_WAIT_MS) || 25000));
+      up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);
+      res = await toResult(up);
+    }
     let cls = classify(res, l.key.provider, Date.now(), l.key.base);
     if (cls.kind === 'ok' && await emptyOk(up, 'image')) cls = { kind: 'transient', reason: 'empty' };
     await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : cls.reason === 'empty' ? 'пустой ответ' : upstreamNote(res) });
@@ -268,6 +278,9 @@ async function images(req, env, user) {
       return new Response(up.response.body, { headers: { ...CORS, 'Content-Type': h.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } });
     }
     if (cls.kind === 'client') return json({ error: 'upstream_rejected', status: res.status, message: String(res.body).slice(0, 400) }, res.status || 400);
+    if (busyRendering(res))   // повторы исчерпаны, рендер всё ещё занят: честная причина, модель уже скрыта отчётом выше
+      return json({ error: { code: 'rendering', message: 'Предыдущая генерация ещё рендерится у провайдера, подождите и повторите' },
+        message: 'Предыдущая генерация ещё рендерится у провайдера, подождите и повторите' }, 429, { 'Retry-After': '30' });
     last = res;
   }
   if (!why) why = (await pool(env, { op: 'lease', group: m.group, model: m.model, user, skipLimit: true })).why;
