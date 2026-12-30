@@ -160,6 +160,20 @@ test('смена каталога известного провайдера: syn
   assert.equal(P.syncEnv(s, env, T0), false, 'повторная синхронизация без изменений');
 });
 
+test('каталог Cloudflare: старые llama-3.3 и qwen2.5-coder вычищаются, актуальные Workers AI добавляются', () => {
+  const s = P.emptyState();
+  const env = { CLOUDFLARE_AI_KEYS: 'acct:tok' };
+  P.syncEnv(s, env, T0);
+  const put = model => { const id = P.modelId('cloudflare', '', model);
+    s.models[id] = { id, provider: 'cloudflare', base: '', group: 'cloudflare', model, name: model, kind: 'text', enabled: true, fails: 0, checked: 0, lastOk: 0, ms: 0, note: '' }; };
+  put('@cf/meta/llama-3.3-70b-instruct-fp8-fast'); put('@cf/qwen/qwen2.5-coder-32b-instruct');
+  delete s.models[P.modelId('cloudflare', '', '@cf/openai/gpt-oss-120b')];
+  assert.equal(P.syncEnv(s, env, T0), true, 'каталог применился при неизменных секретах');
+  assert.deepEqual(Object.values(s.models).filter(m => m.group === 'cloudflare').map(m => m.model).sort(), [
+    '@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/nvidia/nemotron-3-120b-a12b',
+    '@cf/openai/gpt-oss-120b', '@cf/qwen/qwen3.8-27b', '@cf/zai-org/glm-4.7-flash']);
+});
+
 test('cleanBase: без https и с хвостами эндпоинтов', async () => {
   const { cleanBase, parseModelList } = await import('../src/providers.js');
   assert.equal(cleanBase('api.example.com/v1'), 'https://api.example.com/v1');
@@ -303,7 +317,7 @@ test('iishko отключён целиком: reformboss и iishko.com вычи�
   putKey('custom', 'https://iishko.com/v1', 'ii-old'); putModel('custom', 'https://iishko.com/v1', 'iishko-auto');
   putKey('custom', 'https://api.iishko.com/v1', 'ii-old2'); putModel('custom', 'https://api.iishko.com/v1', 'gpt-5.4-mini');
   // остальные провайдеры, которых трогать нельзя
-  putKey('cloudflare', '', 'cf-old'); putModel('cloudflare', '', '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  putKey('cloudflare', '', 'cf-old'); putModel('cloudflare', '', '@cf/openai/gpt-oss-120b');
   putKey('custom', 'https://max-hohlorez-333-hassaku-api.hf.space/v1', 'hs-old');
   putModel('custom', 'https://max-hohlorez-333-hassaku-api.hf.space/v1', 'liry-photo', 'image');
   putKey('custom', 'https://api.utim.dev/v1', 'ut-old'); putModel('custom', 'https://api.utim.dev/v1', 'utim/glm-5.4-free');
@@ -321,7 +335,7 @@ test('iishko отключён целиком: reformboss и iishko.com вычи�
   assert.ok(!Object.values(s.models).some(m => /reformboss|iishko/.test(m.base)), 'модели iishko вычищены и не добавились');
   assert.ok(!P.publicState(s, T0).models.some(m => /reformboss|iishko/.test(m.base)), 'в публичном состоянии iishko нет');
   assert.ok(!s.envModels[P.groupOf('custom', 'https://api.reformboss.com/v1')], 'флаг группы reformboss вычищен');
-  for (const id of ['cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  for (const id of ['cloudflare/@cf/openai/gpt-oss-120b',
     P.modelId('custom', 'https://max-hohlorez-333-hassaku-api.hf.space/v1', 'liry-photo'),
     P.modelId('custom', 'https://api.utim.dev/v1', 'utim/glm-5.4-free'),
     P.modelId('custom', 'https://veida.ai/api/v1', 'veida-image-v1')])
