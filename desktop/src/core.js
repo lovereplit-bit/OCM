@@ -2,6 +2,7 @@ const { spawn, spawnSync } = require('child_process');
 const http = require('http');
 const net = require('net');
 const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 
 module.exports = function createCore({ binary, dirs, emit, log }) {
@@ -49,6 +50,7 @@ module.exports = function createCore({ binary, dirs, emit, log }) {
       cwd: dirs.projects, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', out, out],
       env: Object.assign({}, process.env, {
         XDG_CONFIG_HOME: dirs.config, XDG_DATA_HOME: dirs.data, XDG_STATE_HOME: dirs.state, XDG_CACHE_HOME: dirs.cache,
+        OPENCODE_CONFIG: path.join(dirs.config, 'opencode', 'lirycode.json'),
         OPENCODE_SERVER_USERNAME: 'opencode', OPENCODE_SERVER_PASSWORD: password,
         OPENCODE_DISABLE_AUTOUPDATE: '1', DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1',
       }),

@@ -119,8 +119,29 @@ const state = () => JSON.stringify({
 });
 
 function configFile() {
-  const base = files.real('/root/.config/opencode/opencode.json');
-  return fs.existsSync(base + 'c') ? base + 'c' : base;
+  // Real config file is lirycode.json; the core reads it via OPENCODE_CONFIG.
+  // Legacy opencode.json/jsonc is migrated once and removed so the core does
+  // not merge a stale global config back in.
+  const dir = files.real('/root/.config/opencode');
+  const file = path.join(dir, 'lirycode.json');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const legacyName of ['opencode.json', 'opencode.jsonc']) {
+      const legacy = path.join(dir, legacyName);
+      if (fs.existsSync(legacy)) {
+        if (!fs.existsSync(file) || fs.statSync(file).size === 0) fs.copyFileSync(legacy, file);
+        fs.unlinkSync(legacy);
+      }
+    }
+    if (fs.existsSync(file)) {
+      const obj = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (obj && typeof obj.$schema === 'string' && obj.$schema.includes('opencode.ai')) {
+        delete obj.$schema;
+        fs.writeFileSync(file, JSON.stringify(obj, null, 2));
+      }
+    }
+  } catch (_) {}
+  return file;
 }
 
 const SYNC = {
