@@ -14,7 +14,10 @@ export const mask = s => s.length <= 8 ? '••••' : s.slice(0, 3) + '…' 
 /** Провайдеры, навсегда убранные владельцем: ключи и модели не добавляются и вычищаются из пула,
  *  даже если секрет с ключами вернётся. В каталоге providers.js их тоже нет. */
 export const DENIED_PROVIDERS = new Set(['groq']);
-const deniedBase = base => { try { return new URL(cleanBase(base)).hostname === 'api.groq.com'; } catch { return false; } };
+/** Хосты custom API, навсегда отключённые владельцем: Groq своим адресом и весь iishko
+ *  (модели лежали под api.reformboss.com, ключ — на iishko.com и старом api.iishko.com). */
+export const DENIED_HOSTS = new Set(['api.groq.com', 'api.reformboss.com', 'iishko.com', 'api.iishko.com']);
+const deniedBase = base => { try { return DENIED_HOSTS.has(new URL(cleanBase(base)).hostname); } catch { return false; } };
 
 /* ---------- ключи ---------- */
 export function addKeys(state, provider, secrets, { base: rawBase = '', label = '' } = {}, now = Date.now()) {
@@ -210,11 +213,15 @@ export const deniedModel = (provider, base, model) =>
 /** Вычищает уже сохранённые записи денайлиста: модели и ключи убранных провайдеров; true, если что-то удалилось. */
 export function purgeDenied(state) {
   let changed = false;
+  const groups = new Set(DENIED_PROVIDERS);
   for (const m of Object.values(state.models || {}))
-    if (deniedModel(m.provider, m.base, m.model)) { delete state.models[m.id]; changed = true; }
+    if (deniedModel(m.provider, m.base, m.model)) {
+      if (DENIED_PROVIDERS.has(m.provider) || deniedBase(m.base)) groups.add(m.group);
+      delete state.models[m.id]; changed = true;
+    }
   for (const k of Object.values(state.keys || {}))
-    if (DENIED_PROVIDERS.has(k.provider) || deniedBase(k.base)) { delete state.keys[k.id]; changed = true; }
-  for (const g of DENIED_PROVIDERS) if (state.envModels?.[g]) { delete state.envModels[g]; changed = true; }
+    if (DENIED_PROVIDERS.has(k.provider) || deniedBase(k.base)) { groups.add(k.group); delete state.keys[k.id]; changed = true; }
+  for (const g of groups) if (state.envModels?.[g]) { delete state.envModels[g]; changed = true; }
   return changed;
 }
 function putModel(state, provider, base, model, kind) {
