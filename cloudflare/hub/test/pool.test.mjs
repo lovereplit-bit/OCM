@@ -334,3 +334,29 @@ test('iishko отключён целиком: reformboss и iishko.com вычи�
     { provider: 'custom', base: 'https://api.utim.dev/v1', model: 'utim/glm-5.4-free' }], T0);
   assert.ok(!Object.values(s.models).some(m => /reformboss|iishko/.test(m.base)), 'addModels/setModels iishko не возвращают');
 });
+
+test('CUSTOM_APIS_4 и _5 читаются: Veida из четвёртого секрета попадает в пул с ключом', () => {
+  const s = P.emptyState();
+  const env = { CUSTOM_APIS_4: 'https://veida.ai/api/v1 vd-1 veida-image-v1',
+    CUSTOM_APIS_5: 'https://api.example.com/v1 ex-1 tiny-model' };
+  assert.deepEqual(P.parseEnvKeys(env).map(e => e.base).sort(), ['https://api.example.com/v1', 'https://veida.ai/api/v1']);
+  P.syncEnv(s, env, T0);
+  const veida = Object.values(s.models).find(m => m.model === 'veida-image-v1');
+  assert.ok(veida, 'модель Veida в пуле');
+  assert.ok(Object.values(s.keys).some(k => k.group === veida.group), 'ключ Veida в пуле — модель не осиротевшая');
+  assert.equal(P.visible(s, veida, T0), true, 'Veida видна в списке');
+});
+
+test('dueWakes: image пингуется раз в интервал, один пинг на группу, неудача не прячет', () => {
+  const s = P.emptyState();
+  P.syncEnv(s, { CUSTOM_APIS_2: 'https://max-hohlorez-333-hassaku-api.hf.space/v1 hs-1 liry-photo,paint-x' }, T0);
+  for (const m of Object.values(s.models)) m.kind = 'image';
+  assert.equal(P.dueProbes(s, T0).length, 0, 'генерацией image не проверяем');
+  const wakes = P.dueWakes(s, T0);
+  assert.equal(wakes.length, 1, 'один wake-пинг на группу из двух image-моделей');
+  P.applyWake(s, wakes[0].id, T0);
+  assert.equal(wakes[0].fails, 0, 'пинг fails не трогает');
+  assert.equal(P.visible(s, wakes[0], T0), true, 'пинг модель не прячет');
+  assert.equal(P.dueWakes(s, T0 + 3 * P.MIN).length, 0, 'раньше интервала не пингуем');
+  assert.equal(P.dueWakes(s, T0 + 5 * P.MIN).length, 1, 'через интервал пингуем снова');
+});

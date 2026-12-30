@@ -185,7 +185,7 @@ test('причина отказа не раскрывает ключи', async t
   assert.ok(!text.includes('abcdefghijklmnop'), text);
 });
 
-test('картиночная модель: без probe, proxy /images/generations, kind в списке', async t => {
+test('картиночная модель: только wake-пинг /models без генерации, proxy /images/generations, kind в списке', async t => {
   const env = makeEnv(), calls = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     calls.push(url);
@@ -204,9 +204,13 @@ test('картиночная модель: без probe, proxy /images/generatio
     { provider: 'custom', base: 'https://img.example.com/v1', model: 'nsfw-low', kind: 'image' }] } });
   const list = await (await req(env, '/v1/models', { token: USER })).json();
   assert.deepEqual(list.data.map(m => m.kind), ['image', 'image']);
+  const probe = await (await req(env, '/admin/probe', { method: 'POST' })).json();
+  assert.equal(probe.checked, 0, 'генерацией картиночные модели не проверяются');
+  assert.equal(probe.wakes, 1, 'один wake-пинг на группу');
+  assert.deepEqual(calls, ['https://img.example.com/v1/models'], 'пинг — только GET /models, квоту генерации не тратит');
   await req(env, '/admin/probe', { method: 'POST' });
-  assert.equal(calls.length, 0, 'картиночные модели вообще не проверяются: ' + calls);
-  assert.equal(await count(env), 2, 'модели видны без проверки');
+  assert.equal(calls.length, 1, 'раньше интервала повторно не пингуем');
+  assert.equal(await count(env), 2, 'модели видны');
   const id = list.data.find(m => m.id.endsWith('nsfw-low')).id;
   const r = await req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'cat' } });
   assert.equal(r.status, 200);
@@ -215,14 +219,15 @@ test('картиночная модель: без probe, proxy /images/generatio
   assert.equal(chatR.status, 400, 'chat для картиночной модели отклоняется честно');
 });
 
-test('картиночная модель не проверяется и не прячется, даже если хостинг спит', async t => {
-  const env = makeEnv(); let calls = 0;
-  t.mock.method(globalThis, 'fetch', async () => { calls++; return new Response('not found', { status: 404 }); });
+test('картиночная модель не прячется от неудачного wake-пинга, даже если хостинг спит', async t => {
+  const env = makeEnv(); const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => { calls.push(url); return new Response('not found', { status: 404 }); });
   await addCustom(env, 'liry-photo');
   const probe = await (await req(env, '/admin/probe', { method: 'POST' })).json();
-  assert.equal(probe.checked, 0);
-  assert.equal(calls, 0, 'ни одного проверочного запроса к генератору');
-  assert.equal(await count(env), 1, 'модель остаётся в бесплатном списке');
+  assert.equal(probe.checked, 0, 'probe генерацией нет');
+  assert.equal(probe.wakes, 1);
+  assert.deepEqual(calls, [BASE + '/models'], 'только лёгкий пинг /models, без генерации');
+  assert.equal(await count(env), 1, 'неудача пинга модель из списка не убирает');
   const st = await (await req(env, '/admin/state')).json();
   assert.equal(st.models[0].kind, 'image');
   assert.equal(st.models[0].available, true);
@@ -364,4 +369,28 @@ test('502 у известного провайдера на всех ключа�
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   t.mock.timers.tick(5 * 60e3 + 1e3);
   assert.equal(await count(env), 1, 'probe нет — вернулась сама по истечении скрытия');
+});
+
+test('генерация на hf.space: сон (503) — ожидание и один повтор, квота — без повтора', async t => {
+  const env = makeEnv(); env.WAKE_WAIT_MS = '1';
+  let mode = 'sleep', calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    if (mode === 'sleep' && calls === 1) return new Response('{"error":{"message":"Space is sleeping"}}', { status: 503 });
+    if (mode === 'quota') return new Response('{"error":{"message":"ZeroGPU quota exceeded"}}', { status: 503 });
+    return Response.json({ data: [{ b64_json: 'aGVsbG8=' }] });
+  });
+  const base = 'https://max-hohlorez-333-hassaku-api.hf.space/v1';
+  await req(env, '/admin/keys', { method: 'POST', body: { provider: 'custom', base, keys: 'hs-1' } });
+  await req(env, '/admin/models', { method: 'PUT', body: { models: [{ provider: 'custom', base, model: 'liry-photo', kind: 'image' }] } });
+  const id = (await (await req(env, '/admin/state')).json()).models[0].id;
+  const go = () => req(env, '/v1/images/generations', { method: 'POST', token: USER, body: { model: id, prompt: 'cat' } });
+  const r = await go();
+  assert.equal(r.status, 200, 'после пробуждения повтор удался');
+  assert.equal(calls, 2, 'ровно один повтор');
+  assert.equal(await count(env), 1, 'сон модель не спрятал');
+  mode = 'quota'; calls = 0;
+  const r2 = await go();
+  assert.notEqual(r2.status, 200);
+  assert.equal(calls, 1, 'ошибку квоты не повторяем — повтор квоту не вернёт');
 });
