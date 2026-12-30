@@ -189,25 +189,35 @@ jobs:
     needs: [build, desktop]
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           pattern: Liry-Code-*
           merge-multiple: true
-      - name: Publish Android and Windows
+      - name: Publish Android and Windows (OCM and public releases repo)
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          GH_REPO: lovereplit-bit/liry-code-releases
+          OCM_TOKEN: ${{ github.token }}
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
           tag="build-$GITHUB_RUN_NUMBER"
           files=(Liry-Code-*.apk LiryCode-Setup-*.exe LiryCode-Portable-*.exe)
-          for file in "${files[@]}"; do test -s "$file"; done
+          for file in "${files[@]}"; do test -s "$file" || { echo "::error::Нет файла $file"; exit 1; }; done
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" "${files[@]}" SHA256SUMS.txt --clobber
-          else
-            gh release create "$tag" "${files[@]}" SHA256SUMS.txt \
-              --title "Liry Code $VERSION_NAME (build $GITHUB_RUN_NUMBER)" --notes-file notes.md --latest
-          fi
+          publish() {
+            repo="$1"; token="$2"
+            if [ -z "$token" ]; then echo "::error::Нет токена для $repo"; return 1; fi
+            export GH_TOKEN="$token"
+            if gh release view "$tag" --repo "$repo" > /dev/null 2>&1; then
+              gh release upload "$tag" "${files[@]}" SHA256SUMS.txt --repo "$repo" --clobber \
+                && gh release edit "$tag" --repo "$repo" --latest
+            else
+              gh release create "$tag" "${files[@]}" SHA256SUMS.txt --repo "$repo" \
+                --title "Liry Code $VERSION_NAME (build $GITHUB_RUN_NUMBER)" --notes-file notes.md --latest
+            fi
+          }
+          fail=0
+          publish "${{ github.repository }}" "$OCM_TOKEN" || { echo "::error::Релиз в OCM не опубликовался"; fail=1; }
+          publish "lovereplit-bit/liry-code-releases" "$RELEASES_TOKEN" || { echo "::error::Релиз в liry-code-releases не опубликовался"; fail=1; }
+          exit "$fail"
