@@ -177,8 +177,17 @@ async function images(req, env, user) {
       size: typeof body.size === 'string' && /^\d{2,4}x\d{2,4}$/.test(body.size) ? body.size : (m.model.endsWith('nsfw-low') ? '384x512' : '512x768') };
     for (const k of ['negative_prompt', 'steps', 'cfg', 'seed', 'response_format']) if (body[k] !== undefined) out[k] = body[k];
     if (edit.length) out.images = edit;
-    const up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);   // таймаут до начала ответа, тело с b64 не обрываем
-    const res = await toResult(up);
+    let up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);   // таймаут до начала ответа, тело с b64 не обрываем
+    let res = await toResult(up);
+    // HF Space мог спать: первый запрос его будит, но сам падает с сетевой ошибкой/503.
+    // Ждём пробуждения и повторяем один раз тем же ключом; отчитываемся только финальным
+    // результатом, чтобы сон не прятал модель. Ошибка квоты — не сон, повтор не поможет.
+    const hfSpace = (() => { try { return new URL(l.key.base || '').hostname.endsWith('.hf.space'); } catch { return false; } })();
+    if (hfSpace && (res.network || res.status === 503) && !/quota/i.test(String(res.body || ''))) {
+      await new Promise(r => setTimeout(r, Number(env.WAKE_WAIT_MS) || 20000));
+      up = await fetchUpstream(l.key, '/images/generations', { body: JSON.stringify(out) }, 240000, true);
+      res = await toResult(up);
+    }
     let cls = classify(res, l.key.provider, Date.now(), l.key.base);
     if (cls.kind === 'ok' && await emptyOk(up, 'image')) cls = { kind: 'transient', reason: 'empty' };
     await pool(env, { op: 'report', keyId: l.key.id, cls, upstream: m.model, model: m.id, note: cls.kind === 'ok' ? '' : cls.reason === 'empty' ? 'пустой ответ' : upstreamNote(res) });
@@ -256,7 +265,18 @@ export async function runProbes(env, limit = 40) {          // до 50 внеш�
       if (result) { await pool(env, { op: 'probeDone', id, ...result }); done++; }
     }));
   }
-  return { due: models.length, checked: done };
+  // Картиночные модели: лёгкий GET /models раз в интервал проверки, чтобы хостинг (HF Space)
+  // не засыпал. Генерацию не дёргаем — квоту не тратим; неудача пинга модель не прячет.
+  const { models: wakes } = await pool(env, { op: 'dueWakes', limit: 10 });
+  let woken = 0;
+  await Promise.all((wakes || []).map(async id => {
+    const r = await pool(env, { op: 'resolve', model: id, probe: true });
+    const m = r.model; if (!m) return;
+    const l = await pool(env, { op: 'lease', group: m.group, model: m.model, user: 'probe', skipLimit: true });
+    if (l.key) { const up = await fetchUpstream(l.key, '/models', { method: 'GET' }, PROBE_MS); up.done?.(); }
+    await pool(env, { op: 'wakeDone', id }); woken++;
+  }));
+  return { due: models.length, checked: done, wakes: woken };
 }
 
 /* ---------- лента ---------- */

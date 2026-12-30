@@ -199,7 +199,9 @@ export function parseEnvKeys(env) {
   const out = [];
   for (const [name, provider] of Object.entries(ENV_KEYS))
     for (const secret of String(env?.[name] || '').split(/[\s,;]+/).filter(Boolean)) out.push({ provider, base: '', secret, models: [] });
-  for (const line of [env?.CUSTOM_APIS, env?.CUSTOM_APIS_2, env?.CUSTOM_APIS_3].map(v => String(v || '')).join('\n').split(/\n+/)) {
+  // Несколько секретов одного формата: CUSTOM_APIS, _2 … _5 (Veida лежит в _4 — раньше он не читался и ключ пропадал из пула).
+  const customSecrets = ['CUSTOM_APIS', 'CUSTOM_APIS_2', 'CUSTOM_APIS_3', 'CUSTOM_APIS_4', 'CUSTOM_APIS_5'];
+  for (const line of customSecrets.map(name => String(env?.[name] || '')).join('\n').split(/\n+/)) {
     const [url, secret, models] = line.trim().split(/\s+/);
     const base = url ? cleanBase(url) : '';
     if (base && secret && !deniedBase(base)) out.push({ provider: 'custom', base, secret, models: (models || '').split(',').filter(Boolean) });
@@ -358,6 +360,30 @@ export function dueProbes(state, now, limit = 30) {
   return Object.values(state.models)
     .filter(m => !deniedModel(m.provider, m.base, m.model) && probed(m.provider) && modelKind(m.model, m.kind) !== 'image' && m.enabled && groupUsable(state, m.group) && Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) - SLACK <= now)
     .sort((a, b) => a.checked - b.checked).slice(0, limit);
+}
+/** Картиночные свои API генерацией не проверяем (квота генератора), но раз в probeInterval
+ *  пингуем GET /models: запрос будит спящий хостинг (HF Space засыпает от бездействия),
+ *  квоту генерации не тратит. Один пинг на группу, даже если картиночных моделей несколько. */
+export function dueWakes(state, now, limit = 10) {
+  const seen = new Set(), out = [];
+  for (const m of Object.values(state.models).sort((a, b) => a.checked - b.checked)) {
+    if (deniedModel(m.provider, m.base, m.model) || !probed(m.provider) || modelKind(m.model, m.kind) !== 'image'
+      || !m.enabled || !groupUsable(state, m.group) || seen.has(m.group)) continue;
+    if (Math.max(m.checked, m.lastOk) + probeInterval(state, m.provider) - SLACK > now) continue;
+    seen.add(m.group); out.push(m);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+/** Пинг-пробуждение: только отметка времени. Неудача пинга модель НЕ прячет и fails не трогает —
+ *  хостинг мог просто просыпаться; видимость image решает скрытие после живой ошибки генерации. */
+export function applyWake(state, id, now) {
+  const m = state.models[id];
+  if (!m) return;
+  // пинг один на хостинг — отметку ставим всем image-моделям группы, иначе следующая
+  // модель группы тут же запросит второй пинг
+  for (const x of Object.values(state.models))
+    if (x.group === m.group && modelKind(x.model, x.kind) === 'image') x.checked = now;
 }
 export function applyProbe(state, id, ok, now, { ms = 0, note = '' } = {}) {
   const m = state.models[id];
