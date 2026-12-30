@@ -294,6 +294,7 @@ object Runtime {
             put("LANG", "C.UTF-8"); put("TERM", "dumb"); put("TMPDIR", "/tmp")
             put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
             put("OPENCODE_DISABLE_AUTOUPDATE", "1")
+            put("OPENCODE_CONFIG", "/root/.config/opencode/lirycode.json")
         }
         return pb.start()
     }
@@ -382,9 +383,27 @@ object Runtime {
         return out.toString().trim()
     }
 
+    // Liry Code config: real file is lirycode.json, core reads it via OPENCODE_CONFIG.
+    // Migrates legacy opencode.json/jsonc once and removes them so the core does
+    // not merge a stale global config back in.
+    fun configFile(c: Context, uid: String): File {
+        val dir = File(home(c, uid), ".config/opencode").apply { mkdirs() }
+        val file = File(dir, "lirycode.json")
+        for (legacyName in listOf("opencode.json", "opencode.jsonc")) {
+            val legacy = File(dir, legacyName)
+            if (legacy.exists()) {
+                if (!file.exists() || file.length() == 0L) {
+                    try { legacy.copyTo(file, overwrite = true) } catch (_: Exception) {}
+                }
+                try { legacy.delete() } catch (_: Exception) {}
+            }
+        }
+        return file
+    }
+
     fun removeLiryAgents(c: Context, uid: String) {
         try {
-            val file = File(home(c, uid), ".config/opencode/opencode.json")
+            val file = configFile(c, uid)
             val json = org.json.JSONObject(file.readText().ifBlank { "{}" })
             val agents = json.optJSONObject("agent") ?: return
             agents.keys().asSequence().toList().forEach { name ->
@@ -401,7 +420,7 @@ object Runtime {
 
     fun applyLiryAgents(c: Context, uid: String) {
         try {
-            val file = File(home(c, uid), ".config/opencode/opencode.json")
+            val file = configFile(c, uid)
             val json = org.json.JSONObject(if (file.exists()) file.readText().ifBlank { "{}" } else "{}")
             fun asset(name: String) = c.assets.open(name).bufferedReader().use { it.readText() }
             val main = asset("liry-prompt.txt")
@@ -442,19 +461,11 @@ object Runtime {
         try {
             val home = home(c, uid)
             val cfgDir = File(home, ".config/opencode").apply { mkdirs() }
-            val configFile = File(cfgDir, "opencode.json")
-            val jsoncFile = File(cfgDir, "opencode.jsonc")
-
-            if (jsoncFile.exists()) {
-                if (!configFile.exists() || configFile.length() == 0L) {
-                    try { jsoncFile.copyTo(configFile, overwrite = true) } catch (_: Exception) {}
-                }
-                try { jsoncFile.delete() } catch (_: Exception) {}
-            }
+            val configFile = configFile(c, uid)
 
             if (forceReset) {
                 if (configFile.exists()) {
-                    val bak = File(cfgDir, "opencode.json.bak-" + System.currentTimeMillis())
+                    val bak = File(cfgDir, "lirycode.json.bak-" + System.currentTimeMillis())
                     try { configFile.renameTo(bak) } catch (_: Exception) {}
                 }
                 val fresh = org.json.JSONObject()
@@ -479,11 +490,12 @@ object Runtime {
                 val cleaned = cleanJson(txt)
                 val obj = org.json.JSONObject(cleaned)
                 val fixed = cleanBrokenProviderOverrides(obj)
-                if (cleaned != txt || fixed) {
+                val schemaDropped = if (obj.optString("\$schema").contains("opencode.ai")) { obj.remove("\$schema"); true } else false
+                if (cleaned != txt || fixed || schemaDropped) {
                     configFile.writeText(obj.toString(2))
                 }
             } catch (_: Exception) {
-                val bak = File(cfgDir, "opencode.json.corrupt-" + System.currentTimeMillis())
+                val bak = File(cfgDir, "lirycode.json.corrupt-" + System.currentTimeMillis())
                 try { configFile.copyTo(bak, overwrite = true) } catch (_: Exception) {}
                 val fresh = org.json.JSONObject()
                 configFile.writeText(fresh.toString(2))
@@ -900,6 +912,7 @@ For example:
             put("OPENCODE_SERVER_USERNAME", "opencode")
             put("OPENCODE_SERVER_PASSWORD", password)
             put("OPENCODE_DISABLE_AUTOUPDATE", "1")
+            put("OPENCODE_CONFIG", "/root/.config/opencode/lirycode.json")
             put("OPENCODE_DISABLE_PRUNE", "1")
             put("DISABLE_TELEMETRY", "1")
             put("DO_NOT_TRACK", "1")

@@ -687,18 +687,7 @@ class MainActivity : ComponentActivity() {
         for (k in FLAG_KEYS) put(k, Prefs.flag(this@MainActivity, k, k != "noseccomp"))
     }
 
-    private fun cfgFile(): File {
-        val dir = File(Runtime.home(this, ensureUid()), ".config/opencode").apply { mkdirs() }
-        val jsonc = File(dir, "opencode.jsonc")
-        val json = File(dir, "opencode.json")
-        if (jsonc.exists()) {
-            if (!json.exists()) {
-                try { jsonc.copyTo(json, overwrite = true) } catch (_: Exception) {}
-            }
-            try { jsonc.delete() } catch (_: Exception) {}
-        }
-        return json
-    }
+    private fun cfgFile(): File = Runtime.configFile(this, ensureUid())
 
     private fun doSignIn() {
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isEmpty()) {
